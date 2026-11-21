@@ -18,6 +18,7 @@ import {
   validateCommercialOrderInput,
   verifyTestPaymentWebhookSignature,
 } from './_growth_os/commercialOrders.js';
+import { collectTechnicalDiagnosticEvidence } from './_growth_os/technicalDiagnosticCollector.js';
 
 /**
  * Endpoint Consolidado do UmbuLab AI Growth OS (/api/growth-os)
@@ -515,15 +516,22 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             code: missionCode,
             title: `Diagnóstico Digital UmbuLab — ${String(orderRow.company || orderRow.name)}`,
             objective: `Pedido comercial ${orderCode} (${String(orderRow.email)}): ${String(parsedMeta.main_challenge || '')}`,
-            coordinator_agent_key: 'ops_director',
-            status: 'awaiting_approval',
-            priority: 'high',
-            execution_mode: 'approval_required',
-            adapter_mode: 'live_api',
+            status: 'waiting_approval',
+            mission_type: 'cro_audit',
+            quote_request_id: orderId,
+            assigned_agents: ['commercial_analyst'],
             budget_cap_cents: 100,
-            budget_used_cents: 0,
+            spent_amount_cents: 0,
             currency_code: 'EUR',
-            consolidated_summary: `Pedido pago em ambiente de testes (${orderCode}). Encaminhado para execução e revisão humana antes da entrega ao cliente.`,
+            progress_percent: 100,
+            result_summary: `Pedido pago em ambiente de testes (${orderCode}). Encaminhado para execução e revisão humana antes da entrega ao cliente.`,
+            metadata: {
+              coordinator_agent_key: 'ops_director',
+              priority: 'high',
+              execution_mode: 'approval_required',
+              adapter_mode: 'live_api',
+              order_code: orderCode,
+            },
             started_at: new Date().toISOString(),
           },
         ])
@@ -546,23 +554,31 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const { data: existingApproval } = await supabase
       .from('ai_approvals')
       .select('id')
-      .eq('mission_id', createdMission.id)
+      .eq('entity_type', 'mission')
+      .eq('entity_id', createdMission.id)
       .limit(1)
       .maybeSingle();
 
     if (!existingApproval) {
       await supabase.from('ai_approvals').insert([
         {
-          mission_id: createdMission.id,
-          title: `Aprovar Entrega ao Cliente (${orderCode}): ${String(orderRow.company || orderRow.name)}`,
-          requested_by_agent_key: 'ops_director',
-          approval_level: 'L1_content_ops',
-          category: 'mission_deliverable',
-          status: 'awaiting_approval',
-          estimated_impact: 'Só após aprovação humana o diagnóstico ficará visível na área de cliente.',
-          financial_impact_cents: 0,
-          currency_code: 'EUR',
-          diff_summary: `Pedido ${orderCode} confirmado em testes. Aguarda revisão humana.`,
+          entity_type: 'mission',
+          entity_id: createdMission.id,
+          requested_by_agent: 'ops_director',
+          action_summary: `Aprovar Entrega ao Cliente (${orderCode}): ${String(orderRow.company || orderRow.name)}`,
+          proposed_payload: {
+            mission_id: createdMission.id,
+            mission_code: createdMission.code,
+            order_code: orderCode,
+            approval_level: 'L1_content_ops',
+            category: 'mission_deliverable',
+            estimated_impact: 'Só após aprovação humana o diagnóstico ficará visível na área de cliente.',
+            financial_impact_cents: 0,
+            currency_code: 'EUR',
+            diff_summary: `Pedido ${orderCode} confirmado em testes. Aguarda revisão humana.`,
+          },
+          risk_level: 'medium',
+          status: 'pending',
         },
       ]);
     }
@@ -659,18 +675,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           const [{ data: mission }, { data: approval }] = await Promise.all([
             supabase
               .from('ai_missions')
-              .select('status, consolidated_summary')
+              .select('status, result_summary')
               .eq('id', missionId)
               .maybeSingle(),
             supabase
               .from('ai_approvals')
               .select('status')
-              .eq('mission_id', missionId)
+              .eq('entity_type', 'mission')
+              .eq('entity_id', missionId)
               .eq('status', 'approved')
               .maybeSingle(),
           ]);
           if (mission?.status === 'completed' && approval?.status === 'approved') {
-            approvedSummary = String(mission.consolidated_summary || '');
+            approvedSummary = String(mission.result_summary || '');
           }
         }
         return {
@@ -909,6 +926,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       });
     }
 
+    if (action === 'collect_technical_evidence') {
+      const targetUrl = String(body.target_url || req.query.target_url || '').trim();
+      if (!targetUrl) {
+        return res.status(400).json({
+          ok: false,
+          error: 'target_url é obrigatório para recolher evidências técnicas.',
+        });
+      }
+      const evidence = await collectTechnicalDiagnosticEvidence(targetUrl);
+      return res.status(200).json({
+        ok: true,
+        evidence,
+      });
+    }
+
     if (action === 'hydrate_state') {
       const supabase = getServiceSupabase();
       if (!supabase) {
@@ -925,19 +957,45 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         approvalsRes,
         opportunitiesRes,
         budgetsRes,
+        reservationsRes,
         cashflowRes,
       ] = await Promise.all([
         supabase.from('ai_system_controls').select('*').eq('control_key', 'global').maybeSingle(),
         supabase.from('ai_agents').select('*').order('agent_key'),
         supabase.from('ai_integrations').select('*').order('provider_key'),
         supabase.from('ai_missions').select('*').order('created_at', { ascending: false }),
-        supabase.from('ai_tasks').select('*').order('step_order', { ascending: true }),
+        supabase.from('ai_tasks').select('*').order('created_at', { ascending: true }),
         supabase.from('ai_task_runs').select('*').order('created_at', { ascending: false }).limit(100),
-        supabase.from('ai_approvals').select('*').order('requested_at', { ascending: false }),
+        supabase.from('ai_approvals').select('*').order('created_at', { ascending: false }),
         supabase.from('ai_opportunities').select('*').order('created_at', { ascending: false }),
-        supabase.from('fin_budgets').select('*').order('code'),
+        supabase.from('fin_budgets').select('*').order('created_at', { ascending: true }),
+        supabase
+          .from('fin_budget_reservations')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .limit(100),
         supabase.from('fin_cashflow_entries').select('*').order('created_at', { ascending: false }),
       ]);
+
+      const queryError =
+        controlsRes.error ||
+        agentsRes.error ||
+        integrationsRes.error ||
+        missionsRes.error ||
+        tasksRes.error ||
+        runsRes.error ||
+        approvalsRes.error ||
+        opportunitiesRes.error ||
+        budgetsRes.error ||
+        reservationsRes.error ||
+        cashflowRes.error;
+
+      if (queryError) {
+        return res.status(500).json({
+          ok: false,
+          error: `HYDRATE_QUERY_FAILED: ${queryError.message}`,
+        });
+      }
 
       return res.status(200).json({
         ok: true,
@@ -951,6 +1009,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           approvals: approvalsRes.data || [],
           opportunities: opportunitiesRes.data || [],
           budgets: budgetsRes.data || [],
+          budget_reservations: reservationsRes.data || [],
           cashflow_entries: cashflowRes.data || [],
         },
       });
@@ -975,18 +1034,54 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         });
       }
 
-      const missionInput = body.mission || {};
-      const budgetCode =
-        missionInput.currency === 'BRL'
-          ? 'OPERATIONS_BR_BRL'
-          : missionInput.currency === 'USD'
-            ? 'FINOPS_AI_USD'
-            : 'GROWTH_PT_EUR';
-      const budgetCapCents = Math.max(1, Number(missionInput.budget_cap_cents || 1500));
+      const missionInput = (body.mission || {}) as Record<string, unknown>;
+      const currencyCode = ['EUR', 'BRL', 'USD'].includes(String(missionInput.currency || 'EUR'))
+        ? String(missionInput.currency || 'EUR')
+        : 'EUR';
+      const budgetCapCents = Math.max(1, Math.round(Number(missionInput.budget_cap_cents || 10)));
+      const spentAmountCents = Math.max(0, Math.round(Number(missionInput.budget_used_cents || 0)));
+      const rawCostUsdMicros = Math.max(0, Math.round(Number(missionInput.raw_cost_usd_micros || 0)));
       const missionCode = String(missionInput.code || `MSN-${Date.now()}`);
-      const idempotencyKey = String(body.idempotency_key || `idem_${missionCode}`);
+      const reservationKey = String(body.idempotency_key || `res_${missionCode}`);
+      const now = new Date().toISOString();
 
-      // 1. Inserir missão inicialmente para obter o UUID real em public.ai_missions
+      // Localizar o orçamento real ativo em public.fin_budgets para a moeda solicitada
+      const { data: budgetRows, error: budgetLookupErr } = await supabase
+        .from('fin_budgets')
+        .select('id, scope_type, scope_id, allocated_amount_cents, spent_amount_cents, reserved_amount_cents, currency_code, is_active')
+        .eq('is_active', true)
+        .eq('currency_code', currencyCode)
+        .order('created_at', { ascending: false });
+
+      if (budgetLookupErr || !budgetRows || budgetRows.length === 0) {
+        return res.status(409).json({
+          ok: false,
+          error:
+            budgetLookupErr?.message ||
+            `BUDGET_NOT_FOUND: Nenhum orçamento ativo encontrado em public.fin_budgets para a moeda ${currencyCode}.`,
+        });
+      }
+
+      const targetBudgetRow =
+        budgetRows.find((b) => b.scope_type === 'global' && b.scope_id === 'agency_total') ||
+        budgetRows[0];
+
+      const rawTasks = (Array.isArray(missionInput.tasks) ? missionInput.tasks : []).slice(0, 6) as Array<
+        Record<string, unknown>
+      >;
+      const assignedAgents = Array.from(
+        new Set(
+          rawTasks
+            .map((t) => String(t.assigned_agent_key || '').trim())
+            .filter(Boolean)
+        )
+      );
+      const primaryAgentKey = assignedAgents[0] || 'commercial_analyst';
+      const isDiagnosticMission =
+        String(missionInput.title || '').toLowerCase().includes('diagnóstico') ||
+        primaryAgentKey === 'commercial_analyst';
+
+      // 1. Inserir missão com as colunas canónicas reais de public.ai_missions (Fase 4.7)
       const { data: insertedMission, error: missionErr } = await supabase
         .from('ai_missions')
         .insert([
@@ -994,21 +1089,33 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             code: missionCode,
             title: String(missionInput.title || 'Missão Operacional UmbuLab'),
             objective: String(missionInput.objective || ''),
-            coordinator_agent_key: 'ops_director',
-            status: 'awaiting_approval',
-            priority: String(missionInput.priority || 'high'),
-            execution_mode: String(missionInput.execution_mode || 'approval_required'),
-            adapter_mode:
-              missionInput.adapter_mode === 'live_provider_api'
-                ? 'live_api'
-                : 'sandbox_test_adapter',
+            status: 'waiting_approval',
+            mission_type: isDiagnosticMission ? 'cro_audit' : 'market_research',
+            assigned_agents: assignedAgents.length > 0 ? assignedAgents : [primaryAgentKey],
             budget_cap_cents: budgetCapCents,
-            budget_used_cents: Number(missionInput.budget_used_cents || 0),
-            currency_code: String(missionInput.currency || 'EUR'),
-            consolidated_summary: String(missionInput.consolidated_summary || ''),
-            deliverables_json: Array.isArray(missionInput.deliverables) ? missionInput.deliverables : [],
+            spent_amount_cents: spentAmountCents,
+            currency_code: currencyCode,
+            progress_percent: 100,
             created_by: auth.userId || null,
-            started_at: new Date().toISOString(),
+            started_at: missionInput.started_at ? String(missionInput.started_at) : now,
+            result_summary: String(missionInput.consolidated_summary || ''),
+            metadata: {
+              market: String(missionInput.market || 'PT'),
+              priority: String(missionInput.priority || 'high'),
+              execution_mode: String(missionInput.execution_mode || 'approval_required'),
+              adapter_mode:
+                missionInput.adapter_mode === 'live_provider_api' ||
+                missionInput.adapter_mode === 'live_api'
+                  ? 'live_api'
+                  : 'sandbox_test_adapter',
+              coordinator_agent_key: String(missionInput.coordinator_agent_key || 'ops_director'),
+              target_url: missionInput.target_url ? String(missionInput.target_url) : null,
+              client_company: missionInput.client_company ? String(missionInput.client_company) : null,
+              raw_cost_usd_micros: rawCostUsdMicros,
+              reservation_key: reservationKey,
+              budget_id: targetBudgetRow.id,
+              deliverables: Array.isArray(missionInput.deliverables) ? missionInput.deliverables : [],
+            },
           },
         ])
         .select('*')
@@ -1017,153 +1124,187 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (missionErr || !insertedMission) {
         return res.status(400).json({
           ok: false,
-          error: missionErr?.message || 'Falha ao gravar missão em ai_missions.',
+          error: missionErr?.message || 'Falha ao gravar missão em public.ai_missions.',
         });
       }
 
-      // 2. Reservar orçamento atomicamente via RPC public.reserve_ai_budget
+      // 2. Reservar orçamento atomicamente via assinatura real public.reserve_ai_budget (Fase 4.7)
       const { data: reserveRes, error: reserveErr } = await supabase.rpc('reserve_ai_budget', {
-        p_budget_code: budgetCode,
-        p_mission_id: insertedMission.id,
-        p_task_id: null,
+        p_budget_id: targetBudgetRow.id,
         p_amount_cents: budgetCapCents,
-        p_idempotency_key: idempotencyKey,
+        p_reservation_key: reservationKey,
+        p_agent_key: primaryAgentKey,
+        p_mission_id: insertedMission.id,
+        p_currency_code: currencyCode,
       });
 
       if (reserveErr || !reserveRes?.success) {
-        // Reverter missão caso o Hard-Stop orçamental bloqueie a reserva
         await supabase.from('ai_missions').delete().eq('id', insertedMission.id);
         return res.status(409).json({
           ok: false,
           error: reserveRes?.error || reserveErr?.message || 'BUDGET_HARD_STOP_EXCEEDED',
+          message: reserveRes?.message || 'Saldo orçamental insuficiente para reserva.',
           reservation_details: reserveRes || null,
         });
       }
 
-      // 3. Persistir as tarefas delegadas em public.ai_tasks (limite estrito de 6 tarefas por missão)
-      const rawTasks = (Array.isArray(missionInput.tasks) ? missionInput.tasks : []).slice(0, 6);
-      const tasksPayload = rawTasks.map((t: Record<string, unknown>, idx: number) => ({
-        mission_id: insertedMission.id,
-        step_order: Number(t.step_order || idx + 1),
-        title: String(t.title || `Tarefa ${idx + 1}`),
-        assigned_agent_key: String(t.assigned_agent_key || 'market_intel'),
-        skill_key: String(t.skill_key || 'general_analysis'),
-        status: String(t.status || 'completed'),
-        execution_mode: String(t.execution_mode || 'approval_required'),
-        requires_approval: Boolean(t.requires_approval),
-        approval_level: String(t.approval_level || 'L1_content_ops'),
-        estimated_cost_cents: Number(t.estimated_cost_cents || 0),
-        actual_cost_cents: Number(t.actual_cost_cents || 0),
-        currency_code: String(missionInput.currency || 'EUR'),
-        input_payload: sanitizePayloadForLogs({ summary: t.input_summary }),
-        output_payload: sanitizePayloadForLogs({
-          summary: t.output_summary,
-          structured_output: t.structured_output,
-        }),
-        evidence_summary: `${String(t.auditor_verdict || '')} | ${String(t.finance_verdict || '')}`,
-        started_at: new Date().toISOString(),
-        completed_at: t.status === 'completed' ? new Date().toISOString() : null,
-      }));
+      // 3. Persistir as tarefas delegadas com as colunas reais de public.ai_tasks (Fase 4.7)
+      const dbExecutionMode =
+        missionInput.adapter_mode === 'live_provider_api' ||
+        missionInput.adapter_mode === 'live_api'
+          ? 'live_api'
+          : 'sandbox_test_adapter';
+      const dbPriority = ['low', 'medium', 'high', 'critical'].includes(String(missionInput.priority || 'high'))
+        ? String(missionInput.priority || 'high')
+        : 'high';
 
-      const { data: insertedTasks } = await supabase
+      const tasksPayload = rawTasks.map((t: Record<string, unknown>, idx: number) => {
+        const stepOrder = Number(t.step_order || idx + 1);
+        const agentKey = String(t.assigned_agent_key || primaryAgentKey);
+        const isWaitingApproval =
+          t.status === 'awaiting_approval' || t.status === 'waiting_approval' || Boolean(t.requires_approval);
+
+        return {
+          mission_id: insertedMission.id,
+          task_key: `step_${stepOrder}_${agentKey}`,
+          title: String(t.title || `Tarefa ${stepOrder}`),
+          description: String(t.input_summary || t.title || `Execução da etapa ${stepOrder}`),
+          assigned_agent: agentKey,
+          status: isWaitingApproval ? 'waiting_approval' : 'completed',
+          priority: dbPriority,
+          execution_mode: dbExecutionMode,
+          input_payload: sanitizePayloadForLogs({
+            step_order: stepOrder,
+            skill_key: String(t.skill_key || 'offers'),
+            summary: t.input_summary,
+            requires_approval: Boolean(t.requires_approval),
+            approval_level: String(t.approval_level || 'L1_content_ops'),
+            risk_level: String(t.risk_level || 'L1'),
+            estimated_cost_cents: Number(t.estimated_cost_cents || 0),
+            actual_cost_cents: Number(t.actual_cost_cents || 0),
+            currency_code: currencyCode,
+          }) as Record<string, unknown>,
+          output_payload: sanitizePayloadForLogs({
+            summary: t.output_summary,
+            structured_output: t.structured_output,
+            auditor_verdict: t.auditor_verdict,
+            finance_verdict: t.finance_verdict,
+          }) as Record<string, unknown>,
+        };
+      });
+
+      const { data: insertedTasks, error: tasksErr } = await supabase
         .from('ai_tasks')
         .insert(tasksPayload)
         .select('*');
 
-      const approvalTask =
-        (insertedTasks || []).find((t: { requires_approval?: boolean }) => t.requires_approval) ||
-        (insertedTasks || [])[(insertedTasks || []).length - 1];
-
-      // 4. Persistir os registos de execução em public.ai_task_runs com modelo real e telemetria completa
-      if (insertedTasks && insertedTasks.length > 0) {
-        const runsPayload = insertedTasks.map((dbTask: Record<string, unknown>, idx: number) => {
-          const sourceTask = (rawTasks[idx] || {}) as Record<string, unknown>;
-          const requestedModel = String(
-            sourceTask.requested_model || sourceTask.preferred_model || 'gemini-3.5-flash-lite'
-          );
-          const executedModel = String(
-            sourceTask.executed_model || sourceTask.model_name || requestedModel
-          );
-          const fallbackTriggered = Boolean(sourceTask.fallback_triggered);
-          const fallbackReason = sourceTask.fallback_reason ? String(sourceTask.fallback_reason) : null;
-          const errorMessage = sourceTask.error_message ? String(sourceTask.error_message) : null;
-
-          return {
-            task_id: dbTask.id,
-            mission_id: insertedMission.id,
-            agent_key: dbTask.assigned_agent_key,
-            skill_key: dbTask.skill_key,
-            correlation_id: `corr_${missionCode}`,
-            idempotency_key: `idem_${missionCode}_step_${idx + 1}`,
-            execution_mode: dbTask.execution_mode,
-            adapter_mode: insertedMission.adapter_mode,
-            status: dbTask.status === 'awaiting_approval' ? 'completed' : dbTask.status,
-            model_provider: 'google_gemini',
-            model_name: executedModel,
-            prompt_tokens: Number(sourceTask.prompt_tokens ?? 0),
-            completion_tokens: Number(sourceTask.completion_tokens ?? 0),
-            raw_cost_usd_micros: Number(sourceTask.raw_cost_usd_micros ?? 0),
-            cost_source: 'estimated',
-            latency_ms: Number(sourceTask.latency_ms ?? 0),
-            sanitized_input: dbTask.input_payload || {},
-            sanitized_output: {
-              ...(typeof dbTask.output_payload === 'object' && dbTask.output_payload !== null
-                ? (dbTask.output_payload as Record<string, unknown>)
-                : {}),
-              telemetry: {
-                requested_model: requestedModel,
-                executed_model: executedModel,
-                fallback_triggered: fallbackTriggered,
-                fallback_reason: fallbackReason,
-                error_message: errorMessage,
-              },
-            },
-            audit_notes: [
-              String(dbTask.evidence_summary || ''),
-              fallbackTriggered ? `Fallback: ${fallbackReason || 'sim'}` : null,
-              errorMessage ? `Erro: ${errorMessage}` : null,
-            ]
-              .filter(Boolean)
-              .join(' | '),
-          };
+      if (tasksErr || !insertedTasks || insertedTasks.length === 0) {
+        await supabase.rpc('settle_ai_budget', {
+          p_reservation_key: reservationKey,
+          p_actual_spent_cents: 0,
+          p_description: `Rollback automático por falha ao gravar ai_tasks (${missionCode})`,
         });
-        await supabase.from('ai_task_runs').insert(runsPayload);
+        await supabase.from('ai_missions').delete().eq('id', insertedMission.id);
+        return res.status(400).json({
+          ok: false,
+          error: tasksErr?.message || 'Falha ao gravar tarefas em public.ai_tasks.',
+        });
       }
 
-      // 5. Persistir o pedido de aprovação humana em public.ai_approvals
-      let insertedApproval = null;
-      if (approvalTask) {
-        const { data: aprData } = await supabase
-          .from('ai_approvals')
-          .insert([
-            {
-              task_id: approvalTask.id,
+      // 4. Persistir os registos de execução com as colunas reais de public.ai_task_runs (Fase 4.7)
+      const runsPayload = insertedTasks.map((dbTask: Record<string, unknown>, idx: number) => {
+        const sourceTask = (rawTasks[idx] || {}) as Record<string, unknown>;
+        const requestedModel = String(
+          sourceTask.requested_model || sourceTask.preferred_model || 'gemini-3.5-flash-lite'
+        );
+        const executedModel = String(
+          sourceTask.executed_model || sourceTask.model_name || requestedModel
+        );
+        const promptTokens = Math.max(0, Math.round(Number(sourceTask.prompt_tokens ?? 0)));
+        const completionTokens = Math.max(0, Math.round(Number(sourceTask.completion_tokens ?? 0)));
+        const errorMessage = sourceTask.error_message ? String(sourceTask.error_message) : null;
+
+        return {
+          task_id: dbTask.id,
+          agent_key: String(dbTask.assigned_agent || primaryAgentKey),
+          provider: 'google_gemini',
+          model: executedModel,
+          prompt_tokens: promptTokens,
+          completion_tokens: completionTokens,
+          total_tokens: promptTokens + completionTokens,
+          estimated_cost_cents: Math.max(0, Math.round(Number(sourceTask.actual_cost_cents ?? 0))),
+          duration_ms: Math.max(0, Math.round(Number(sourceTask.latency_ms ?? 0))),
+          status: errorMessage ? 'failure' : 'success',
+          error_message: errorMessage,
+        };
+      });
+
+      const { error: runsErr } = await supabase.from('ai_task_runs').insert(runsPayload);
+      if (runsErr) {
+        await supabase.rpc('settle_ai_budget', {
+          p_reservation_key: reservationKey,
+          p_actual_spent_cents: 0,
+          p_description: `Rollback automático por falha ao gravar ai_task_runs (${missionCode})`,
+        });
+        await supabase.from('ai_missions').delete().eq('id', insertedMission.id);
+        return res.status(400).json({
+          ok: false,
+          error: runsErr.message || 'Falha ao gravar execuções em public.ai_task_runs.',
+        });
+      }
+
+      // 5. Persistir o pedido de aprovação humana com as colunas reais de public.ai_approvals (Fase 4.7)
+      const approvalTask = insertedTasks[insertedTasks.length - 1];
+      const { data: insertedApproval, error: aprErr } = await supabase
+        .from('ai_approvals')
+        .insert([
+          {
+            entity_type: 'mission',
+            entity_id: insertedMission.id,
+            requested_by_agent: primaryAgentKey,
+            action_summary: `Aprovar Resultado da Missão: ${insertedMission.title}`,
+            proposed_payload: {
               mission_id: insertedMission.id,
-              title: `Aprovar Resultado da Missão: ${insertedMission.title}`,
-              requested_by_agent_key: 'ops_director',
-              approval_level:
-                budgetCapCents >= 10000 ? 'L2_financial_admin' : 'L1_content_ops',
+              mission_code: missionCode,
+              mission_title: insertedMission.title,
+              task_id: approvalTask?.id || null,
+              reservation_key: reservationKey,
+              budget_id: targetBudgetRow.id,
+              approval_level: budgetCapCents >= 10000 ? 'L2_financial_admin' : 'L1_content_ops',
               category: 'mission_deliverable',
-              status: 'awaiting_approval',
               estimated_impact:
-                insertedMission.adapter_mode === 'live_api'
-                  ? 'Consolida os resultados gerados com API real e liquida o valor consumido no orçamento.'
-                  : 'Consolida os resultados gerados em modo de simulação interna e regista o lançamento contabilístico interno.',
-              financial_impact_cents: Number(missionInput.budget_used_cents || 0),
-              currency_code: String(missionInput.currency || 'EUR'),
-              diff_summary: `${rawTasks.length} etapas concluídas. Reserva cativa: ${(budgetCapCents / 100).toFixed(2)} ${missionInput.currency || 'EUR'}.`,
-              payload_preview: {
-                mission_code: missionCode,
-                reservation_id: reserveRes.reservation_id,
-              },
+                dbExecutionMode === 'live_api'
+                  ? 'Consolida o diagnóstico gerado com API real e liquida o custo real no orçamento.'
+                  : 'Consolida o diagnóstico gerado em simulação interna sem cobrança externa.',
+              financial_impact_cents: spentAmountCents,
+              raw_cost_usd_micros: rawCostUsdMicros,
+              currency_code: currencyCode,
+              diff_summary: `${rawTasks.length} ${rawTasks.length === 1 ? 'etapa concluída' : 'etapas concluídas'} (${assignedAgents.join(' → ') || primaryAgentKey}). Reserva cativa: ${(budgetCapCents / 100).toFixed(2)} ${currencyCode}.`,
+              auditor_notes: String(missionInput.auditor_notes || 'Aguarda revisão humana do Administrador UmbuLab.'),
+              execution_environment:
+                dbExecutionMode === 'live_api' ? 'API Externa Conectada' : 'Simulação Interna (Sandbox)',
             },
-          ])
-          .select('*')
-          .single();
-        insertedApproval = aprData;
+            risk_level: budgetCapCents >= 10000 ? 'high' : 'medium',
+            status: 'pending',
+          },
+        ])
+        .select('*')
+        .single();
+
+      if (aprErr || !insertedApproval) {
+        await supabase.rpc('settle_ai_budget', {
+          p_reservation_key: reservationKey,
+          p_actual_spent_cents: 0,
+          p_description: `Rollback automático por falha ao gravar ai_approvals (${missionCode})`,
+        });
+        await supabase.from('ai_missions').delete().eq('id', insertedMission.id);
+        return res.status(400).json({
+          ok: false,
+          error: aprErr?.message || 'Falha ao gravar aprovação em public.ai_approvals.',
+        });
       }
 
-      // 6. Persistir apenas oportunidades reais geradas na missão (NUNCA dados demonstrativos antigos)
+      // 6. Persistir apenas oportunidades reais geradas na missão (com colunas reais de public.ai_opportunities)
       const rawOpportunities = Array.isArray(body.opportunities) ? body.opportunities : [];
       const nonDemoOpportunities = rawOpportunities.filter(
         (o: Record<string, unknown>) => o && o.is_demo_data !== true
@@ -1171,29 +1312,26 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (nonDemoOpportunities.length > 0) {
         await supabase.from('ai_opportunities').insert(
           nonDemoOpportunities.map((o: Record<string, unknown>) => ({
-            mission_id: insertedMission.id,
             title: String(o.title || 'Oportunidade Identificada'),
-            segment: String(o.channel || 'Produto Digital / Serviços B2B'),
-            source_channel: String(o.channel || 'Radar AI Growth OS'),
-            country_market: String(o.market || missionInput.market || 'PT'),
-            currency_code: String(o.currency || insertedMission.currency_code || 'EUR'),
-            estimated_ticket_cents: Number(o.estimated_ticket_cents || 39000),
-            confidence_score: Number(o.confidence_score || 85),
-            intent_score: Number(o.intent_score || 85),
-            roi_potential_score: Number(o.roi_potential_score || 88),
-            recommended_action: String(o.recommended_action || ''),
-            discovered_by_agent: 'market_intel',
-            status: 'validated',
-            rationale: `${String(o.verified_facts_note || '')} | Hipótese: ${String(o.hypothesis_note || '')}`,
-            sources_json: [
-              {
-                source_type: 'umbulab_internal_repository_audit',
-                reference: 'Ativos verificados: Gerador de Sites IA (/generate), Segurança RLS Supabase e Gateway WhatsApp (/api/whatsapp/*)',
-                verified_fact: String(o.verified_facts_note || ''),
-                compliance_basis: String(o.compliance_basis || 'Conformidade RGPD (UE 2016/679) e LGPD.'),
-                verified_at: new Date().toISOString(),
-              },
-            ],
+            domain_niche: String(o.channel || 'Produto Digital / Serviços B2B'),
+            opportunity_type: 'cro_lead',
+            potential_score: Math.min(100, Math.max(0, Math.round(Number(o.roi_potential_score || 85)))),
+            estimated_revenue_cents: Math.max(0, Math.round(Number(o.estimated_ticket_cents || 39000))),
+            estimated_effort_hours: 5.0,
+            status: 'identified',
+            discovered_by_agent: String(o.discovered_by_agent || 'market_intel'),
+            raw_signals: {
+              mission_id: insertedMission.id,
+              market: String(o.market || missionInput.market || 'PT'),
+              currency_code: String(o.currency || currencyCode),
+              estimated_margin_pct: Number(o.estimated_margin_pct || 80),
+              confidence_score: Number(o.confidence_score || 85),
+              intent_score: Number(o.intent_score || 85),
+              verified_facts_note: String(o.verified_facts_note || ''),
+              hypothesis_note: String(o.hypothesis_note || ''),
+              compliance_basis: String(o.compliance_basis || 'Conformidade RGPD/LGPD.'),
+              recommended_action: String(o.recommended_action || ''),
+            },
           }))
         );
       }
@@ -1202,9 +1340,75 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         ok: true,
         mission_id: insertedMission.id,
         mission_code: insertedMission.code,
-        reservation_id: reserveRes.reservation_id,
-        approval_id: insertedApproval?.id || null,
+        reservation_id: reservationKey,
+        reservation_key: reservationKey,
+        approval_id: insertedApproval.id,
         reservation: reserveRes,
+      });
+    }
+
+    if (action === 'update_mission_deliverable') {
+      const supabase = getServiceSupabase();
+      if (!supabase) {
+        return res.status(503).json({ ok: false, error: 'Supabase service_role não configurado.' });
+      }
+
+      const missionId = String(body.mission_id || '').trim();
+      const updatedDeliverables = Array.isArray(body.deliverables) ? body.deliverables : null;
+      const resultSummary = typeof body.consolidated_summary === 'string' ? body.consolidated_summary : undefined;
+
+      if (!missionId || !updatedDeliverables) {
+        return res.status(400).json({
+          ok: false,
+          error: 'mission_id e deliverables são obrigatórios para atualizar a revisão humana.',
+        });
+      }
+
+      const { data: existingMission, error: fetchErr } = await supabase
+        .from('ai_missions')
+        .select('id, metadata, result_summary')
+        .eq('id', missionId)
+        .maybeSingle();
+
+      if (fetchErr || !existingMission) {
+        return res.status(404).json({
+          ok: false,
+          error: fetchErr?.message || 'Missão não encontrada em public.ai_missions.',
+        });
+      }
+
+      const currentMeta =
+        typeof existingMission.metadata === 'object' && existingMission.metadata !== null
+          ? (existingMission.metadata as Record<string, unknown>)
+          : {};
+
+      const nextMeta = {
+        ...currentMeta,
+        deliverables: updatedDeliverables,
+        last_human_review_by: auth.email || auth.userId || 'admin',
+        last_human_review_at: new Date().toISOString(),
+      };
+
+      const { error: updateErr } = await supabase
+        .from('ai_missions')
+        .update({
+          result_summary: resultSummary ?? existingMission.result_summary,
+          metadata: nextMeta,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', missionId);
+
+      if (updateErr) {
+        return res.status(400).json({
+          ok: false,
+          error: updateErr.message || 'Falha ao atualizar entregável revisto em public.ai_missions.',
+        });
+      }
+
+      return res.status(200).json({
+        ok: true,
+        mission_id: missionId,
+        reviewed_by: auth.email || null,
       });
     }
 
@@ -1214,67 +1418,136 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(503).json({ ok: false, error: 'Supabase service_role não configurado.' });
       }
 
-      const approvalId = String(body.approval_id || '');
-      const reservationId = String(body.reservation_id || '');
+      const approvalId = String(body.approval_id || '').trim();
+      const missionIdFromBody = String(body.mission_id || '').trim();
+      const reservationKeyFromBody = String(body.reservation_id || body.reservation_key || '').trim();
       const decision = String(body.decision || 'approved');
       const decisionNotes = String(body.decision_notes || '');
-      const actualCostCents = Math.max(0, Number(body.actual_cost_cents ?? 0));
+      const actualCostCents = Math.max(0, Math.round(Number(body.actual_cost_cents ?? 0)));
       const now = new Date().toISOString();
 
-      const { data: approvalRow } = await supabase
-        .from('ai_approvals')
-        .select('*')
-        .eq('id', approvalId)
-        .maybeSingle();
-
-      if (approvalRow) {
-        const nextApprovalStatus =
-          decision === 'approved'
-            ? 'approved'
-            : decision === 'rejected'
-              ? 'rejected'
-              : 'awaiting_approval';
-
-        await supabase
+      let approvalRow: Record<string, any> | null = null;
+      if (approvalId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(approvalId)) {
+        const { data } = await supabase
           .from('ai_approvals')
-          .update({
-            status: nextApprovalStatus,
-            decision_notes: decisionNotes,
-            decided_by: auth.userId || null,
-            decided_at: now,
-          })
-          .eq('id', approvalRow.id);
-
-        if (approvalRow.mission_id && decision !== 'request_changes') {
-          await supabase
-            .from('ai_missions')
-            .update({
-              status: decision === 'approved' ? 'completed' : 'rejected',
-              budget_used_cents: decision === 'approved' ? actualCostCents : 0,
-              completed_at: now,
-            })
-            .eq('id', approvalRow.mission_id);
-        }
+          .select('*')
+          .eq('id', approvalId)
+          .maybeSingle();
+        approvalRow = data;
       }
 
-      let settlementResult = null;
-      const effectiveReservationId =
-        reservationId ||
-        (approvalRow?.payload_preview as { reservation_id?: string } | null)?.reservation_id ||
-        '';
+      if (!approvalRow && missionIdFromBody && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(missionIdFromBody)) {
+        const { data } = await supabase
+          .from('ai_approvals')
+          .select('*')
+          .eq('entity_type', 'mission')
+          .eq('entity_id', missionIdFromBody)
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        approvalRow = data;
+      }
 
-      if (effectiveReservationId && decision !== 'request_changes') {
-        const { data: settleData } = await supabase.rpc('settle_ai_budget', {
-          p_reservation_id: effectiveReservationId,
-          p_actual_cost_cents: decision === 'approved' ? actualCostCents : 0,
-          p_release_only: decision === 'rejected',
+      if (!approvalRow) {
+        return res.status(404).json({
+          ok: false,
+          error: 'APPROVAL_NOT_FOUND: Registo de aprovação não localizado em public.ai_approvals.',
         });
+      }
+
+      // 1. Liquidar ou libertar reserva primeiro para que falhas financeiras não deixem a aprovação inconsistente
+      const proposedPayload =
+        typeof approvalRow.proposed_payload === 'object' && approvalRow.proposed_payload !== null
+          ? (approvalRow.proposed_payload as Record<string, unknown>)
+          : {};
+
+      const effectiveReservationKey =
+        reservationKeyFromBody ||
+        String(proposedPayload.reservation_key || proposedPayload.reservation_id || '').trim();
+
+      let settlementResult = null;
+      if (effectiveReservationKey && decision !== 'request_changes') {
+        const { data: settleData, error: settleErr } = await supabase.rpc('settle_ai_budget', {
+          p_reservation_key: effectiveReservationKey,
+          p_actual_spent_cents: decision === 'approved' ? actualCostCents : 0,
+          p_description:
+            decision === 'approved'
+              ? `Liquidação de missão aprovada (${String(proposedPayload.mission_code || effectiveReservationKey)})`
+              : `Libertação integral de reserva por rejeição (${String(proposedPayload.mission_code || effectiveReservationKey)})`,
+        });
+
+        if (settleErr || (settleData && settleData.success === false && settleData.error !== 'RESERVATION_NOT_FOUND')) {
+          return res.status(409).json({
+            ok: false,
+            error: settleData?.error || settleErr?.message || 'BUDGET_SETTLEMENT_FAILED',
+            message: settleData?.message || 'Falha ao liquidar reserva orçamental.',
+          });
+        }
         settlementResult = settleData;
+      }
+
+      // 2. Atualizar estado em public.ai_approvals (CHECK: 'pending' | 'approved' | 'rejected' | 'cancelled')
+      const nextApprovalStatus =
+        decision === 'approved'
+          ? 'approved'
+          : decision === 'rejected'
+            ? 'rejected'
+            : 'pending';
+
+      const { error: aprUpdateErr } = await supabase
+        .from('ai_approvals')
+        .update({
+          status: nextApprovalStatus,
+          decision_notes: decisionNotes,
+          decided_by: auth.userId || null,
+          decided_at: now,
+        })
+        .eq('id', approvalRow.id);
+
+      if (aprUpdateErr) {
+        return res.status(400).json({
+          ok: false,
+          error: aprUpdateErr.message || 'Falha ao atualizar decisão em public.ai_approvals.',
+        });
+      }
+
+      // 3. Atualizar estado da missão em public.ai_missions (CHECK: 'draft' | 'queued' | 'running' | 'waiting_approval' | 'completed' | 'failed' | 'cancelled')
+      const targetMissionId = String(approvalRow.entity_id || missionIdFromBody || '');
+      if (targetMissionId && decision !== 'request_changes') {
+        const { error: missionUpdateErr } = await supabase
+          .from('ai_missions')
+          .update({
+            status: decision === 'approved' ? 'completed' : 'cancelled',
+            spent_amount_cents: decision === 'approved' ? actualCostCents : 0,
+            approved_by: decision === 'approved' ? auth.userId || null : null,
+            approved_at: decision === 'approved' ? now : null,
+            completed_at: now,
+            updated_at: now,
+          })
+          .eq('id', targetMissionId);
+
+        if (missionUpdateErr) {
+          return res.status(400).json({
+            ok: false,
+            error: missionUpdateErr.message || 'Falha ao atualizar missão em public.ai_missions.',
+          });
+        }
+
+        await supabase
+          .from('ai_tasks')
+          .update({
+            status: decision === 'approved' ? 'completed' : 'skipped',
+            updated_at: now,
+          })
+          .eq('mission_id', targetMissionId)
+          .eq('status', 'waiting_approval');
       }
 
       return res.status(200).json({
         ok: true,
         decision,
+        approval_id: approvalRow.id,
+        mission_id: targetMissionId,
         settlement: settlementResult,
       });
     }

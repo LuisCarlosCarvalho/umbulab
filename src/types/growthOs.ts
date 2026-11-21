@@ -392,6 +392,99 @@ export interface OperationalApprovalRecord {
   decided_at: string | null;
 }
 
+export type TechnicalMeasurementStatus =
+  | 'verified_ok'
+  | 'verified_warning'
+  | 'verified_critical'
+  | 'unavailable';
+
+export interface TechnicalEvidenceMetric {
+  metric_key: string;
+  category:
+    | 'infrastructure_performance'
+    | 'security_headers'
+    | 'seo_onpage_mobile'
+    | 'conversion_rgpd';
+  label: string;
+  status: TechnicalMeasurementStatus;
+  measured_value: string;
+  benchmark_note: string;
+}
+
+export interface TechnicalDiagnosticEvidence {
+  inspected_url: string;
+  final_url: string;
+  collected_at: string;
+  collection_status: 'verified_live' | 'partial_or_blocked' | 'unavailable';
+  http_status: number | null;
+  response_time_ms: number | null;
+  redirect_hops: number;
+  https_verified: boolean;
+  response_bytes_read: number;
+  technical_health_score: number | null;
+  metrics: TechnicalEvidenceMetric[];
+  sanitized_page_signals: {
+    title_text: string | null;
+    title_length: number;
+    meta_description_text: string | null;
+    meta_description_length: number;
+    has_viewport_meta: boolean;
+    h1_count: number;
+    first_h1_text: string | null;
+    h2_count: number;
+    canonical_url: string | null;
+    has_opengraph: boolean;
+    has_json_ld_schema: boolean;
+    has_whatsapp_cta: boolean;
+    has_phone_cta: boolean;
+    forms_count: number;
+    has_privacy_policy_link: boolean;
+    has_cookie_consent_signal: boolean;
+  } | null;
+  security_headers: {
+    strict_transport_security: boolean;
+    content_security_policy: boolean;
+    x_frame_options: boolean;
+    x_content_type_options: boolean;
+    referrer_policy: boolean;
+  } | null;
+  unavailability_reason: string | null;
+}
+
+export interface CommercialActionStep {
+  step_number: number;
+  horizon_label: string;
+  title: string;
+  description: string;
+  expected_operational_impact: string;
+}
+
+export interface StructuredCommercialDiagnostic {
+  client_company: string;
+  client_sector: string;
+  inspected_url: string | null;
+  maturity_score: number;
+  maturity_level_label: string;
+  executive_summary: string;
+  verified_measurements: string[];
+  unavailable_data_notes: string[];
+  commercial_hypotheses: string[];
+  strategic_recommendations: string[];
+  action_plan: CommercialActionStep[];
+  proposed_umbulab_service: {
+    service_name: string;
+    scope_summary: string;
+    suggested_investment_note: string;
+    delivery_timeline_note: string;
+  };
+  human_review: {
+    reviewed_by_admin: boolean;
+    reviewer_email: string | null;
+    reviewed_at: string | null;
+    editorial_notes: string | null;
+  };
+}
+
 export interface OperationalMissionDeliverable {
   deliverable_id: string;
   title: string;
@@ -399,8 +492,11 @@ export interface OperationalMissionDeliverable {
   category: 'research_matrix' | 'viability_scorecard' | 'positioning_copy' | 'quality_audit' | 'executive_plan';
   summary: string;
   verified_facts: string[];
+  unavailable_data?: string[];
   hypotheses: string[];
   recommendations: string[];
+  technical_evidence?: TechnicalDiagnosticEvidence | null;
+  structured_diagnostic?: StructuredCommercialDiagnostic | null;
 }
 
 export interface OperationalMissionRecord {
@@ -417,8 +513,13 @@ export interface OperationalMissionRecord {
   budget_cap_cents: number;
   budget_reserved_cents: number;
   budget_used_cents: number;
+  raw_cost_usd_micros?: number;
   currency: GrowthOsCurrency;
   reservation_id: string | null;
+  target_url?: string | null;
+  client_company?: string | null;
+  persistence_status?: 'synced_supabase' | 'local_only' | 'sync_error';
+  persistence_error?: string | null;
   consolidated_summary: string | null;
   deliverables: OperationalMissionDeliverable[];
   tasks: OperationalTaskRecord[];
@@ -456,6 +557,10 @@ export interface OperationalBudgetEnvelope {
   budget_id: string;
   code: string;
   scope_label: string;
+  scope_type?: string;
+  scope_id?: string;
+  period_start?: string;
+  period_end?: string;
   currency: GrowthOsCurrency;
   limit_cents: number;
   reserved_cents: number;
@@ -496,14 +601,89 @@ export interface OperationalSystemControls {
   updated_at: string;
 }
 
+export type CoordinatorIntentType =
+  | 'propose_mission'
+  | 'confirm_pending'
+  | 'cancel_pending'
+  | 'modify_pending'
+  | 'query_finance'
+  | 'query_status'
+  | 'informative_question';
+
+export type CoordinatorMissionCategory =
+  | 'b2b_prospecting'
+  | 'digital_diagnostic'
+  | 'market_research'
+  | 'seo_content'
+  | 'ab_campaign_plan';
+
+export type CoordinatorLifecycleStage =
+  | 'idle'
+  | 'plan_prepared'
+  | 'awaiting_confirmation'
+  | 'persisted_draft'
+  | 'mission_authorized'
+  | 'mission_running'
+  | 'execution_blocked'
+  | 'mission_completed'
+  | 'awaiting_human_approval'
+  | 'cancelled';
+
+export interface CoordinatorPendingPlan {
+  plan_id: string;
+  category: CoordinatorMissionCategory;
+  category_label: string;
+  title: string;
+  objective: string;
+  market: GrowthOsMarket;
+  locations: string[];
+  target_url: string | null;
+  client_company: string | null;
+  selected_agents: AgentKey[];
+  currency: GrowthOsCurrency;
+  budget_cap_cents: number;
+  execution_mode: AgentAutonomyMode;
+  missing_dependencies: string[];
+  can_execute_live_external_lookup: boolean;
+  supported_stage_note: string;
+  requires_additional_financial_authorization: boolean;
+  financial_authorization_granted: boolean;
+  lifecycle_stage: CoordinatorLifecycleStage;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CoordinatorConversationSession {
+  session_id: string;
+  active_objective: string | null;
+  market: GrowthOsMarket;
+  locations: string[];
+  selected_agents: AgentKey[];
+  available_parameters: Record<string, string>;
+  missing_data: string[];
+  pending_plan: CoordinatorPendingPlan | null;
+  confirmation_pending: boolean;
+  last_mission_id: string | null;
+  last_mission_code: string | null;
+  last_mission_stage: CoordinatorLifecycleStage;
+  updated_at: string;
+}
+
 export interface CoordinatorConversationMessage {
   message_id: string;
   sender: 'admin' | 'ops_director' | 'specialist_agent';
   agent_key: AgentKey;
   speaker_label: string;
   text: string;
+  spoken_text?: string;
+  intent_classified?: CoordinatorIntentType;
+  lifecycle_stage?: CoordinatorLifecycleStage;
+  pending_plan_snapshot?: CoordinatorPendingPlan | null;
   suggested_mission_title?: string;
   created_mission_id?: string;
+  created_mission_code?: string;
+  persistence_verified?: boolean;
+  error_code?: string | null;
   timestamp: string;
 }
 
@@ -575,6 +755,7 @@ export interface GrowthOsOperationalState {
   cashflow_entries: OperationalCashflowEntry[];
   journal_entries: DemoDoubleEntryJournal[];
   coordinator_messages: CoordinatorConversationMessage[];
+  coordinator_session?: CoordinatorConversationSession;
 }
 
 

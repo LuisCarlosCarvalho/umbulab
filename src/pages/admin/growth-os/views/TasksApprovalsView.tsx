@@ -16,18 +16,32 @@ import {
   Lock,
   Bot,
   Users,
+  Download,
+  Edit3,
+  Globe,
+  Building2,
+  AlertTriangle,
+  Check,
 } from 'lucide-react';
 import type {
   AgentAutonomyMode,
   GrowthOsCurrency,
   GrowthOsMarket,
   OperationalApprovalRecord,
+  OperationalMissionDeliverable,
+  OperationalMissionRecord,
 } from '../../../../types/growthOs';
 import {
   createAndExecuteMission,
   decideHumanApproval,
+  formatExactMissionCost,
+  updateMissionDiagnosticDeliverable,
   useGrowthOsRuntime,
 } from '../services/growthOsRuntime';
+import {
+  cleanMarkdownForCommercialReport,
+  exportCommercialDiagnosticPdf,
+} from '../utils/diagnosticPdfExporter';
 import { DEMO_APPROVAL_TASKS, formatCents, getAgentDisplayName } from '../mockPreviewData';
 import { DemoDataBadge } from '../components/GrowthOsBadges';
 import { showToast } from '../../../../components/ui/Toast';
@@ -46,10 +60,12 @@ export const TasksApprovalsView: React.FC = () => {
   const [missionStep, setMissionStep] = useState<1 | 2 | 3>(1);
 
   // Assistente de Criação de Missão em 3 Passos
-  const [title, setTitle] = useState('Pesquisar oportunidades de produtos digitais para a UmbuLab');
+  const [title, setTitle] = useState('Diagnóstico Digital e Estratégia Comercial — Cliente PME');
   const [objective, setObjective] = useState(
-    'Encontrar 3 oportunidades de produtos ou serviços digitais, comparar custos e margens em EUR e BRL, avaliar riscos e apresentar uma recomendação pronta a rever.'
+    'Inspecionar evidências técnicas reais do website, separar medições verificadas de dados indisponíveis e hipóteses comerciais, estruturar plano de ação em 3 passos e proposta UmbuLab pronta para revisão humana e exportação em PDF.'
   );
+  const [clientCompany, setClientCompany] = useState('UmbuLab Digital (Auditoria Comercial)');
+  const [targetUrl, setTargetUrl] = useState('https://umbulab.com');
   const [market, setMarket] = useState<GrowthOsMarket>('PT');
   const [currency, setCurrency] = useState<GrowthOsCurrency>('EUR');
   const [budgetAmount, setBudgetAmount] = useState('0.10');
@@ -58,11 +74,36 @@ export const TasksApprovalsView: React.FC = () => {
   const [executionMode, setExecutionMode] = useState<AgentAutonomyMode>('approval_required');
   const [submitting, setSubmitting] = useState(false);
 
-  // Controlos do Centro de Aprovações
+  // Controlos do Centro de Aprovações e Editor de Revisão Humana
   const [decisionNotesById, setDecisionNotesById] = useState<Record<string, string>>({});
   const [expandedApprovalIds, setExpandedApprovalIds] = useState<Record<string, boolean>>({});
   const [expandedMissionIds, setExpandedMissionIds] = useState<Record<string, boolean>>({});
   const [showDemoReference, setShowDemoReference] = useState(false);
+  const [editingDeliverableKey, setEditingDeliverableKey] = useState<string | null>(null);
+  const [savingReview, setSavingReview] = useState(false);
+  const [editDraft, setEditDraft] = useState<{
+    executive_summary: string;
+    verified_measurements_text: string;
+    unavailable_data_text: string;
+    commercial_hypotheses_text: string;
+    strategic_recommendations_text: string;
+    service_name: string;
+    scope_summary: string;
+    suggested_investment_note: string;
+    delivery_timeline_note: string;
+    editorial_notes: string;
+  }>({
+    executive_summary: '',
+    verified_measurements_text: '',
+    unavailable_data_text: '',
+    commercial_hypotheses_text: '',
+    strategic_recommendations_text: '',
+    service_name: '',
+    scope_summary: '',
+    suggested_investment_note: '',
+    delivery_timeline_note: '',
+    editorial_notes: '',
+  });
 
   // Modal de Confirmação Antes de Ação Sensível
   const [pendingConfirmAction, setPendingConfirmAction] = useState<{
@@ -87,7 +128,7 @@ export const TasksApprovalsView: React.FC = () => {
     try {
       const budgetCents = Math.max(
         10,
-        Math.round(parseFloat(budgetAmount.replace(',', '.')) * 100 || 1500)
+        Math.round(parseFloat(budgetAmount.replace(',', '.')) * 100 || 10)
       );
       const created = await createAndExecuteMission({
         title: title.trim(),
@@ -98,11 +139,13 @@ export const TasksApprovalsView: React.FC = () => {
         priority,
         execution_mode: executionMode,
         target_agent_key: targetAgentScope === 'all' ? undefined : targetAgentScope,
+        target_url: targetAgentScope === 'commercial_analyst' ? targetUrl.trim() || undefined : undefined,
+        client_company: clientCompany.trim() || undefined,
       });
       setExpandedMissionIds((prev) => ({ ...prev, [created.mission_id]: true }));
       setMissionStep(1);
       showToast(
-        `Missão ${created.code} concluída pela equipa! Reveja e aprove o resultado no Centro de Aprovações abaixo.`,
+        `Diagnóstico ${created.code} concluído! Reveja, edite ou exporte o relatório em PDF abaixo.`,
         'success'
       );
     } catch (err: unknown) {
@@ -113,23 +156,124 @@ export const TasksApprovalsView: React.FC = () => {
     }
   };
 
-  const handleConfirmDecision = () => {
+  const handleConfirmDecision = async () => {
     if (!pendingConfirmAction) return;
     const { approval, decision } = pendingConfirmAction;
     const notes = decisionNotesById[approval.approval_id] || '';
-    const updated = decideHumanApproval(approval.approval_id, decision, notes);
     setPendingConfirmAction(null);
-    if (!updated) return;
+    try {
+      const updated = await decideHumanApproval(approval.approval_id, decision, notes);
+      if (!updated) return;
 
-    if (decision === 'approved') {
+      if (decision === 'approved') {
+        showToast(
+          'Diagnóstico aprovado com sucesso! O relatório final está pronto para exportação em PDF.',
+          'success'
+        );
+      } else if (decision === 'rejected') {
+        showToast('Missão rejeitada. O valor reservado voltou integralmente para o saldo disponível.', 'info');
+      } else {
+        showToast('Pedido de alterações registado.', 'info');
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Falha ao persistir decisão no Supabase.';
+      showToast(msg, 'error');
+    }
+  };
+
+  const handleStartHumanReviewEdit = (
+    mission: OperationalMissionRecord,
+    deliv: OperationalMissionDeliverable
+  ) => {
+    const struct = deliv.structured_diagnostic;
+    setEditingDeliverableKey(`${mission.mission_id}::${deliv.deliverable_id}`);
+    setEditDraft({
+      executive_summary: cleanMarkdownForCommercialReport(struct?.executive_summary || deliv.summary),
+      verified_measurements_text: (struct?.verified_measurements || deliv.verified_facts || [])
+        .map((v) => cleanMarkdownForCommercialReport(v))
+        .join('\n'),
+      unavailable_data_text: (struct?.unavailable_data_notes || deliv.unavailable_data || [])
+        .map((v) => cleanMarkdownForCommercialReport(v))
+        .join('\n'),
+      commercial_hypotheses_text: (struct?.commercial_hypotheses || deliv.hypotheses || [])
+        .map((v) => cleanMarkdownForCommercialReport(v))
+        .join('\n'),
+      strategic_recommendations_text: (struct?.strategic_recommendations || deliv.recommendations || [])
+        .map((v) => cleanMarkdownForCommercialReport(v))
+        .join('\n'),
+      service_name: cleanMarkdownForCommercialReport(
+        struct?.proposed_umbulab_service?.service_name ||
+          'Pack Diagnóstico Digital & Otimização Web UmbuLab'
+      ),
+      scope_summary: cleanMarkdownForCommercialReport(
+        struct?.proposed_umbulab_service?.scope_summary ||
+          'Relatório de maturidade digital, otimização SEO/Segurança e sessão de debriefing.'
+      ),
+      suggested_investment_note: cleanMarkdownForCommercialReport(
+        struct?.proposed_umbulab_service?.suggested_investment_note ||
+          'Sugestão interna sujeita a aprovação da gestão UmbuLab'
+      ),
+      delivery_timeline_note: cleanMarkdownForCommercialReport(
+        struct?.proposed_umbulab_service?.delivery_timeline_note || '5 dias úteis'
+      ),
+      editorial_notes:
+        struct?.human_review?.editorial_notes || 'Revisto e validado pela Supervisão Humana UmbuLab.',
+    });
+  };
+
+  const handleSaveHumanReviewEdit = async (missionId: string, deliverableId: string) => {
+    if (savingReview) return;
+    setSavingReview(true);
+    try {
+      await updateMissionDiagnosticDeliverable({
+        mission_id: missionId,
+        deliverable_id: deliverableId,
+        executive_summary: editDraft.executive_summary,
+        verified_measurements: editDraft.verified_measurements_text
+          .split('\n')
+          .map((l) => l.trim())
+          .filter(Boolean),
+        unavailable_data_notes: editDraft.unavailable_data_text
+          .split('\n')
+          .map((l) => l.trim())
+          .filter(Boolean),
+        commercial_hypotheses: editDraft.commercial_hypotheses_text
+          .split('\n')
+          .map((l) => l.trim())
+          .filter(Boolean),
+        strategic_recommendations: editDraft.strategic_recommendations_text
+          .split('\n')
+          .map((l) => l.trim())
+          .filter(Boolean),
+        service_name: editDraft.service_name,
+        scope_summary: editDraft.scope_summary,
+        suggested_investment_note: editDraft.suggested_investment_note,
+        delivery_timeline_note: editDraft.delivery_timeline_note,
+        editorial_notes: editDraft.editorial_notes,
+      });
+      setEditingDeliverableKey(null);
+      showToast('Revisão humana guardada com sucesso no Diagnóstico Digital!', 'success');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Falha ao guardar revisão humana.';
+      showToast(msg, 'error');
+    } finally {
+      setSavingReview(false);
+    }
+  };
+
+  const handleExportPdf = (
+    mission: OperationalMissionRecord,
+    deliv?: OperationalMissionDeliverable
+  ) => {
+    try {
+      const res = exportCommercialDiagnosticPdf(mission, deliv);
       showToast(
-        'Resultado aprovado com sucesso! O registo foi atualizado na secção Gestão Financeira.',
+        `Relatório PDF A4 gerado com sucesso: ${res.filename} (${res.pageCount} pág.)`,
         'success'
       );
-    } else if (decision === 'rejected') {
-      showToast('Missão rejeitada. O valor reservado voltou para o saldo disponível.', 'info');
-    } else {
-      showToast('Pedido de alterações registado e enviado ao Coordenador.', 'info');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Erro ao exportar PDF.';
+      showToast(msg, 'error');
     }
   };
 
@@ -162,8 +306,10 @@ export const TasksApprovalsView: React.FC = () => {
                 onClick={() => {
                   setTitle('Diagnóstico Digital e Estratégia Comercial — PME');
                   setObjective(
-                    'Identificar 2 pontos fortes, 2 lacunas digitais, 1 oportunidade de receita e plano de ação em 3 passos.'
+                    'Inspecionar evidências técnicas reais do website, separar medições verificadas de dados indisponíveis e hipóteses comerciais, estruturar plano de ação em 3 passos e proposta UmbuLab pronta para revisão humana e exportação PDF.'
                   );
+                  setClientCompany('UmbuLab Digital (Auditoria Comercial)');
+                  setTargetUrl('https://umbulab.com');
                   setMarket('PT');
                   setCurrency('EUR');
                   setBudgetAmount('0.10');
@@ -339,6 +485,66 @@ export const TasksApprovalsView: React.FC = () => {
                   </button>
                 </div>
               </div>
+
+              {targetAgentScope === 'commercial_analyst' && (
+                <>
+                  <div className="lg:col-span-6">
+                    <FieldLabelWithHelp
+                      label="Empresa / Cliente do Diagnóstico Digital"
+                      help={{
+                        meaning: 'Nome da empresa cliente que constará no cabeçalho do Relatório PDF A4.',
+                        purpose: 'Personalizar o diagnóstico comercial e o PDF exportável.',
+                        howToFill: 'Digite o nome da empresa cliente.',
+                        example: 'Clínica Sorriso Lda.',
+                        required: false,
+                        effect: 'Identifica o cliente no relatório visual e no ficheiro PDF.',
+                        costOrExternalImpact: 'Sem custo.',
+                      }}
+                    />
+                    <div className="relative">
+                      <input
+                        type="text"
+                        value={clientCompany}
+                        onChange={(e) => setClientCompany(e.target.value)}
+                        placeholder="Ex.: Empresa Cliente Lda."
+                        className="w-full rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 pl-9 pr-3.5 py-2.5 text-sm font-semibold text-zinc-900 dark:text-white"
+                      />
+                      <Building2
+                        size={15}
+                        className="absolute left-3 top-3 text-zinc-400 pointer-events-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="lg:col-span-6">
+                    <FieldLabelWithHelp
+                      label="URL Público HTTPS a Inspecionar (Evidências Técnicas a Custo €0,00)"
+                      help={{
+                        meaning: 'O endereço HTTPS do website do cliente para recolha automática de evidências técnicas reais.',
+                        purpose: 'Medir disponibilidade HTTP, TTFB, cabeçalhos de segurança (HSTS/CSP), SEO On-Page (Title/H1/Schema) e canais de conversão.',
+                        howToFill: 'Informe um URL público HTTPS (ex.: https://umbulab.com) ou deixe em branco para análise apenas contextual.',
+                        example: 'https://umbulab.com',
+                        required: false,
+                        effect: 'Executa recolha server-side com proteção anti-SSRF e isolamento de dados não confiáveis antes da chamada única ao Estrategista Comercial.',
+                        costOrExternalImpact: 'Custo €0,00 (sem Grounding pago).',
+                      }}
+                    />
+                    <div className="relative">
+                      <input
+                        type="url"
+                        value={targetUrl}
+                        onChange={(e) => setTargetUrl(e.target.value)}
+                        placeholder="https://empresa-cliente.pt"
+                        className="w-full rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 pl-9 pr-3.5 py-2.5 text-sm font-mono text-zinc-900 dark:text-white"
+                      />
+                      <Globe
+                        size={15}
+                        className="absolute left-3 top-3 text-umbu-primary pointer-events-none"
+                      />
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
 
             <div>
@@ -679,9 +885,16 @@ export const TasksApprovalsView: React.FC = () => {
                         {apr.title}
                       </h4>
                       <p className="text-xs text-zinc-600 dark:text-zinc-300">
-                        Preparado por: <strong>{getAgentDisplayName(apr.requested_by_agent_key)}</strong> • Valor calculado da missão:{' '}
+                        Preparado por: <strong>{getAgentDisplayName(apr.requested_by_agent_key)}</strong> • Custo real:{' '}
                         <strong className="font-mono">
-                          {formatCents(apr.financial_impact_cents, apr.currency)}
+                          {formatExactMissionCost(
+                            apr.financial_impact_cents,
+                            apr.currency,
+                            Number(
+                              (apr.deliverable_preview as Record<string, unknown>)
+                                ?.raw_cost_usd_micros || 0
+                            )
+                          )}
                         </strong>
                       </p>
                     </div>
@@ -722,7 +935,16 @@ export const TasksApprovalsView: React.FC = () => {
                       <div className="flex flex-wrap items-center justify-between gap-2 font-bold text-zinc-900 dark:text-white">
                         <span className="flex items-center gap-1.5">
                           <DollarSign size={14} className="text-umbu-primary" />
-                          Custo calculado: {formatCents(apr.financial_impact_cents, apr.currency)} (
+                          Custo calculado:{' '}
+                          {formatExactMissionCost(
+                            apr.financial_impact_cents,
+                            apr.currency,
+                            Number(
+                              (apr.deliverable_preview as Record<string, unknown>)
+                                ?.raw_cost_usd_micros || 0
+                            )
+                          )}{' '}
+                          (
                           {String(
                             (apr.deliverable_preview as Record<string, unknown>)?.execution_environment ||
                               'Simulação Interna'
@@ -847,35 +1069,71 @@ export const TasksApprovalsView: React.FC = () => {
                         <span className="rounded-lg bg-amber-100/80 dark:bg-amber-950/50 px-2.5 py-0.5 text-xs font-semibold text-amber-900 dark:text-amber-300">
                           {formatFriendlyAdapterMode(mission.adapter_mode)}
                         </span>
+                        {mission.persistence_status === 'synced_supabase' && (
+                          <span className="rounded-lg bg-emerald-100 dark:bg-emerald-950/60 px-2.5 py-0.5 text-xs font-bold text-emerald-800 dark:text-emerald-300">
+                            Persistido no Supabase
+                          </span>
+                        )}
+                        {mission.persistence_status === 'sync_error' && (
+                          <span className="inline-flex items-center gap-1 rounded-lg bg-red-100 dark:bg-red-950/60 px-2.5 py-0.5 text-xs font-bold text-red-800 dark:text-red-300">
+                            <AlertTriangle size={12} />
+                            Erro de Persistência Supabase
+                          </span>
+                        )}
                       </div>
                       <h4 className="text-base sm:text-lg font-extrabold text-zinc-900 dark:text-white mt-1">
                         {mission.title}
                       </h4>
                       <p className="text-xs text-zinc-600 dark:text-zinc-300 mt-0.5">
-                        Orçamento Cativo: {formatCents(mission.budget_reserved_cents, mission.currency)} • Valor Calculado:{' '}
-                        {formatCents(mission.budget_used_cents, mission.currency)}
+                        Orçamento Cativo: {formatCents(mission.budget_reserved_cents, mission.currency)} • Custo Real:{' '}
+                        <strong>
+                          {formatExactMissionCost(
+                            mission.budget_used_cents,
+                            mission.currency,
+                            mission.raw_cost_usd_micros
+                          )}
+                        </strong>
+                        {mission.target_url ? ` • URL: ${mission.target_url}` : ''}
                       </p>
+                      {mission.persistence_error && (
+                        <p className="text-xs font-semibold text-red-600 dark:text-red-400 mt-1">
+                          Detalhe do erro de persistência: {mission.persistence_error}
+                        </p>
+                      )}
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setExpandedMissionIds((prev) => ({
-                          ...prev,
-                          [mission.mission_id]: !isOpen,
-                        }))
-                      }
-                      className="rounded-xl border border-zinc-300 dark:border-zinc-700 px-3 py-1.5 text-xs font-bold"
-                    >
-                      {isOpen ? 'Recolher Relatório' : 'Ver Relatório Completo'}
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleExportPdf(mission, mission.deliverables[0])}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-umbu-primary px-3.5 py-1.5 text-xs font-extrabold text-white shadow-sm hover:opacity-95"
+                      >
+                        <Download size={13} />
+                        <span>Exportar Relatório PDF A4</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedMissionIds((prev) => ({
+                            ...prev,
+                            [mission.mission_id]: !isOpen,
+                          }))
+                        }
+                        className="rounded-xl border border-zinc-300 dark:border-zinc-700 px-3 py-1.5 text-xs font-bold"
+                      >
+                        {isOpen ? 'Recolher Relatório' : 'Ver Relatório Completo'}
+                      </button>
+                    </div>
                   </div>
 
                   {isOpen && (
-                    <div className="space-y-4 pt-2 border-t border-zinc-200 dark:border-zinc-800">
+                    <div className="space-y-5 pt-3 border-t border-zinc-200 dark:border-zinc-800">
                       <div>
                         <h5 className="text-xs font-extrabold uppercase tracking-wider text-zinc-500 mb-2">
-                          Trabalho Realizado pelos Especialistas (4 Etapas)
+                          {mission.tasks.length === 1
+                            ? `Trabalho Realizado pelo Especialista (1 Etapa — ${getAgentDisplayName(mission.tasks[0].assigned_agent_key)})`
+                            : `Trabalho Realizado pelos Especialistas (${mission.tasks.length} Etapas)`}
                         </h5>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                           {mission.tasks.map((task) => (
@@ -891,52 +1149,394 @@ export const TasksApprovalsView: React.FC = () => {
                                   {task.status === 'completed' ? 'Concluído' : 'Aguarda revisão'}
                                 </span>
                               </div>
-                              <p className="font-semibold text-zinc-800 dark:text-zinc-200">{task.title}</p>
+                              <p className="font-semibold text-zinc-800 dark:text-zinc-200">
+                                {cleanMarkdownForCommercialReport(task.title)}
+                              </p>
                               <p className="text-zinc-600 dark:text-zinc-300 leading-relaxed">
-                                {task.output_summary}
+                                {cleanMarkdownForCommercialReport(task.output_summary)}
                               </p>
                             </div>
                           ))}
                         </div>
                       </div>
 
-                      <div>
-                        <h5 className="text-xs font-extrabold uppercase tracking-wider text-zinc-500 mb-2">
-                          Resultados Entregues (Dados Confirmados vs. Hipóteses a Validar)
+                      <div className="space-y-4">
+                        <h5 className="text-xs font-extrabold uppercase tracking-wider text-zinc-500">
+                          Relatório Comercial Estruturado (Medições Verificadas vs. Dados Indisponíveis vs. Hipóteses)
                         </h5>
-                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
-                          {mission.deliverables.map((deliv) => (
+                        {mission.deliverables.map((deliv) => {
+                          const struct = deliv.structured_diagnostic;
+                          const evidence = deliv.technical_evidence;
+                          const editKey = `${mission.mission_id}::${deliv.deliverable_id}`;
+                          const isEditingThis = editingDeliverableKey === editKey;
+                          const verifiedList =
+                            struct?.verified_measurements?.length
+                              ? struct.verified_measurements
+                              : deliv.verified_facts || [];
+                          const unavailableList =
+                            struct?.unavailable_data_notes?.length
+                              ? struct.unavailable_data_notes
+                              : deliv.unavailable_data || [
+                                  'Dados internos de conversão privada (CRM/Analytics) não acessíveis externamente.',
+                                ];
+                          const hypothesesList =
+                            struct?.commercial_hypotheses?.length
+                              ? struct.commercial_hypotheses
+                              : deliv.hypotheses || [];
+                          const recommendationsList =
+                            struct?.strategic_recommendations?.length
+                              ? struct.strategic_recommendations
+                              : deliv.recommendations || [];
+
+                          return (
                             <div
                               key={deliv.deliverable_id}
-                              className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-3.5 text-xs space-y-2"
+                              className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/60 dark:bg-zinc-900/60 p-4 sm:p-5 space-y-4 text-xs"
                             >
-                              <div className="font-extrabold text-zinc-900 dark:text-white">
-                                {deliv.title}
+                              {/* Cabeçalho do Relatório Visual UmbuLab */}
+                              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 dark:border-zinc-800 pb-3">
+                                <div className="space-y-1">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="rounded-lg bg-umbu-primary px-2.5 py-0.5 text-[11px] font-extrabold text-white">
+                                      Score de Maturidade: {struct?.maturity_score ?? evidence?.technical_health_score ?? 72}/100
+                                    </span>
+                                    <span className="rounded-lg bg-zinc-200 dark:bg-zinc-800 px-2.5 py-0.5 text-[11px] font-bold text-zinc-800 dark:text-zinc-200">
+                                      {struct?.maturity_level_label || 'Diagnóstico Comercial UmbuLab'}
+                                    </span>
+                                    {struct?.human_review?.reviewed_by_admin && (
+                                      <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-100 dark:bg-emerald-950/60 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800 dark:text-emerald-300">
+                                        <Check size={12} />
+                                        Revisto por Supervisão Humana
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="text-sm sm:text-base font-extrabold text-zinc-900 dark:text-white">
+                                    {cleanMarkdownForCommercialReport(deliv.title)}
+                                  </div>
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      isEditingThis
+                                        ? setEditingDeliverableKey(null)
+                                        : handleStartHumanReviewEdit(mission, deliv)
+                                    }
+                                    className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-3 py-1.5 text-xs font-bold text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100"
+                                  >
+                                    <Edit3 size={13} />
+                                    <span>
+                                      {isEditingThis
+                                        ? 'Cancelar Edição'
+                                        : 'Rever e Editar Diagnóstico (Humano)'}
+                                    </span>
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => handleExportPdf(mission, deliv)}
+                                    className="inline-flex items-center gap-1.5 rounded-xl bg-umbu-primary px-3 py-1.5 text-xs font-extrabold text-white hover:opacity-95"
+                                  >
+                                    <Download size={13} />
+                                    <span>Descarregar PDF A4 (Cliente)</span>
+                                  </button>
+                                </div>
                               </div>
-                              <p className="text-zinc-600 dark:text-zinc-300">{deliv.summary}</p>
-                              <div>
-                                <span className="font-bold text-emerald-700 dark:text-emerald-400">
-                                  Evidências e Base Atual:
-                                </span>
-                                <ul className="list-disc pl-4 mt-1 space-y-0.5 text-zinc-700 dark:text-zinc-300">
-                                  {deliv.verified_facts.map((f, i) => (
-                                    <li key={i}>{f}</li>
-                                  ))}
-                                </ul>
-                              </div>
-                              <div>
-                                <span className="font-bold text-amber-700 dark:text-amber-400">
-                                  O que precisa de validação:
-                                </span>
-                                <ul className="list-disc pl-4 mt-1 space-y-0.5 text-zinc-700 dark:text-zinc-300">
-                                  {deliv.hypotheses.map((h, i) => (
-                                    <li key={i}>{h}</li>
-                                  ))}
-                                </ul>
-                              </div>
+
+                              {/* Editor de Revisão Humana */}
+                              {isEditingThis ? (
+                                <div className="rounded-xl border-2 border-umbu-primary/40 bg-white dark:bg-zinc-950 p-4 space-y-3">
+                                  <div className="font-extrabold text-sm text-zinc-900 dark:text-white">
+                                    Editor de Revisão Humana — Ajustar Conteúdo Antes da Entrega Comercial
+                                  </div>
+                                  <div>
+                                    <label className="block font-bold mb-1">1. Sumário Executivo</label>
+                                    <textarea
+                                      rows={3}
+                                      value={editDraft.executive_summary}
+                                      onChange={(e) =>
+                                        setEditDraft((prev) => ({
+                                          ...prev,
+                                          executive_summary: e.target.value,
+                                        }))
+                                      }
+                                      className="w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900 p-2.5 text-xs"
+                                    />
+                                  </div>
+                                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                    <div>
+                                      <label className="block font-bold mb-1 text-emerald-700 dark:text-emerald-400">
+                                        2. Medições e Factos Verificados (1 por linha)
+                                      </label>
+                                      <textarea
+                                        rows={4}
+                                        value={editDraft.verified_measurements_text}
+                                        onChange={(e) =>
+                                          setEditDraft((prev) => ({
+                                            ...prev,
+                                            verified_measurements_text: e.target.value,
+                                          }))
+                                        }
+                                        className="w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900 p-2.5 text-xs"
+                                      />
+                                    </div>
+                                    <div>
+                                      <label className="block font-bold mb-1 text-zinc-600 dark:text-zinc-400">
+                                        3. Dados Indisponíveis / Não Medidos (1 por linha)
+                                      </label>
+                                      <textarea
+                                        rows={4}
+                                        value={editDraft.unavailable_data_text}
+                                        onChange={(e) =>
+                                          setEditDraft((prev) => ({
+                                            ...prev,
+                                            unavailable_data_text: e.target.value,
+                                          }))
+                                        }
+                                        className="w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900 p-2.5 text-xs"
+                                      />
+                                    </div>
+                                    <div>
+                                      <label className="block font-bold mb-1 text-amber-700 dark:text-amber-400">
+                                        4. Hipóteses Comerciais a Validar (1 por linha)
+                                      </label>
+                                      <textarea
+                                        rows={4}
+                                        value={editDraft.commercial_hypotheses_text}
+                                        onChange={(e) =>
+                                          setEditDraft((prev) => ({
+                                            ...prev,
+                                            commercial_hypotheses_text: e.target.value,
+                                          }))
+                                        }
+                                        className="w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900 p-2.5 text-xs"
+                                      />
+                                    </div>
+                                    <div>
+                                      <label className="block font-bold mb-1 text-umbu-primary dark:text-umbu-neon">
+                                        5. Recomendações & Passos de Ação (1 por linha)
+                                      </label>
+                                      <textarea
+                                        rows={4}
+                                        value={editDraft.strategic_recommendations_text}
+                                        onChange={(e) =>
+                                          setEditDraft((prev) => ({
+                                            ...prev,
+                                            strategic_recommendations_text: e.target.value,
+                                          }))
+                                        }
+                                        className="w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900 p-2.5 text-xs"
+                                      />
+                                    </div>
+                                  </div>
+                                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                    <div>
+                                      <label className="block font-bold mb-1">
+                                        Serviço Recomendado UmbuLab
+                                      </label>
+                                      <input
+                                        type="text"
+                                        value={editDraft.service_name}
+                                        onChange={(e) =>
+                                          setEditDraft((prev) => ({
+                                            ...prev,
+                                            service_name: e.target.value,
+                                          }))
+                                        }
+                                        className="w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900 p-2 text-xs"
+                                      />
+                                    </div>
+                                    <div>
+                                      <label className="block font-bold mb-1">
+                                        Sugestão de Investimento (Hipótese Comercial)
+                                      </label>
+                                      <input
+                                        type="text"
+                                        value={editDraft.suggested_investment_note}
+                                        onChange={(e) =>
+                                          setEditDraft((prev) => ({
+                                            ...prev,
+                                            suggested_investment_note: e.target.value,
+                                          }))
+                                        }
+                                        className="w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900 p-2 text-xs"
+                                      />
+                                    </div>
+                                  </div>
+                                  <div className="flex justify-end gap-2 pt-2">
+                                    <button
+                                      type="button"
+                                      onClick={() => setEditingDeliverableKey(null)}
+                                      className="rounded-xl border border-zinc-300 dark:border-zinc-700 px-3.5 py-1.5 text-xs font-bold"
+                                    >
+                                      Cancelar
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={savingReview}
+                                      onClick={() =>
+                                        handleSaveHumanReviewEdit(
+                                          mission.mission_id,
+                                          deliv.deliverable_id
+                                        )
+                                      }
+                                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-1.5 text-xs font-extrabold text-white hover:bg-emerald-700 disabled:opacity-50"
+                                    >
+                                      <CheckCircle2 size={13} />
+                                      <span>
+                                        {savingReview
+                                          ? 'A guardar revisão...'
+                                          : 'Guardar Revisão Humana'}
+                                      </span>
+                                    </button>
+                                  </div>
+                                </div>
+                              ) : (
+                                <>
+                                  {/* Sumário Executivo Formatado (Sem Markdown Bruto) */}
+                                  <div className="rounded-xl bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 p-3.5">
+                                    <div className="text-[11px] font-extrabold uppercase tracking-wider text-umbu-primary dark:text-umbu-neon mb-1">
+                                      1. Sumário Executivo & Interpretação Comercial
+                                    </div>
+                                    <p className="text-zinc-800 dark:text-zinc-200 leading-relaxed text-xs sm:text-sm">
+                                      {cleanMarkdownForCommercialReport(
+                                        struct?.executive_summary || deliv.summary
+                                      )}
+                                    </p>
+                                  </div>
+
+                                  {/* Quadro de Evidências Técnicas Medias no Website */}
+                                  {evidence && evidence.metrics && evidence.metrics.length > 0 && (
+                                    <div className="rounded-xl bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 p-3.5 space-y-2">
+                                      <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <span className="text-[11px] font-extrabold uppercase tracking-wider text-zinc-700 dark:text-zinc-300">
+                                          2. Evidências Técnicas Recolhidas ({evidence.inspected_url})
+                                        </span>
+                                        <span className="text-[11px] font-mono text-zinc-500">
+                                          Estado: {evidence.collection_status} • {evidence.response_time_ms ?? 0} ms
+                                        </span>
+                                      </div>
+                                      <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                                        {evidence.metrics.map((m) => (
+                                          <div
+                                            key={m.metric_key}
+                                            className="rounded-lg border border-zinc-200 dark:border-zinc-800 p-2.5 flex flex-col justify-between gap-1"
+                                          >
+                                            <div className="flex items-center justify-between gap-2">
+                                              <span className="font-bold text-zinc-900 dark:text-white">
+                                                {m.label}
+                                              </span>
+                                              <span
+                                                className={`rounded px-1.5 py-0.5 text-[10px] font-extrabold uppercase ${
+                                                  m.status === 'verified_ok'
+                                                    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                                                    : m.status === 'verified_warning'
+                                                      ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                                                      : m.status === 'verified_critical'
+                                                        ? 'bg-red-100 text-red-800 dark:bg-red-950/60 dark:text-red-300'
+                                                        : 'bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'
+                                                }`}
+                                              >
+                                                {m.status === 'verified_ok'
+                                                  ? 'Verificado: OK'
+                                                  : m.status === 'verified_warning'
+                                                    ? 'Atenção'
+                                                    : m.status === 'verified_critical'
+                                                      ? 'Crítico'
+                                                      : 'Indisponível'}
+                                              </span>
+                                            </div>
+                                            <div className="font-mono text-[11px] text-zinc-700 dark:text-zinc-300">
+                                              {m.measured_value}
+                                            </div>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    </div>
+                                  )}
+
+                                  {/* 4 Quadrantes de Rigor: Medições Verificadas vs Dados Indisponíveis vs Hipóteses vs Recomendações */}
+                                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                    <div className="rounded-xl bg-white dark:bg-zinc-950 border border-emerald-200 dark:border-emerald-900/50 p-3.5 space-y-1.5">
+                                      <span className="font-extrabold text-emerald-700 dark:text-emerald-400 block">
+                                        Medições e Factos Verificados:
+                                      </span>
+                                      <ul className="list-disc pl-4 space-y-1 text-zinc-700 dark:text-zinc-300">
+                                        {verifiedList.map((f, i) => (
+                                          <li key={i}>{cleanMarkdownForCommercialReport(f)}</li>
+                                        ))}
+                                      </ul>
+                                    </div>
+
+                                    <div className="rounded-xl bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 p-3.5 space-y-1.5">
+                                      <span className="font-extrabold text-zinc-600 dark:text-zinc-400 block">
+                                        Dados Indisponíveis / Não Medidos:
+                                      </span>
+                                      <ul className="list-disc pl-4 space-y-1 text-zinc-600 dark:text-zinc-400">
+                                        {unavailableList.map((u, i) => (
+                                          <li key={i}>{cleanMarkdownForCommercialReport(u)}</li>
+                                        ))}
+                                      </ul>
+                                    </div>
+
+                                    <div className="rounded-xl bg-white dark:bg-zinc-950 border border-amber-200 dark:border-amber-900/50 p-3.5 space-y-1.5">
+                                      <span className="font-extrabold text-amber-700 dark:text-amber-400 block">
+                                        Hipóteses Comerciais (Sujeitas a Validação):
+                                      </span>
+                                      <ul className="list-disc pl-4 space-y-1 text-zinc-700 dark:text-zinc-300">
+                                        {hypothesesList.map((h, i) => (
+                                          <li key={i}>{cleanMarkdownForCommercialReport(h)}</li>
+                                        ))}
+                                      </ul>
+                                    </div>
+
+                                    <div className="rounded-xl bg-white dark:bg-zinc-950 border border-umbu-primary/30 p-3.5 space-y-1.5">
+                                      <span className="font-extrabold text-umbu-primary dark:text-umbu-neon block">
+                                        Recomendações e Plano de Ação (3 Passos):
+                                      </span>
+                                      <ul className="list-disc pl-4 space-y-1 text-zinc-700 dark:text-zinc-300">
+                                        {recommendationsList.map((r, i) => (
+                                          <li key={i}>{cleanMarkdownForCommercialReport(r)}</li>
+                                        ))}
+                                      </ul>
+                                    </div>
+                                  </div>
+
+                                  {/* Proposta Comercial Recomendada UmbuLab */}
+                                  {struct?.proposed_umbulab_service && (
+                                    <div className="rounded-xl border border-umbu-primary/40 bg-emerald-50/40 dark:bg-emerald-950/20 p-3.5 space-y-1">
+                                      <div className="font-extrabold text-umbu-primary dark:text-umbu-neon">
+                                        Proposta de Implementação UmbuLab:{' '}
+                                        {cleanMarkdownForCommercialReport(
+                                          struct.proposed_umbulab_service.service_name
+                                        )}
+                                      </div>
+                                      <p className="text-zinc-700 dark:text-zinc-300">
+                                        {cleanMarkdownForCommercialReport(
+                                          struct.proposed_umbulab_service.scope_summary
+                                        )}
+                                      </p>
+                                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px]">
+                                        <span className="font-bold text-amber-800 dark:text-amber-300">
+                                          {cleanMarkdownForCommercialReport(
+                                            struct.proposed_umbulab_service.suggested_investment_note
+                                          )}
+                                        </span>
+                                        <span className="text-zinc-500">
+                                          Prazo:{' '}
+                                          {cleanMarkdownForCommercialReport(
+                                            struct.proposed_umbulab_service.delivery_timeline_note
+                                          )}
+                                        </span>
+                                      </div>
+                                    </div>
+                                  )}
+                                </>
+                              )}
                             </div>
-                          ))}
-                        </div>
+                          );
+                        })}
                       </div>
                     </div>
                   )}
