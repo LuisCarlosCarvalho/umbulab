@@ -309,6 +309,39 @@ export interface OperationalIntegrationRecord {
   last_test_message: string | null;
   documentation_note: string;
   updated_at: string;
+  /**
+   * Prontidão confirmada pelo backend (Supabase + servidor). Ausente quando o estado
+   * ainda não foi verificado no servidor nesta sessão — nesse caso nada é considerado ligado.
+   */
+  readiness?: IntegrationReadiness | null;
+}
+
+/** Etapas de prontidão de uma integração, calculadas no servidor (sem nunca expor credenciais). */
+export interface IntegrationReadiness {
+  provider_key: string;
+  source: 'backend';
+  verified_at: string;
+  /** 1. Existe registo em public.ai_integrations. */
+  registered: boolean;
+  is_active: boolean;
+  /** 2. Há credencial disponível no servidor (cofre encriptado ou variável de ambiente). */
+  credential_configured: boolean;
+  credential_source: 'encrypted_vault' | 'server_env' | 'none';
+  /** 3. Último teste de ligação feito no servidor e gravado no Supabase. */
+  connection_test_status: 'ok' | 'warning' | 'error' | null;
+  connection_tested_at: string | null;
+  connection_test_message: string | null;
+  /** 4. Última geração real (execução live_api com sucesso) registada em ai_task_runs. */
+  generation_validated_at: string | null;
+  /** Resumo: só "generation_validated" ou "connection_ok" permitem execuções reais. */
+  stage:
+    | 'not_registered'
+    | 'disabled'
+    | 'no_credential'
+    | 'credential_untested'
+    | 'connection_failed'
+    | 'connection_ok'
+    | 'generation_validated';
 }
 
 export interface OperationalTaskRecord {

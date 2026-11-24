@@ -1,6 +1,9 @@
 import { supabaseAdmin } from '../_utils/supabase.js';
+import { checkServerSupabaseEnvironment, environmentBlockedResponse } from '../_utils/environmentGuard.js';
 
 export default async function handler(req: Request) {
+  const envCheck = checkServerSupabaseEnvironment();
+  if (!envCheck.ok) return environmentBlockedResponse(envCheck.error);
   if (req.method !== 'POST') {
     return new Response(JSON.stringify({ error: 'Método não permitido' }), {
       status: 405,

@@ -1,4 +1,9 @@
+import { externalSideEffectsAllowed } from './environmentGuard.js';
+
 export async function sendZApiMessage(phone: string, message: string) {
+  if (!externalSideEffectsAllowed('whatsapp_zapi')) {
+    return false;
+  }
   const instanceId = process.env.ZAPI_INSTANCE_ID;
   const token = process.env.ZAPI_TOKEN;
 

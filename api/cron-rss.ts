@@ -1,11 +1,20 @@
 import { createClient } from '@supabase/supabase-js';
 import Parser from 'rss-parser';
+import { checkServerSupabaseEnvironment, environmentBlockedResponse, externalSideEffectsAllowed } from './_utils/environmentGuard.js';
 
 const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
 // Use service role just for cron execution (it's safe here because it's a server-to-server webhook, given we protect it with a secret)
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY;
 
 export default async function handler(req: Request) {
+  const envCheck = checkServerSupabaseEnvironment();
+  if (!envCheck.ok) return environmentBlockedResponse(envCheck.error);
+  if (!externalSideEffectsAllowed('cron_rss')) {
+    return new Response(JSON.stringify({ ok: true, skipped: true, reason: 'Cron RSS desativado fora de produção.' }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
   if (req.method !== 'GET' && req.method !== 'POST') {
     return new Response(JSON.stringify({ error: 'Method not allowed' }), { status: 405 });
   }

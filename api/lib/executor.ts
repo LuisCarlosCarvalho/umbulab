@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { checkSupabaseTarget } from '../_utils/environmentGuard.js';
 
 // Types para as Ações Estruturadas
 export type ActionType = 'replace_image' | 'update_text' | 'delete_element' | 'add_element';
@@ -30,6 +31,11 @@ export async function executeAgentActions(pageId: string, actions: AgentAction[]
   
   if (!authHeader) {
      return { success: false, error: 'Token de autenticação não fornecido para o executor.' };
+  }
+
+  const envCheck = checkSupabaseTarget(supabaseUrl, supabaseAnonKey);
+  if (!envCheck.ok) {
+    return { success: false, error: envCheck.error };
   }
 
   // Inicializa o cliente do Supabase no lado do Servidor/Vercel Edge

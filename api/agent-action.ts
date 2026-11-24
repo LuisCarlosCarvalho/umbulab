@@ -1,10 +1,13 @@
 import { executeAgentActions, AgentAction } from './lib/executor.js';
 import { createClient } from '@supabase/supabase-js';
 import { checkRateLimit } from './_utils/rate-limit.js';
+import { checkServerSupabaseEnvironment, environmentBlockedResponse } from './_utils/environmentGuard.js';
 
 export const maxDuration = 60;
 
 export default async function handler(req: Request) {
+  const envCheck = checkServerSupabaseEnvironment();
+  if (!envCheck.ok) return environmentBlockedResponse(envCheck.error);
   if (req.method !== 'POST') {
     return new Response(JSON.stringify({ error: 'Method not allowed' }), {
       status: 405,

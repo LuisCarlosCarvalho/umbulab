@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { X, Loader2, Sparkles } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import emailjs from '@emailjs/browser';
+import { externalSideEffectsAllowedInBrowser, getDeployEnvironment } from '../lib/environmentGuard';
 
 export function NewsletterModal() {
   const [isOpen, setIsOpen] = useState(false);
@@ -163,16 +164,21 @@ export function NewsletterModal() {
     }
 
     try {
-      await emailjs.send(
-        import.meta.env.VITE_EMAILJS_SERVICE_ID || 'YOUR_SERVICE_ID',
-        import.meta.env.VITE_EMAILJS_TEMPLATE_ID || 'YOUR_TEMPLATE_ID',
-        {
-          to_email: email,
-          to_admin: 'info@umbulab.com',
-          message: 'Nova inscrição na newsletter UmbuLab!'
-        },
-        import.meta.env.VITE_EMAILJS_PUBLIC_KEY || 'YOUR_PUBLIC_KEY'
-      );
+      // Fora de produção não se enviam e-mails reais (proteção entre ambientes).
+      if (!externalSideEffectsAllowedInBrowser()) {
+        console.info(`UmbuLab: envio EmailJS desativado no ambiente "${getDeployEnvironment()}".`);
+      } else {
+        await emailjs.send(
+          import.meta.env.VITE_EMAILJS_SERVICE_ID || 'YOUR_SERVICE_ID',
+          import.meta.env.VITE_EMAILJS_TEMPLATE_ID || 'YOUR_TEMPLATE_ID',
+          {
+            to_email: email,
+            to_admin: 'info@umbulab.com',
+            message: 'Nova inscrição na newsletter UmbuLab!'
+          },
+          import.meta.env.VITE_EMAILJS_PUBLIC_KEY || 'YOUR_PUBLIC_KEY'
+        );
+      }
     } catch (emailError) {
       console.error('UmbuLab: Erro no disparo do emailJS', emailError);
     }

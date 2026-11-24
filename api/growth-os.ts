@@ -11,6 +11,7 @@ import {
   executeAgentPrompt,
   getProviderCircuitBreakerStatus,
   resetProviderCircuitBreaker,
+  resolveGrowthOsGeminiKey,
   testProviderConnection,
 } from './_growth_os/providers.js';
 import {
@@ -19,6 +20,7 @@ import {
   verifyTestPaymentWebhookSignature,
 } from './_growth_os/commercialOrders.js';
 import { collectTechnicalDiagnosticEvidence } from './_growth_os/technicalDiagnosticCollector.js';
+import { assertSupabaseTarget, checkServerSupabaseEnvironment } from './_utils/environmentGuard.js';
 
 /**
  * Endpoint Consolidado do UmbuLab AI Growth OS (/api/growth-os)
@@ -30,10 +32,99 @@ import { collectTechnicalDiagnosticEvidence } from './_growth_os/technicalDiagno
  *    (inacessível ao browser mesmo para administradores) e nunca devolvidos nas respostas.
  */
 
+type IntegrationRowForReadiness = {
+  provider_key: string;
+  env_var_name?: string | null;
+  is_active?: boolean | null;
+  has_saved_secret?: boolean | null;
+  last_tested_at?: string | null;
+  last_test_status?: 'ok' | 'warning' | 'error' | null;
+  last_test_message?: string | null;
+};
+
+/**
+ * Prontidão autoritativa das integrações (fonte: Supabase + ambiente do servidor).
+ * Nunca devolve credenciais: apenas booleanos, origem e datas.
+ */
+async function computeIntegrationReadiness(
+  supabase: NonNullable<ReturnType<typeof getServiceSupabase>>,
+  rows: IntegrationRowForReadiness[]
+): Promise<Record<string, Record<string, unknown>>> {
+  const verifiedAt = new Date().toISOString();
+
+  // Última geração real (tarefa live_api com execução bem-sucedida) por fornecedor
+  const generationByProvider: Record<string, string> = {};
+  const { data: liveTasks } = await supabase
+    .from('ai_tasks')
+    .select('id')
+    .eq('execution_mode', 'live_api')
+    .order('created_at', { ascending: false })
+    .limit(200);
+  const liveTaskIds = (liveTasks || []).map((t: { id: string }) => t.id);
+  if (liveTaskIds.length > 0) {
+    const { data: liveRuns } = await supabase
+      .from('ai_task_runs')
+      .select('provider, created_at')
+      .in('task_id', liveTaskIds)
+      .eq('status', 'success')
+      .order('created_at', { ascending: false });
+    for (const run of (liveRuns || []) as Array<{ provider: string; created_at: string }>) {
+      if (run.provider && !generationByProvider[run.provider]) generationByProvider[run.provider] = run.created_at;
+    }
+  }
+
+  const result: Record<string, Record<string, unknown>> = {};
+  for (const row of rows) {
+    const providerKey = row.provider_key;
+    let credentialSource: 'encrypted_vault' | 'server_env' | 'none' = 'none';
+    if (row.has_saved_secret) {
+      credentialSource = 'encrypted_vault';
+    } else if (providerKey === 'google_gemini') {
+      credentialSource = resolveGrowthOsGeminiKey().key_source === 'none' ? 'none' : 'server_env';
+    } else if (row.env_var_name && process.env[row.env_var_name]) {
+      credentialSource = 'server_env';
+    }
+    const credentialConfigured = credentialSource !== 'none';
+    const testStatus = row.last_test_status || null;
+    const generationAt = generationByProvider[providerKey] || null;
+    const isActive = row.is_active !== false;
+
+    const stage = !isActive
+      ? 'disabled'
+      : !credentialConfigured
+        ? 'no_credential'
+        : testStatus === 'error'
+          ? 'connection_failed'
+          : generationAt && testStatus === 'ok'
+            ? 'generation_validated'
+            : testStatus === 'ok'
+              ? 'connection_ok'
+              : 'credential_untested';
+
+    result[providerKey] = {
+      provider_key: providerKey,
+      source: 'backend',
+      verified_at: verifiedAt,
+      registered: true,
+      is_active: isActive,
+      credential_configured: credentialConfigured,
+      credential_source: credentialSource,
+      connection_test_status: testStatus,
+      connection_tested_at: row.last_tested_at || null,
+      connection_test_message: row.last_test_message || null,
+      generation_validated_at: generationAt,
+      stage,
+    };
+  }
+  return result;
+}
+
 function getServiceSupabase() {
   const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) return null;
+  // Fail-closed: nunca devolve um cliente para o Supabase de produção fora de produção.
+  assertSupabaseTarget(url, key);
   return createClient(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
@@ -278,6 +369,12 @@ async function verifyAdminOrWorkerAuth(req: VercelRequest): Promise<{
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST' && req.method !== 'GET') {
     return res.status(405).json({ ok: false, error: 'Método não permitido.' });
+  }
+
+  // Proteção fail-closed entre ambientes: verificada antes de qualquer acesso a dados.
+  const envCheck = checkServerSupabaseEnvironment();
+  if (!envCheck.ok) {
+    return res.status(503).json({ ok: false, code: 'ENVIRONMENT_GUARD_BLOCKED', error: envCheck.error });
   }
 
   const body = typeof req.body === 'object' && req.body !== null ? req.body : {};
@@ -755,10 +852,52 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }
       }
 
+      const testedUnsavedKey = typeof body.raw_secret === 'string' && body.raw_secret.trim() !== '';
       const testResult = await testProviderConnection(providerKey, overrideSecret);
+
+      // Grava o resultado no Supabase (fonte autoritativa). Um teste com chave ainda não guardada
+      // não altera o estado persistido da integração.
+      let readiness: Record<string, unknown> | null = null;
+      const supabaseForTest = getServiceSupabase();
+      if (supabaseForTest && providerKey && !testedUnsavedKey) {
+        const persistedStatus =
+          testResult.status === 'ok'
+            ? 'connected'
+            : testResult.status === 'error'
+              ? 'error'
+              : testResult.diagnostic_code === 'not_configured'
+                ? 'not_configured'
+                : 'pending_test';
+        const { error: persistError } = await supabaseForTest
+          .from('ai_integrations')
+          .update({
+            status: persistedStatus,
+            last_tested_at: testResult.tested_at,
+            last_test_status: testResult.status,
+            last_test_message: testResult.message,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('provider_key', providerKey);
+        if (persistError) {
+          return res.status(500).json({
+            ok: false,
+            error: `INTEGRATION_TEST_PERSIST_FAILED: ${persistError.message}`,
+            result: testResult,
+          });
+        }
+        const { data: rows } = await supabaseForTest
+          .from('ai_integrations')
+          .select('*')
+          .eq('provider_key', providerKey);
+        const map = await computeIntegrationReadiness(supabaseForTest, (rows || []) as IntegrationRowForReadiness[]);
+        readiness = map[providerKey] || null;
+      }
+
       return res.status(200).json({
         ok: true,
         result: testResult,
+        persisted: Boolean(readiness),
+        readiness,
         key_hint: overrideSecret ? maskSecretKey(overrideSecret) : null,
       });
     }
@@ -774,23 +913,34 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const now = new Date().toISOString();
 
       const supabase = getServiceSupabase();
-      if (supabase) {
-        await supabase.from('ai_integration_secrets').upsert({
+      if (!supabase) {
+        return res.status(503).json({ ok: false, error: 'Supabase service_role não configurado: credencial NÃO guardada.' });
+      }
+      {
+        const { error: secretError } = await supabase.from('ai_integration_secrets').upsert({
           provider_key: providerKey,
           encrypted_secret_payload: encryptedPayload,
           updated_by: auth.userId || null,
           updated_at: now,
         });
+        if (secretError) {
+          return res.status(500).json({ ok: false, error: `SECRET_PERSIST_FAILED: ${secretError.message}` });
+        }
 
-        await supabase
+        const { error: integrationError } = await supabase
           .from('ai_integrations')
           .update({
             has_saved_secret: true,
             key_hint: keyHint,
             status: 'pending_test',
+            last_test_status: null,
+            last_test_message: 'Credencial guardada no cofre. Teste de ligação ainda não executado.',
             updated_at: now,
           })
           .eq('provider_key', providerKey);
+        if (integrationError) {
+          return res.status(500).json({ ok: false, error: `INTEGRATION_UPDATE_FAILED: ${integrationError.message}` });
+        }
       }
 
       // Nunca devolve o encryptedPayload nem o rawSecret para o cliente
@@ -997,12 +1147,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         });
       }
 
+      const integrationReadiness = await computeIntegrationReadiness(
+        supabase,
+        (integrationsRes.data || []) as IntegrationRowForReadiness[]
+      );
+
       return res.status(200).json({
         ok: true,
         state: {
           system_controls: controlsRes.data || null,
           agents: agentsRes.data || [],
           integrations: integrationsRes.data || [],
+          integration_readiness: integrationReadiness,
           missions: missionsRes.data || [],
           tasks: tasksRes.data || [],
           task_runs: runsRes.data || [],

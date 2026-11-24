@@ -2,6 +2,8 @@ export const config = {
   runtime: 'edge',
 };
 
+import { externalSideEffectsAllowed } from '../_utils/environmentGuard.js';
+
 export default async function handler(req: Request) {
   if (req.method !== 'POST') {
     return new Response(JSON.stringify({ error: 'Método não permitido' }), {
@@ -12,6 +14,12 @@ export default async function handler(req: Request) {
 
   try {
     const { name, email, business_type, description, pdf_url } = await req.json();
+    if (!externalSideEffectsAllowed('email_resend')) {
+      return new Response(
+        JSON.stringify({ success: true, simulated: true, message: 'Envio de e-mail desativado fora de produção (nenhum e-mail real enviado).' }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
     const resendKey = process.env.RESEND_API_KEY;
 
     if (!resendKey) {

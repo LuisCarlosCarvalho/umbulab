@@ -13,6 +13,8 @@ import type {
   GrowthOsCurrency,
   GrowthOsMarket,
   GrowthOsOperationalState,
+  IntegrationConnectionStatus,
+  IntegrationReadiness,
   OperationalAbCampaignRecord,
   OperationalAgentConfig,
   OperationalApprovalRecord,
@@ -662,6 +664,58 @@ function runtimeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Res
   return fn(input, init);
 }
 
+/**
+ * O localStorage é só cache de apresentação: um estado "ligado" guardado no browser nunca
+ * conta como prova de ligação. A prontidão real volta a vir do servidor em hydrate/teste.
+ */
+function sanitizeCachedIntegrations(
+  cached: OperationalIntegrationRecord[] | undefined,
+  defaults: OperationalIntegrationRecord[]
+): OperationalIntegrationRecord[] {
+  if (!cached?.length) return defaults;
+  return cached.map((item) => ({
+    ...item,
+    readiness: null,
+    status: item.status === 'connected' ? 'configured_pending_test' : item.status,
+  }));
+}
+
+/** Converte o estado persistido em public.ai_integrations para o estado apresentado no painel. */
+function mapDbIntegrationStatus(dbStatus: unknown, fallback: IntegrationConnectionStatus): IntegrationConnectionStatus {
+  switch (dbStatus) {
+    case 'connected':
+      return 'connected';
+    case 'error':
+      return 'error';
+    case 'disabled':
+      return 'disabled';
+    case 'secret_saved':
+    case 'pending_test':
+      return 'configured_pending_test';
+    case 'not_configured':
+      return fallback === 'planned' ? 'planned' : 'configured_pending_test';
+    default:
+      return fallback === 'connected' ? 'configured_pending_test' : fallback;
+  }
+}
+
+/** Só a prontidão confirmada pelo servidor permite tratar o Gemini como ligado. */
+export function isProviderVerifiedConnected(integration: OperationalIntegrationRecord | undefined): boolean {
+  const r = integration?.readiness;
+  return Boolean(
+    r &&
+      r.source === 'backend' &&
+      r.is_active &&
+      r.credential_configured &&
+      (r.stage === 'connection_ok' || r.stage === 'generation_validated')
+  );
+}
+
+/** O schema (ai_system_controls.default_adapter_mode) usa 'live_api'; 'live_provider_api' é o rótulo das missões no frontend. */
+function isLiveAdapterMode(mode: string | null | undefined): boolean {
+  return mode === 'live_api' || mode === 'live_provider_api';
+}
+
 function loadPersistedState(): GrowthOsOperationalState {
   if (typeof window === 'undefined') return createDefaultState();
   try {
@@ -673,7 +727,7 @@ function loadPersistedState(): GrowthOsOperationalState {
     return {
       system_controls: sysControls,
       agents: parsed.agents?.length ? parsed.agents : defaults.agents,
-      integrations: parsed.integrations?.length ? parsed.integrations : defaults.integrations,
+      integrations: sanitizeCachedIntegrations(parsed.integrations, defaults.integrations),
       missions: parsed.missions || [],
       task_runs: parsed.task_runs || [],
       approvals: parsed.approvals || [],
@@ -744,6 +798,19 @@ async function getAccessToken(): Promise<string | null> {
  * após atualização de página (F5) ou reinício da aplicação, sem depender exclusivamente
  * do localStorage e NUNCA sincronizando dados demonstrativos antigos para a base real.
  */
+/** Sem confirmação do servidor, nenhuma integração é considerada ligada. */
+function invalidateIntegrationReadiness(): void {
+  if (!currentState.integrations.some((i) => i.readiness || i.status === 'connected')) return;
+  saveState({
+    ...currentState,
+    integrations: currentState.integrations.map((i) => ({
+      ...i,
+      readiness: null,
+      status: i.status === 'connected' ? 'configured_pending_test' : i.status,
+    })),
+  });
+}
+
 export async function hydrateGrowthOsFromBackend(): Promise<{
   hydratedFromBackend: boolean;
   persistenceError?: string | null;
@@ -756,6 +823,7 @@ export async function hydrateGrowthOsFromBackend(): Promise<{
 }> {
   const token = await getAccessToken();
   if (!token) {
+    invalidateIntegrationReadiness();
     return {
       hydratedFromBackend: false,
       missionsCount: currentState.missions.length,
@@ -780,6 +848,7 @@ export async function hydrateGrowthOsFromBackend(): Promise<{
       netErr instanceof Error
         ? netErr.message
         : 'Falha de comunicação ao consultar /api/growth-os?action=hydrate_state.';
+    invalidateIntegrationReadiness();
     return {
       hydratedFromBackend: false,
       persistenceError: errMsg,
@@ -796,6 +865,7 @@ export async function hydrateGrowthOsFromBackend(): Promise<{
   if (!resp.ok || !json?.ok || !json?.state) {
     const errMsg =
       json?.error || `Falha ao hidratar estado do Supabase (HTTP ${resp.status}).`;
+    invalidateIntegrationReadiness();
     return {
       hydratedFromBackend: false,
       persistenceError: errMsg,
@@ -1087,14 +1157,45 @@ export async function hydrateGrowthOsFromBackend(): Promise<{
           ? (dbState.system_controls.paused_agent_keys as AgentKey[])
           : [],
         emergency_reason: dbState.system_controls.emergency_reason || null,
+        default_adapter_mode:
+          dbState.system_controls.default_adapter_mode === 'live_api' ||
+          dbState.system_controls.default_adapter_mode === 'sandbox_test_adapter' ||
+          dbState.system_controls.default_adapter_mode === 'auto'
+            ? dbState.system_controls.default_adapter_mode
+            : currentState.system_controls.default_adapter_mode,
         persistence_driver: 'supabase_backend' as const,
         updated_at: dbState.system_controls.updated_at || new Date().toISOString(),
       }
     : currentState.system_controls;
 
+  // Integrações: estado e prontidão vêm do Supabase/servidor (nunca do cache local)
+  const dbIntegrationRows: Array<Record<string, any>> = Array.isArray(dbState.integrations)
+    ? dbState.integrations
+    : [];
+  const readinessMap: Record<string, IntegrationReadiness> =
+    dbState.integration_readiness && typeof dbState.integration_readiness === 'object'
+      ? dbState.integration_readiness
+      : {};
+  const nextIntegrations = currentState.integrations.map((item) => {
+    const row = dbIntegrationRows.find((r) => r.provider_key === item.provider_key);
+    if (!row) return { ...item, readiness: null };
+    return {
+      ...item,
+      status: mapDbIntegrationStatus(row.status, item.status),
+      is_active: row.is_active !== false,
+      has_saved_secret: Boolean(row.has_saved_secret),
+      key_hint: row.key_hint ?? null,
+      last_tested_at: row.last_tested_at ?? null,
+      last_test_status: row.last_test_status ?? null,
+      last_test_message: row.last_test_message ?? null,
+      readiness: readinessMap[item.provider_key] || null,
+    };
+  });
+
   saveState({
     ...currentState,
     system_controls: nextSystemControls,
+    integrations: nextIntegrations,
     missions: hydratedMissions.length > 0 ? hydratedMissions : currentState.missions,
     task_runs: hydratedTaskRuns.length > 0 ? hydratedTaskRuns : currentState.task_runs,
     approvals: hydratedApprovals.length > 0 ? hydratedApprovals : currentState.approvals,
@@ -1309,16 +1410,17 @@ export async function saveIntegrationConfiguration(
   const now = new Date().toISOString();
   let keyHint: string | null | undefined = undefined;
   let hasSecret: boolean | undefined = undefined;
+  let secretSaveError: string | null = null;
 
   if (updates.raw_secret && updates.raw_secret.trim()) {
-    keyHint = maskLocalHint(updates.raw_secret);
-    hasSecret = true;
-
-    // Tenta guardar encriptado na tabela privada ai_integration_secrets via backend
+    // A credencial só conta como guardada quando o servidor confirma a gravação encriptada
+    // em ai_integration_secrets. O browser nunca guarda a chave, só a máscara devolvida.
     const token = await getAccessToken();
-    if (token) {
+    if (!token) {
+      secretSaveError = 'Sessão de administrador inválida: a credencial NÃO foi guardada.';
+    } else {
       try {
-        const resp = await fetch('/api/growth-os?action=encrypt_integration_secret', {
+        const resp = await runtimeFetch('/api/growth-os?action=encrypt_integration_secret', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -1329,12 +1431,17 @@ export async function saveIntegrationConfiguration(
             raw_secret: updates.raw_secret.trim(),
           }),
         });
-        if (resp.ok) {
-          const data = await resp.json();
-          if (data.key_hint) keyHint = data.key_hint;
+        const data = await resp.json().catch(() => null);
+        if (resp.ok && data?.ok) {
+          hasSecret = true;
+          keyHint = data.key_hint || maskLocalHint(updates.raw_secret);
+        } else {
+          secretSaveError = `O servidor recusou guardar a credencial: ${data?.error || `HTTP ${resp.status}`}.`;
         }
-      } catch {
-        // Em ambiente Vite dev local sem serverless, guarda apenas a máscara visual (••••XXXX)
+      } catch (err) {
+        secretSaveError = `Falha de comunicação com o servidor: a credencial NÃO foi guardada (${
+          err instanceof Error ? err.message : 'erro de rede'
+        }).`;
       }
     }
   }
@@ -1342,12 +1449,14 @@ export async function saveIntegrationConfiguration(
   let updatedRecord: OperationalIntegrationRecord | null = null;
   const nextIntegrations = currentState.integrations.map((item) => {
     if (item.provider_key !== providerKey) return item;
-    const nextStatus =
+    const nextStatus: IntegrationConnectionStatus =
       updates.is_active === false
         ? 'disabled'
-        : hasSecret || item.has_saved_secret
-          ? 'configured_pending_test'
-          : item.status;
+        : secretSaveError
+          ? 'error'
+          : hasSecret
+            ? 'configured_pending_test'
+            : item.status;
 
     updatedRecord = {
       ...item,
@@ -1360,9 +1469,13 @@ export async function saveIntegrationConfiguration(
       has_saved_secret: hasSecret ?? item.has_saved_secret,
       key_hint: keyHint !== undefined ? keyHint : item.key_hint,
       status: nextStatus,
-      last_test_message:
-        hasSecret
-          ? 'Credencial guardada com segurança (mascarada). Execute agora o teste de ligação para confirmar a conectividade.'
+      // Uma nova credencial invalida a prontidão anterior até novo teste no servidor
+      readiness: hasSecret || secretSaveError ? null : item.readiness,
+      last_test_status: secretSaveError ? 'error' : hasSecret ? null : item.last_test_status,
+      last_test_message: secretSaveError
+        ? secretSaveError
+        : hasSecret
+          ? 'Credencial guardada no cofre do servidor (mascarada). Execute agora o teste de ligação para confirmar a conectividade.'
           : item.last_test_message,
       updated_at: now,
     };
@@ -1384,15 +1497,15 @@ export async function testIntegrationConnectivity(
   const target = currentState.integrations.find((i) => i.provider_key === providerKey);
   if (!target) return null;
 
+  // O resultado só vem do teste executado no servidor. Sem resposta do servidor não há "ligado".
   const token = await getAccessToken();
-  let testStatus: 'ok' | 'warning' | 'error' = target.has_saved_secret ? 'ok' : 'warning';
-  let testMessage = target.has_saved_secret
-    ? `Conexão estabelecida: credencial validada (${target.env_var_name}; máscara ${target.key_hint || '••••'}).`
-    : `Credencial ainda não configurada em ${target.env_var_name}. Configure a chave no Passo 3 antes de ativar em produção.`;
+  let testStatus: 'ok' | 'warning' | 'error' = 'error';
+  let testMessage = 'Sessão de administrador inválida: o teste de ligação não foi executado no servidor.';
+  let backendReadiness: IntegrationReadiness | null = null;
 
   if (token) {
     try {
-      const resp = await fetch('/api/growth-os?action=test_integration', {
+      const resp = await runtimeFetch('/api/growth-os?action=test_integration', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -1400,15 +1513,22 @@ export async function testIntegrationConnectivity(
         },
         body: JSON.stringify({ provider_key: providerKey }),
       });
-      if (resp.ok) {
-        const data = await resp.json();
-        if (data.ok && data.result) {
-          testStatus = data.result.status;
-          testMessage = `${data.result.message} (${data.result.latency_ms} ms)`;
+      const data = await resp.json().catch(() => null);
+      if (resp.ok && data?.ok && data.result) {
+        testStatus = data.result.status;
+        testMessage = `${data.result.message} (${data.result.latency_ms} ms)`;
+        backendReadiness = (data.readiness as IntegrationReadiness | null) || null;
+        if (!backendReadiness) {
+          testStatus = testStatus === 'ok' ? 'warning' : testStatus;
+          testMessage += ' — resultado não gravado no Supabase; ligação não confirmada.';
         }
+      } else {
+        testMessage = `O servidor não conseguiu testar a ligação: ${data?.error || `HTTP ${resp.status}`}.`;
       }
-    } catch {
-      // Mantém resultado de diagnóstico local quando /api não está ativo no Vite dev
+    } catch (err) {
+      testMessage = `Falha de comunicação com o servidor: teste de ligação não executado (${
+        err instanceof Error ? err.message : 'erro de rede'
+      }).`;
     }
   }
 
@@ -1418,7 +1538,13 @@ export async function testIntegrationConnectivity(
     if (item.provider_key !== providerKey) return item;
     updated = {
       ...item,
-      status: testStatus === 'ok' ? 'connected' : testStatus === 'warning' ? 'configured_pending_test' : 'error',
+      readiness: backendReadiness,
+      status:
+        testStatus === 'ok' && backendReadiness
+          ? 'connected'
+          : testStatus === 'warning'
+            ? 'configured_pending_test'
+            : 'error',
       last_tested_at: now,
       last_test_status: testStatus,
       last_test_message: testMessage,
@@ -1893,12 +2019,13 @@ export async function createAndExecuteMission(
   const missionCode = `MSN-2026-${missionNumber}`;
   const reservationId = `RES-${Date.now().toString().slice(-6)}`;
 
-  const geminiConnected = currentState.integrations.some(
-    (i) => i.provider_key === 'google_gemini' && i.status === 'connected'
+  // Só conta como ligado o que o servidor confirmou (Supabase), nunca o cache do browser.
+  const geminiConnected = isProviderVerifiedConnected(
+    currentState.integrations.find((i) => i.provider_key === 'google_gemini')
   );
   const token = await getAccessToken();
   const missionAdapterMode: AdapterMode =
-    (geminiConnected || currentState.system_controls.default_adapter_mode === 'live_provider_api') &&
+    (geminiConnected || isLiveAdapterMode(currentState.system_controls.default_adapter_mode)) &&
     Boolean(token)
       ? 'live_provider_api'
       : 'sandbox_test_adapter';

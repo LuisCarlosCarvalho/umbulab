@@ -1,11 +1,14 @@
 import { createClient } from '@supabase/supabase-js';
 import { generateSiteJson } from '../../src/lib/ai/generateSite.js';
+import { checkServerSupabaseEnvironment, environmentBlockedResponse } from '../_utils/environmentGuard.js';
 
 export const config = {
   runtime: 'edge', // or nodej depending on requirements, edge is faster
 };
 
 export default async function handler(req: Request) {
+  const envCheck = checkServerSupabaseEnvironment();
+  if (!envCheck.ok) return environmentBlockedResponse(envCheck.error);
   if (req.method !== 'POST') {
     return new Response(JSON.stringify({ success: false, error: 'Método não permitido' }), {
       status: 405,

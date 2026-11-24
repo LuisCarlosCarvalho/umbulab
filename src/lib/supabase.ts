@@ -1,11 +1,36 @@
 import { createClient } from '@supabase/supabase-js';
+import { assertSupabaseTargetAllowed, EnvironmentGuardError, getDeployEnvironment } from './environmentGuard';
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || 'https://qzjzlpilmptoojuguqas.supabase.co';
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF6anpscGlsbXB0b29qdWd1cWFzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjczNDQ2NjIsImV4cCI6MjA4MjkyMDY2Mn0.z2Mv4Nzvyel0xEZrcCxmoqBwpYHmoTPTRLlJ6Ja_ujI';
-
-if (!import.meta.env.VITE_SUPABASE_URL || !import.meta.env.VITE_SUPABASE_ANON_KEY) {
-  console.warn('Missing Supabase environment variables! Using hardcoded fallback connection.');
+// Fail-closed: sem ligação de reserva fixa no código e sem Supabase de produção fora de produção.
+function resolveSupabaseConfig(): { url: string; key: string } {
+  try {
+    return assertSupabaseTargetAllowed(
+      import.meta.env.VITE_SUPABASE_URL,
+      import.meta.env.VITE_SUPABASE_ANON_KEY
+    );
+  } catch (err) {
+    const message = err instanceof EnvironmentGuardError ? err.message : String(err);
+    console.error(`[UmbuLab] ${message}`);
+    if (typeof document !== 'undefined') {
+      document.body.innerHTML = '';
+      const box = document.createElement('div');
+      box.setAttribute('role', 'alert');
+      box.style.cssText =
+        'max-width:640px;margin:15vh auto;padding:24px;font-family:system-ui,sans-serif;border:2px solid #b91c1c;border-radius:12px;background:#fef2f2;color:#7f1d1d';
+      box.innerHTML = '<h1 style="margin:0 0 8px;font-size:20px">Ambiente bloqueado por segurança</h1>';
+      const p = document.createElement('p');
+      p.textContent = message;
+      const env = document.createElement('p');
+      env.style.cssText = 'font-size:12px;opacity:.8';
+      env.textContent = `Ambiente de deploy: ${getDeployEnvironment()}`;
+      box.append(p, env);
+      document.body.appendChild(box);
+    }
+    throw err;
+  }
 }
+
+const { url: supabaseUrl, key: supabaseAnonKey } = resolveSupabaseConfig();
 
 const fetchWithRetry = async (url: RequestInfo | URL, options?: RequestInit): Promise<Response> => {
   const MAX_RETRIES = 1; // Unico retry para evitar loops infinitos

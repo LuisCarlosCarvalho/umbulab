@@ -32,6 +32,67 @@ import {
   formatFriendlyIntegrationStatus,
 } from '../components/GrowthOsHelpSystem';
 
+/**
+ * Quatro etapas de prontidão confirmadas pelo servidor/Supabase. Sem confirmação do servidor
+ * nesta sessão, mostra "não verificado" em vez de assumir o estado guardado no browser.
+ */
+function IntegrationReadinessSteps({ item }: { item: OperationalIntegrationRecord }) {
+  const r = item.readiness;
+  if (!r) {
+    return (
+      <div className="rounded-xl border border-amber-300/70 bg-amber-50/60 p-2.5 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
+        Estado não verificado no servidor nesta sessão — a integração não é considerada ligada.
+      </div>
+    );
+  }
+  const steps: Array<{ label: string; state: 'ok' | 'pending' | 'error'; detail: string }> = [
+    { label: 'Cadastrada', state: r.registered && r.is_active ? 'ok' : 'error', detail: r.is_active ? 'Ativa' : 'Desativada' },
+    {
+      label: 'Credencial',
+      state: r.credential_configured ? 'ok' : 'pending',
+      detail:
+        r.credential_source === 'encrypted_vault'
+          ? 'Cofre encriptado'
+          : r.credential_source === 'server_env'
+            ? 'Variável do servidor'
+            : 'Em falta',
+    },
+    {
+      label: 'Teste de ligação',
+      state: r.connection_test_status === 'ok' ? 'ok' : r.connection_test_status === 'error' ? 'error' : 'pending',
+      detail: r.connection_tested_at
+        ? new Date(r.connection_tested_at).toLocaleString('pt-PT')
+        : 'Não executado',
+    },
+    {
+      label: 'Geração validada',
+      state: r.generation_validated_at ? 'ok' : 'pending',
+      detail: r.generation_validated_at
+        ? new Date(r.generation_validated_at).toLocaleString('pt-PT')
+        : 'Sem execução real',
+    },
+  ];
+  return (
+    <ol className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs" aria-label="Prontidão da integração (fonte: Supabase)">
+      {steps.map((s) => (
+        <li
+          key={s.label}
+          className={`rounded-xl border p-2 ${
+            s.state === 'ok'
+              ? 'border-emerald-300/70 bg-emerald-50/60 text-emerald-900 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-200'
+              : s.state === 'error'
+                ? 'border-red-300/70 bg-red-50/60 text-red-900 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-200'
+                : 'border-zinc-200 bg-zinc-50 text-zinc-700 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300'
+          }`}
+        >
+          <span className="block text-[10px] font-bold uppercase">{s.label}</span>
+          <span className="font-semibold">{s.detail}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 const CATEGORY_FILTERS: Array<{ key: 'all' | IntegrationCategoryKey; label: string }> = [
   { key: 'all', label: 'Todos os Serviços (13)' },
   { key: 'ai_llm', label: '1. Inteligência Artificial (LLMs)' },
@@ -412,6 +473,8 @@ export const IntegrationsSettingsView: React.FC = () => {
                     </span>
                   </div>
                 </div>
+
+                <IntegrationReadinessSteps item={item} />
 
                 {item.last_test_message && (
                   <div

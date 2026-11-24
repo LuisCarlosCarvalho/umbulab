@@ -1,7 +1,10 @@
 import { supabaseAdmin } from '../_utils/supabase.js';
 import { sendZApiMessage } from '../_utils/zapi.js';
+import { checkServerSupabaseEnvironment, environmentBlockedResponse, externalSideEffectsAllowed } from '../_utils/environmentGuard.js';
 
 export default async function handler(req: Request) {
+  const envCheck = checkServerSupabaseEnvironment();
+  if (!envCheck.ok) return environmentBlockedResponse(envCheck.error);
   if (req.method !== 'POST') {
     return new Response(JSON.stringify({ error: 'Método não permitido' }), {
       status: 405,
@@ -48,7 +51,7 @@ export default async function handler(req: Request) {
 
     // 3. Agendar via QStash
     const qstashToken = process.env.QSTASH_TOKEN;
-    if (qstashToken) {
+    if (qstashToken && externalSideEffectsAllowed('qstash')) {
       const baseUrl = process.env.VITE_SITE_URL || process.env.NEXT_PUBLIC_SITE_URL || `https://${req.headers.get('host')}`;
       
       // Agenda 1h
