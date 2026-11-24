@@ -806,6 +806,23 @@ export interface B2bLeadSignals {
   website_kind?: 'own' | 'social_only' | 'aggregator' | 'not_identified';
   social?: string | null;
   opportunity_tags?: string[];
+  cnpj_validation?: {
+    cnpj: string;
+    razao_social: string | null;
+    nome_fantasia: string | null;
+    situacao_cadastral: string | null;
+    data_inicio_atividade: string | null;
+    cnae_principal: string | null;
+    porte: string | null;
+    opcao_pelo_simples: boolean | null;
+    opcao_pelo_mei: boolean | null;
+    municipio: string | null;
+    uf: string | null;
+    source: string;
+    validated_at: string;
+    city_matches_lead: boolean;
+    note: string;
+  };
   source_ref: string;
   source_url: string;
   fetched_at: string;

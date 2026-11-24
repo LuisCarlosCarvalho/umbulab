@@ -4981,3 +4981,12 @@ export function parseProductsCsv(text: string): Array<Record<string, string>> {
     return Object.fromEntries(header.map((h, i) => [h, cells[i] ?? '']));
   });
 }
+
+/** Valida e enriquece um lead brasileiro com o CNPJ (BrasilAPI / Receita Federal). Sem dados de sócios. */
+export async function validateB2bLeadCnpj(leadId: string, cnpj: string): Promise<B2bLeadRecord> {
+  const data = await callGrowthOsApi<{ lead: B2bLeadRecord }>('b2b_validate_cnpj', {
+    method: 'POST',
+    body: { opportunity_id: leadId, cnpj },
+  });
+  return data.lead;
+}

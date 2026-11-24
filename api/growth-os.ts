@@ -42,6 +42,7 @@ import {
   type CommerceProductInput,
   type ScoringWeights,
 } from './_growth_os/commerceProducts.js';
+import { CnpjError, lookupCnpj, type CnpjRecord } from './_growth_os/brasilApi.js';
 import { assertSupabaseTarget, checkServerSupabaseEnvironment } from './_utils/environmentGuard.js';
 
 /**
@@ -1467,6 +1468,51 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         searches: Array.from(searches.values()).sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, 30),
         sectors: B2B_SECTORS,
       });
+    }
+
+    // Validação de empresa brasileira por CNPJ (BrasilAPI / Receita Federal) — enriquece o lead sem dados de sócios.
+    if (action === 'b2b_validate_cnpj' && req.method === 'POST') {
+      const supabase = getServiceSupabase();
+      if (!supabase) return res.status(503).json({ ok: false, error: 'Supabase service_role não configurado.' });
+      const { data: row } = await supabase
+        .from('ai_opportunities')
+        .select('id, raw_signals')
+        .eq('id', String(body.opportunity_id || ''))
+        .maybeSingle();
+      if (!row || row.raw_signals?.kind !== 'b2b_company') return res.status(404).json({ ok: false, error: 'Lead não encontrado.' });
+      if (row.raw_signals.country !== 'BR') return res.status(400).json({ ok: false, error: 'A validação por CNPJ só se aplica a empresas brasileiras.' });
+      let record: CnpjRecord;
+      try {
+        record = await lookupCnpj(String(body.cnpj || ''));
+      } catch (err) {
+        const code = err instanceof CnpjError ? err.code : 'SOURCE_UNAVAILABLE';
+        return res.status(code === 'INVALID_CNPJ' ? 400 : code === 'NOT_FOUND' ? 404 : 502).json({ ok: false, code, error: (err as Error).message });
+      }
+      const norm = (v: unknown) => String(v || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+      const leadCity = norm(row.raw_signals.city || row.raw_signals.search_params?.city);
+      const cityMatches = Boolean(record.municipio) && Boolean(leadCity) && norm(record.municipio) === leadCity;
+      const signals = {
+        ...row.raw_signals,
+        cnpj_validation: {
+          ...record,
+          city_matches_lead: cityMatches,
+          note: cityMatches
+            ? 'Município do CNPJ coincide com a localização do lead.'
+            : 'Atenção: o município do CNPJ não coincide com o do lead — confirme se é a mesma empresa.',
+        },
+        evidence: [
+          ...((row.raw_signals.evidence || []) as string[]),
+          `CNPJ ${record.cnpj} validado na BrasilAPI: ${record.razao_social || '—'} (${record.situacao_cadastral || 'situação desconhecida'}).`,
+        ].slice(-12),
+      };
+      const { data, error } = await supabase
+        .from('ai_opportunities')
+        .update({ raw_signals: signals, updated_at: new Date().toISOString() })
+        .eq('id', row.id)
+        .select('id, title, status, potential_score, raw_signals, created_at, updated_at')
+        .single();
+      if (error) return res.status(500).json({ ok: false, error: `LEAD_UPDATE_FAILED: ${error.message}` });
+      return res.status(200).json({ ok: true, lead: data });
     }
 
     if ((action === 'b2b_update_lead' || action === 'b2b_prepare_outreach' || action === 'b2b_review_outreach') && req.method === 'POST') {

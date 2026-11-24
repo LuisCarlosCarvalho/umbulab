@@ -25,6 +25,7 @@ import {
   reviewB2bOutreachDraft,
   searchB2bCompanies,
   startB2bLeadDiagnostic,
+  validateB2bLeadCnpj,
 } from '../services/growthOsRuntime';
 import { showToast } from '../../../../components/ui/Toast';
 
@@ -469,6 +470,9 @@ export const B2bProspectingPanel: React.FC = () => {
               onPrepare={() =>
                 runAction(selected.id, () => prepareB2bOutreachDraft(selected.id), 'Rascunho de abordagem preparado. Aguarda a sua aprovação.')
               }
+              onValidateCnpj={(cnpj) =>
+                runAction(selected.id, () => validateB2bLeadCnpj(selected.id, cnpj), 'CNPJ validado na BrasilAPI e guardado no lead.')
+              }
               onReview={(decision) =>
                 runAction(
                   selected.id,
@@ -496,8 +500,10 @@ const LeadDetail: React.FC<{
   onDiagnostic: () => void;
   onPrepare: () => void;
   onReview: (d: 'approved' | 'rejected') => void;
-}> = ({ lead, busy, draftText, onDraftChange, onDiagnostic, onPrepare, onReview }) => {
+  onValidateCnpj: (cnpj: string) => void;
+}> = ({ lead, busy, draftText, onDraftChange, onDiagnostic, onPrepare, onReview, onValidateCnpj }) => {
   const s = lead.raw_signals;
+  const [cnpjInput, setCnpjInput] = useState(s.cnpj_validation?.cnpj || '');
   return (
     <article className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white/70 dark:bg-zinc-900/60 p-4 space-y-3 text-sm">
       <header>
@@ -539,6 +545,29 @@ const LeadDetail: React.FC<{
             <li key={r}>{r}</li>
           ))}
         </ul>
+        {s.country === 'BR' && (
+          <div className="mt-2 rounded-lg border border-zinc-200 dark:border-zinc-800 p-2 space-y-1.5 text-xs">
+            <p className="font-bold text-zinc-900 dark:text-white">Validação da empresa (CNPJ)</p>
+            {s.cnpj_validation ? (
+              <div className="space-y-0.5">
+                <p><strong>{s.cnpj_validation.razao_social}</strong>{s.cnpj_validation.nome_fantasia ? ` (${s.cnpj_validation.nome_fantasia})` : ''} — situação: <strong>{s.cnpj_validation.situacao_cadastral || 'desconhecida'}</strong></p>
+                <p>{s.cnpj_validation.cnae_principal || 'CNAE desconhecido'} • porte {s.cnpj_validation.porte || '—'}{s.cnpj_validation.opcao_pelo_mei ? ' • MEI' : ''} • desde {s.cnpj_validation.data_inicio_atividade || '—'} • {s.cnpj_validation.municipio}/{s.cnpj_validation.uf}</p>
+                <p className={s.cnpj_validation.city_matches_lead ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'}>{s.cnpj_validation.note}</p>
+                <p className="text-[11px] text-zinc-500">Fonte: {s.cnpj_validation.source}, {new Date(s.cnpj_validation.validated_at).toLocaleString('pt-PT')}. Dados de sócios não são guardados.</p>
+              </div>
+            ) : (
+              <p className="text-zinc-600 dark:text-zinc-400">Se encontrar o CNPJ (site, nota fiscal, Google), valide-o aqui para confirmar razão social, situação e atividade.</p>
+            )}
+            <div className="flex gap-1.5">
+              <input value={cnpjInput} onChange={(e) => setCnpjInput(e.target.value)} placeholder="00.000.000/0000-00" inputMode="numeric"
+                className="flex-1 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-2 py-1" />
+              <button type="button" disabled={busy || cnpjInput.replace(/\D/g, '').length !== 14} onClick={() => onValidateCnpj(cnpjInput)}
+                className="rounded-lg border border-zinc-300 dark:border-zinc-700 px-2 py-1 font-bold disabled:opacity-50">
+                Validar CNPJ
+              </button>
+            </div>
+          </div>
+        )}
         {s.opportunity_tags && s.opportunity_tags.length > 0 && (
           <p className="mt-1.5 text-xs"><strong>Oportunidades UmbuLab:</strong> {s.opportunity_tags.join(' • ')}</p>
         )}
