@@ -792,3 +792,67 @@ export interface GrowthOsOperationalState {
 }
 
 
+
+// =============================================================================
+// PROSPEÇÃO B2B (b2b_prospector) — leads reais persistidos em public.ai_opportunities
+// =============================================================================
+
+export interface B2bLeadSignals {
+  kind: 'b2b_company';
+  source: 'openstreetmap';
+  source_ref: string;
+  source_url: string;
+  fetched_at: string;
+  name: string;
+  category: string;
+  sector_key: string;
+  city: string | null;
+  address: string | null;
+  lat: number;
+  lon: number;
+  distance_km: number;
+  website: string | null;
+  phone: string | null;
+  email: string | null;
+  evidence: string[];
+  qualification: { score: number; reasons: string[]; service_fit: string };
+  next_action: string;
+  country: 'PT' | 'BR';
+  service: string;
+  search_id: string;
+  pipeline_stage?: 'identified' | 'diagnostic_ready' | 'outreach_draft' | 'ready_to_contact';
+  diagnostic_mission_code?: string;
+  diagnostic_summary?: string;
+  outreach?: {
+    text: string;
+    language: 'pt-PT' | 'pt-BR';
+    status: 'draft_pending_approval' | 'approved_not_sent' | 'rejected';
+    prepared_by_agent: 'b2b_prospector';
+    prepared_at: string;
+    generation: 'template_factual' | 'llm';
+    sent: false;
+    reviewed_by?: string;
+    reviewed_at?: string;
+  };
+}
+
+export interface B2bLeadRecord {
+  id: string;
+  title: string;
+  status: 'identified' | 'evaluating' | 'approved_for_action' | 'in_execution' | 'archived' | 'discarded';
+  potential_score: number;
+  raw_signals: B2bLeadSignals;
+  created_at: string;
+  updated_at?: string;
+  duplicate?: boolean;
+}
+
+export interface B2bSearchInput {
+  country: 'PT' | 'BR';
+  region?: string;
+  city: string;
+  radius_km: number;
+  sector: string;
+  max_results: number;
+  service: string;
+}

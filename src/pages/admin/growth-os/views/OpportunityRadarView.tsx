@@ -17,6 +17,7 @@ import type {
   OperationalOpportunityRecord,
 } from '../../../../types/growthOs';
 import { DemoDataBadge, MarketBadge } from '../components/GrowthOsBadges';
+import { B2bProspectingPanel } from '../components/B2bProspectingPanel';
 import {
   convertOpportunityToMission,
   discoverGuidedOpportunities,
@@ -128,6 +129,9 @@ export const OpportunityRadarView: React.FC<OpportunityRadarViewProps> = ({
 
   return (
     <div className="space-y-6">
+      {/* Prospeção B2B real (fonte pública OpenStreetMap, leads no Supabase) */}
+      <B2bProspectingPanel />
+
       {/* Cabeçalho e Filtros */}
       <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-umbu-cardLight dark:bg-umbu-cardDark p-4 sm:p-5 flex flex-col gap-4">
         <div className="min-w-0">

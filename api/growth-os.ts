@@ -20,6 +20,14 @@ import {
   verifyTestPaymentWebhookSignature,
 } from './_growth_os/commercialOrders.js';
 import { collectTechnicalDiagnosticEvidence } from './_growth_os/technicalDiagnosticCollector.js';
+import {
+  B2B_SECTORS,
+  B2bSourceError,
+  buildOutreachDraft,
+  searchCompaniesInOsm,
+  validateB2bSearchParams,
+  type B2bSearchParams,
+} from './_growth_os/b2bProspecting.js';
 import { assertSupabaseTarget, checkServerSupabaseEnvironment } from './_utils/environmentGuard.js';
 
 /**
@@ -1089,6 +1097,189 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         ok: true,
         evidence,
       });
+    }
+
+    // -------------------------------------------------------------------------
+    // PROSPEÇÃO B2B (b2b_prospector) — fonte pública OpenStreetMap, leads em ai_opportunities
+    // -------------------------------------------------------------------------
+    if (action === 'b2b_search_companies' && req.method === 'POST') {
+      const supabase = getServiceSupabase();
+      if (!supabase) {
+        return res.status(503).json({ ok: false, error: 'Supabase service_role não configurado.' });
+      }
+      const { data: ctrl } = await supabase
+        .from('ai_system_controls')
+        .select('pause_new_executions, paused_agent_keys')
+        .eq('control_key', 'global')
+        .maybeSingle();
+      if (ctrl?.pause_new_executions) {
+        return res.status(423).json({ ok: false, error: 'KILL_SWITCH_ACTIVE: pesquisas pausadas pelo Controlo de Emergência Global.' });
+      }
+      if (Array.isArray(ctrl?.paused_agent_keys) && ctrl.paused_agent_keys.includes('b2b_prospector')) {
+        return res.status(423).json({ ok: false, error: 'AGENT_PAUSED: o agente b2b_prospector está pausado.' });
+      }
+
+      let params: B2bSearchParams;
+      try {
+        params = validateB2bSearchParams(body);
+      } catch (err) {
+        return res.status(400).json({ ok: false, error: (err as Error).message });
+      }
+
+      let result: Awaited<ReturnType<typeof searchCompaniesInOsm>>;
+      try {
+        result = await searchCompaniesInOsm(params);
+      } catch (err) {
+        const status = err instanceof B2bSourceError && err.code === 'GEOCODE_NOT_FOUND' ? 404 : 502;
+        return res.status(status).json({ ok: false, error: (err as Error).message, source: 'openstreetmap' });
+      }
+
+      // Idempotência: a mesma empresa (source_ref) não é duplicada
+      const refs = result.leads.map((l) => l.source_ref);
+      const { data: existing } = refs.length
+        ? await supabase.from('ai_opportunities').select('id, raw_signals').in('raw_signals->>source_ref', refs)
+        : { data: [] as Array<{ id: string; raw_signals: Record<string, unknown> }> };
+      const existingByRef = new Map(
+        (existing || []).map((row: { id: string; raw_signals: Record<string, unknown> }) => [String(row.raw_signals?.source_ref), row])
+      );
+
+      const searchId = `B2B-${Date.now().toString(36).toUpperCase()}`;
+      const saved: Array<Record<string, unknown>> = [];
+      for (const lead of result.leads) {
+        const prev = existingByRef.get(lead.source_ref);
+        const rawSignals = {
+          ...(prev?.raw_signals || {}),
+          kind: 'b2b_company',
+          ...lead,
+          country: params.country,
+          service: params.service,
+          search_id: searchId,
+          search_params: params,
+        };
+        if (prev) {
+          const { data, error } = await supabase
+            .from('ai_opportunities')
+            .update({ raw_signals: rawSignals, potential_score: lead.qualification.score, updated_at: new Date().toISOString() })
+            .eq('id', prev.id)
+            .select('id, title, status, potential_score, raw_signals, created_at')
+            .single();
+          if (error) return res.status(500).json({ ok: false, error: `LEAD_PERSIST_FAILED: ${error.message}` });
+          saved.push({ ...data, duplicate: true });
+        } else {
+          const { data, error } = await supabase
+            .from('ai_opportunities')
+            .insert({
+              title: lead.name,
+              domain_niche: `${B2B_SECTORS[params.sector].label} — ${lead.city || params.city}`,
+              opportunity_type: 'cro_lead',
+              potential_score: lead.qualification.score,
+              estimated_revenue_cents: 0,
+              estimated_effort_hours: 1,
+              status: 'identified',
+              raw_signals: rawSignals,
+              discovered_by_agent: 'b2b_prospector',
+            })
+            .select('id, title, status, potential_score, raw_signals, created_at')
+            .single();
+          if (error) return res.status(500).json({ ok: false, error: `LEAD_PERSIST_FAILED: ${error.message}` });
+          saved.push({ ...data, duplicate: false });
+        }
+      }
+
+      return res.status(200).json({
+        ok: true,
+        search_id: searchId,
+        center: result.center,
+        params,
+        source_note: result.source_note,
+        leads: saved,
+      });
+    }
+
+    if (action === 'b2b_list_leads') {
+      const supabase = getServiceSupabase();
+      if (!supabase) {
+        return res.status(503).json({ ok: false, error: 'Supabase service_role não configurado.' });
+      }
+      const { data, error } = await supabase
+        .from('ai_opportunities')
+        .select('id, title, status, potential_score, raw_signals, created_at, updated_at')
+        .eq('raw_signals->>kind', 'b2b_company')
+        .order('potential_score', { ascending: false })
+        .limit(200);
+      if (error) return res.status(500).json({ ok: false, error: `LEADS_QUERY_FAILED: ${error.message}` });
+      return res.status(200).json({ ok: true, leads: data || [], sectors: B2B_SECTORS });
+    }
+
+    if ((action === 'b2b_update_lead' || action === 'b2b_prepare_outreach' || action === 'b2b_review_outreach') && req.method === 'POST') {
+      const supabase = getServiceSupabase();
+      if (!supabase) {
+        return res.status(503).json({ ok: false, error: 'Supabase service_role não configurado.' });
+      }
+      const opportunityId = String(body.opportunity_id || '');
+      const { data: row, error: rowError } = await supabase
+        .from('ai_opportunities')
+        .select('id, title, status, raw_signals')
+        .eq('id', opportunityId)
+        .maybeSingle();
+      if (rowError || !row || row.raw_signals?.kind !== 'b2b_company') {
+        return res.status(404).json({ ok: false, error: 'Lead B2B não encontrado.' });
+      }
+      const signals = { ...(row.raw_signals as Record<string, any>) };
+      const now = new Date().toISOString();
+      let nextStatus: string = row.status;
+
+      if (action === 'b2b_update_lead') {
+        if (typeof body.diagnostic_mission_code === 'string') signals.diagnostic_mission_code = body.diagnostic_mission_code.slice(0, 40);
+        if (typeof body.diagnostic_summary === 'string') signals.diagnostic_summary = body.diagnostic_summary.slice(0, 600);
+        if (body.status === 'evaluating' || body.status === 'discarded' || body.status === 'identified') nextStatus = body.status;
+        signals.pipeline_stage = signals.diagnostic_mission_code ? 'diagnostic_ready' : signals.pipeline_stage || 'identified';
+      }
+
+      if (action === 'b2b_prepare_outreach') {
+        const language = body.language === 'pt-BR' ? 'pt-BR' : signals.country === 'BR' ? 'pt-BR' : 'pt-PT';
+        const text = buildOutreachDraft({
+          name: String(signals.name || row.title),
+          city: signals.city || null,
+          website: signals.website || null,
+          service_fit: signals.qualification?.service_fit || 'Criação de website',
+          diagnostic_summary: signals.diagnostic_summary || null,
+          language,
+        });
+        signals.outreach = {
+          text,
+          language,
+          status: 'draft_pending_approval',
+          prepared_by_agent: 'b2b_prospector',
+          prepared_at: now,
+          generation: 'template_factual',
+          sent: false,
+        };
+        signals.pipeline_stage = 'outreach_draft';
+        nextStatus = 'evaluating';
+      }
+
+      if (action === 'b2b_review_outreach') {
+        if (!signals.outreach) return res.status(409).json({ ok: false, error: 'Não existe rascunho para rever.' });
+        const decision = body.decision === 'approved' ? 'approved' : body.decision === 'rejected' ? 'rejected' : null;
+        if (!decision) return res.status(400).json({ ok: false, error: 'decision deve ser approved ou rejected.' });
+        if (typeof body.text === 'string' && body.text.trim()) signals.outreach.text = body.text.slice(0, 4000);
+        signals.outreach.status = decision === 'approved' ? 'approved_not_sent' : 'rejected';
+        signals.outreach.reviewed_by = auth.email || auth.userId || 'admin';
+        signals.outreach.reviewed_at = now;
+        signals.outreach.sent = false;
+        signals.pipeline_stage = decision === 'approved' ? 'ready_to_contact' : 'outreach_draft';
+        nextStatus = decision === 'approved' ? 'approved_for_action' : 'evaluating';
+      }
+
+      const { data: updated, error: updError } = await supabase
+        .from('ai_opportunities')
+        .update({ raw_signals: signals, status: nextStatus, updated_at: now })
+        .eq('id', opportunityId)
+        .select('id, title, status, potential_score, raw_signals, created_at, updated_at')
+        .single();
+      if (updError) return res.status(500).json({ ok: false, error: `LEAD_UPDATE_FAILED: ${updError.message}` });
+      return res.status(200).json({ ok: true, lead: updated });
     }
 
     if (action === 'hydrate_state') {

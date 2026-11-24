@@ -2,6 +2,8 @@ import { useSyncExternalStore } from 'react';
 import type {
   AdapterMode,
   AgentAutonomyMode,
+  B2bLeadRecord,
+  B2bSearchInput,
   AgentKey,
   CommercialActionStep,
   CoordinatorConversationMessage,
@@ -4635,4 +4637,119 @@ export async function sendCoordinatorMessage(
   });
 
   return coordinatorReply;
+}
+
+// =============================================================================
+// PROSPEÇÃO B2B REAL (b2b_prospector → commercial_analyst → quality_auditor/admin)
+// Fonte: OpenStreetMap (servidor). Persistência: public.ai_opportunities.
+// =============================================================================
+
+async function callGrowthOsApi<T>(action: string, init?: { method?: 'GET' | 'POST'; body?: unknown }): Promise<T> {
+  const token = await getAccessToken();
+  if (!token) throw new Error('Sessão de administrador inválida. Inicie sessão novamente.');
+  let resp: Response;
+  try {
+    resp = await runtimeFetch(`/api/growth-os?action=${action}`, {
+      method: init?.method || 'GET',
+      headers: { Authorization: `Bearer ${token}`, ...(init?.body ? { 'Content-Type': 'application/json' } : {}) },
+      body: init?.body ? JSON.stringify(init.body) : undefined,
+    });
+  } catch (err) {
+    throw new Error(`Falha de comunicação com o servidor (${err instanceof Error ? err.message : 'erro de rede'}).`);
+  }
+  const data = await resp.json().catch(() => null);
+  if (!resp.ok || !data?.ok) {
+    throw new Error(data?.error || `O servidor respondeu HTTP ${resp.status}.`);
+  }
+  return data as T;
+}
+
+export const B2B_SECTOR_OPTIONS: Array<{ key: string; label: string }> = [
+  { key: 'health_dental', label: 'Clínicas e dentistas' },
+  { key: 'restaurants', label: 'Restauração (restaurantes, cafés)' },
+  { key: 'beauty', label: 'Beleza e estética' },
+  { key: 'hotels', label: 'Alojamento (hotéis, guest houses)' },
+  { key: 'automotive', label: 'Automóvel (oficinas, stands)' },
+  { key: 'fitness', label: 'Ginásios e fitness' },
+  { key: 'professional', label: 'Serviços profissionais (advogados, contabilistas, imobiliárias)' },
+  { key: 'retail', label: 'Comércio local (lojas)' },
+  { key: 'construction', label: 'Construção e ofícios' },
+];
+
+export async function searchB2bCompanies(input: B2bSearchInput): Promise<{
+  search_id: string;
+  center: { lat: number; lon: number; display_name: string };
+  source_note: string;
+  leads: B2bLeadRecord[];
+}> {
+  return callGrowthOsApi('b2b_search_companies', { method: 'POST', body: input });
+}
+
+export async function listB2bLeads(): Promise<B2bLeadRecord[]> {
+  const data = await callGrowthOsApi<{ leads: B2bLeadRecord[] }>('b2b_list_leads');
+  return data.leads;
+}
+
+/**
+ * Encaminha um lead com website para o Diagnóstico Digital existente (commercial_analyst,
+ * 1 chamada controlada, teto €0,10) e liga a missão ao lead no Supabase.
+ */
+export async function startB2bLeadDiagnostic(lead: B2bLeadRecord): Promise<{ lead: B2bLeadRecord; mission: OperationalMissionRecord }> {
+  const s = lead.raw_signals;
+  if (!s.website) throw new Error('Este lead não tem website publicado na fonte: não há o que diagnosticar.');
+  const mission = await createAndExecuteMission({
+    title: `Diagnóstico Digital — ${s.name}`,
+    objective: `Diagnóstico Digital comercial de ${s.name} (${s.category}, ${s.city || ''}) para preparar abordagem de ${s.qualification.service_fit}.`,
+    market: s.country,
+    currency: 'EUR',
+    budget_cap_cents: 10,
+    priority: 'medium',
+    execution_mode: 'approval_required',
+    target_agent_key: 'commercial_analyst',
+    selected_agents: ['commercial_analyst'],
+    mission_category: 'digital_diagnostic',
+    target_url: s.website,
+    client_company: s.name,
+    client_sector: s.category,
+  });
+  // O resumo ligado ao lead usa apenas medições técnicas reais (evidência HTTP recolhida),
+  // nunca texto genérico do modo de testes, para a abordagem comercial só citar factos.
+  const structured = mission.deliverables?.[0]?.structured_diagnostic;
+  const measured = (structured?.verified_measurements || []).slice(0, 3).join(' ');
+  const isLive = mission.adapter_mode === 'live_provider_api';
+  const summary = measured
+    ? `${isLive ? '' : 'Medições técnicas reais (análise IA não executada: Gemini não ligado). '}${measured}`
+    : isLive
+      ? structured?.executive_summary || ''
+      : 'Recolha técnica sem medições disponíveis; análise IA não executada (Gemini não ligado).';
+  const data = await callGrowthOsApi<{ lead: B2bLeadRecord }>('b2b_update_lead', {
+    method: 'POST',
+    body: {
+      opportunity_id: lead.id,
+      diagnostic_mission_code: mission.code,
+      diagnostic_summary: summary.slice(0, 600),
+      status: 'evaluating',
+    },
+  });
+  return { lead: data.lead, mission };
+}
+
+export async function prepareB2bOutreachDraft(leadId: string, language?: 'pt-PT' | 'pt-BR'): Promise<B2bLeadRecord> {
+  const data = await callGrowthOsApi<{ lead: B2bLeadRecord }>('b2b_prepare_outreach', {
+    method: 'POST',
+    body: { opportunity_id: leadId, language },
+  });
+  return data.lead;
+}
+
+export async function reviewB2bOutreachDraft(
+  leadId: string,
+  decision: 'approved' | 'rejected',
+  editedText?: string
+): Promise<B2bLeadRecord> {
+  const data = await callGrowthOsApi<{ lead: B2bLeadRecord }>('b2b_review_outreach', {
+    method: 'POST',
+    body: { opportunity_id: leadId, decision, text: editedText },
+  });
+  return data.lead;
 }

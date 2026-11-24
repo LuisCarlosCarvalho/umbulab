@@ -1,0 +1,406 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  Building2,
+  CheckCircle2,
+  ExternalLink,
+  FileSearch,
+  Globe,
+  Loader2,
+  MapPin,
+  Phone,
+  Search,
+  ShieldCheck,
+  XCircle,
+  MessageSquareText,
+} from 'lucide-react';
+import type { B2bLeadRecord, B2bSearchInput } from '../../../../types/growthOs';
+import {
+  B2B_SECTOR_OPTIONS,
+  listB2bLeads,
+  prepareB2bOutreachDraft,
+  reviewB2bOutreachDraft,
+  searchB2bCompanies,
+  startB2bLeadDiagnostic,
+} from '../services/growthOsRuntime';
+import { showToast } from '../../../../components/ui/Toast';
+
+const SERVICE_OPTIONS = [
+  { key: 'website', label: 'Criação de website' },
+  { key: 'seo', label: 'SEO local' },
+  { key: 'diagnostic', label: 'Diagnóstico Digital' },
+  { key: 'branding', label: 'Branding' },
+  { key: 'automation', label: 'Automação / WhatsApp' },
+];
+
+const STAGE_LABELS: Record<string, { label: string; tone: string }> = {
+  identified: { label: 'Identificado', tone: 'bg-zinc-200 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200' },
+  diagnostic_ready: { label: 'Diagnóstico feito', tone: 'bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300' },
+  outreach_draft: { label: 'Rascunho por aprovar', tone: 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300' },
+  ready_to_contact: { label: 'Aprovado — não enviado', tone: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' },
+};
+
+const inputCls =
+  'w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-sm text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-umbu-primary';
+
+/**
+ * Prospeção B2B real: pesquisa empresas no OpenStreetMap (fonte pública), grava os leads no
+ * Supabase, qualifica com sinais observados e encaminha para Diagnóstico Digital e rascunho de
+ * abordagem — sempre com aprovação humana e sem envio automático.
+ */
+export const B2bProspectingPanel: React.FC = () => {
+  const [form, setForm] = useState<B2bSearchInput>({
+    country: 'PT',
+    region: 'Aveiro',
+    city: 'Aveiro',
+    radius_km: 5,
+    sector: 'health_dental',
+    max_results: 15,
+    service: 'website',
+  });
+  const [searching, setSearching] = useState(false);
+  const [leads, setLeads] = useState<B2bLeadRecord[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [lastSearch, setLastSearch] = useState<{ id: string; place: string; at: string; count: number } | null>(null);
+  const [busyLead, setBusyLead] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [draftEdits, setDraftEdits] = useState<Record<string, string>>({});
+
+  const refresh = useCallback(async () => {
+    try {
+      setLeads(await listB2bLeads());
+      setLoadError(null);
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : String(err));
+    }
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  const replaceLead = (updated: B2bLeadRecord) =>
+    setLeads((prev) => prev.map((l) => (l.id === updated.id ? { ...l, ...updated } : l)));
+
+  const handleSearch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSearching(true);
+    try {
+      const result = await searchB2bCompanies(form);
+      setLastSearch({ id: result.search_id, place: result.center.display_name, at: new Date().toISOString(), count: result.leads.length });
+      await refresh();
+      showToast(`${result.leads.length} empresas reais encontradas e guardadas.`, 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err), 'error');
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  const runAction = async (leadId: string, fn: () => Promise<B2bLeadRecord | { lead: B2bLeadRecord }>, okMsg: string) => {
+    setBusyLead(leadId);
+    try {
+      const out = await fn();
+      replaceLead('lead' in out ? out.lead : out);
+      showToast(okMsg, 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err), 'error');
+    } finally {
+      setBusyLead(null);
+    }
+  };
+
+  const selected = leads.find((l) => l.id === selectedId) || null;
+
+  return (
+    <section
+      aria-labelledby="b2b-prospecting-title"
+      className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-umbu-cardLight dark:bg-umbu-cardDark p-4 sm:p-5 space-y-4"
+    >
+      <div className="space-y-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          <h3 id="b2b-prospecting-title" className="text-base sm:text-lg font-extrabold text-zinc-900 dark:text-white flex items-center gap-2">
+            <Building2 size={18} className="text-umbu-primary dark:text-umbu-secondary" aria-hidden="true" />
+            Prospeção B2B Real
+          </h3>
+          <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+            Dados reais • OpenStreetMap
+          </span>
+          <span className="rounded-full bg-zinc-200 px-2.5 py-0.5 text-xs font-bold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+            Agente: b2b_prospector
+          </span>
+        </div>
+        <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white/70 dark:bg-zinc-900/60 p-3 text-xs sm:text-sm text-zinc-700 dark:text-zinc-300 leading-relaxed">
+          <p className="font-bold text-zinc-900 dark:text-white mb-1">Como funciona:</p>
+          <ol className="list-decimal pl-5 space-y-0.5">
+            <li>Escolhe a região, o setor e o serviço que quer vender. O sistema pesquisa empresas reais no OpenStreetMap (fonte pública e gratuita).</li>
+            <li>Cada empresa fica guardada no Supabase com a fonte, a data da consulta e uma pontuação explicada — só com sinais observados.</li>
+            <li>Se a empresa tiver website, pode enviá-la para o Diagnóstico Digital (commercial_analyst, teto €0,10).</li>
+            <li>O b2b_prospector prepara um rascunho de abordagem com factos verificados. Nada é enviado: o rascunho aguarda a sua aprovação.</li>
+          </ol>
+          <p className="mt-1.5 text-xs opacity-80">
+            Não inventamos contactos nem websites. "Sem website no OpenStreetMap" não prova que a empresa não tenha site — confirme antes de contactar (RGPD/LGPD).
+          </p>
+        </div>
+      </div>
+
+      <form onSubmit={handleSearch} className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-2 items-end" aria-label="Pesquisa de empresas">
+        <label className="text-xs font-bold text-zinc-600 dark:text-zinc-400 space-y-1">
+          <span>País</span>
+          <select className={inputCls} value={form.country} onChange={(e) => setForm({ ...form, country: e.target.value as 'PT' | 'BR' })}>
+            <option value="PT">Portugal</option>
+            <option value="BR">Brasil</option>
+          </select>
+        </label>
+        <label className="text-xs font-bold text-zinc-600 dark:text-zinc-400 space-y-1">
+          <span>Distrito / Estado</span>
+          <input className={inputCls} value={form.region || ''} onChange={(e) => setForm({ ...form, region: e.target.value })} />
+        </label>
+        <label className="text-xs font-bold text-zinc-600 dark:text-zinc-400 space-y-1">
+          <span>Cidade</span>
+          <input className={inputCls} required value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} />
+        </label>
+        <label className="text-xs font-bold text-zinc-600 dark:text-zinc-400 space-y-1">
+          <span>Raio (km)</span>
+          <input className={inputCls} type="number" min={1} max={25} value={form.radius_km} onChange={(e) => setForm({ ...form, radius_km: Number(e.target.value) })} />
+        </label>
+        <label className="text-xs font-bold text-zinc-600 dark:text-zinc-400 space-y-1 col-span-2 md:col-span-2 xl:col-span-2">
+          <span>Setor</span>
+          <select className={inputCls} value={form.sector} onChange={(e) => setForm({ ...form, sector: e.target.value })}>
+            {B2B_SECTOR_OPTIONS.map((s) => (
+              <option key={s.key} value={s.key}>{s.label}</option>
+            ))}
+          </select>
+        </label>
+        <label className="text-xs font-bold text-zinc-600 dark:text-zinc-400 space-y-1">
+          <span>Serviço a oferecer</span>
+          <select className={inputCls} value={form.service} onChange={(e) => setForm({ ...form, service: e.target.value })}>
+            {SERVICE_OPTIONS.map((s) => (
+              <option key={s.key} value={s.key}>{s.label}</option>
+            ))}
+          </select>
+        </label>
+        <label className="text-xs font-bold text-zinc-600 dark:text-zinc-400 space-y-1">
+          <span>Máx. resultados</span>
+          <input className={inputCls} type="number" min={1} max={50} value={form.max_results} onChange={(e) => setForm({ ...form, max_results: Number(e.target.value) })} />
+        </label>
+        <button
+          type="submit"
+          disabled={searching}
+          className="col-span-2 md:col-span-4 xl:col-span-8 inline-flex items-center justify-center gap-2 rounded-xl bg-umbu-primary px-4 py-2.5 text-sm font-bold text-white hover:opacity-95 disabled:opacity-60"
+        >
+          {searching ? <Loader2 size={16} className="animate-spin" /> : <Search size={16} />}
+          {searching ? 'A pesquisar no OpenStreetMap (pode demorar até 1 minuto)…' : 'Pesquisar empresas reais'}
+        </button>
+      </form>
+
+      {lastSearch && (
+        <p className="text-xs text-zinc-600 dark:text-zinc-400">
+          Última pesquisa <strong>{lastSearch.id}</strong>: {lastSearch.count} empresas em {lastSearch.place} (
+          {new Date(lastSearch.at).toLocaleString('pt-PT')}).
+        </p>
+      )}
+      {loadError && (
+        <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-2 text-xs text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
+          Não foi possível carregar os leads do Supabase: {loadError}
+        </p>
+      )}
+
+      <div className="grid grid-cols-1 xl:grid-cols-5 gap-4">
+        <div className="xl:col-span-3 space-y-2" aria-label="Leads B2B guardados">
+          <div className="flex items-center justify-between">
+            <h4 className="text-sm font-extrabold text-zinc-900 dark:text-white">Leads guardados ({leads.length})</h4>
+            <span className="text-[11px] text-zinc-500">Ordenados por pontuação de qualificação</span>
+          </div>
+          {leads.length === 0 && !loadError && (
+            <p className="rounded-xl border border-dashed border-zinc-300 dark:border-zinc-700 p-4 text-sm text-zinc-600 dark:text-zinc-400">
+              Ainda não há leads. Faça a primeira pesquisa acima: os resultados são empresas reais, não exemplos.
+            </p>
+          )}
+          <ul className="space-y-2 max-h-[560px] overflow-y-auto pr-1">
+            {leads.map((lead) => {
+              const s = lead.raw_signals;
+              const stage = STAGE_LABELS[s.pipeline_stage || 'identified'];
+              return (
+                <li key={lead.id}>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedId(lead.id)}
+                    aria-pressed={selectedId === lead.id}
+                    className={`w-full text-left rounded-xl border p-3 transition-colors ${
+                      selectedId === lead.id
+                        ? 'border-umbu-primary bg-emerald-50/70 dark:bg-emerald-950/30'
+                        : 'border-zinc-200 dark:border-zinc-800 hover:border-umbu-primary/60 bg-white/60 dark:bg-zinc-900/50'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-bold text-sm text-zinc-900 dark:text-white truncate">{s.name}</p>
+                        <p className="text-xs text-zinc-600 dark:text-zinc-400 flex items-center gap-1 flex-wrap">
+                          <span>{s.category}</span>
+                          <span aria-hidden="true">•</span>
+                          <MapPin size={11} aria-hidden="true" />
+                          <span>{s.city || '—'} ({s.distance_km} km)</span>
+                        </p>
+                      </div>
+                      <span className="shrink-0 rounded-lg bg-zinc-900 px-2 py-1 text-xs font-extrabold text-white dark:bg-white dark:text-zinc-900" title="Pontuação de qualificação (0–100)">
+                        {lead.potential_score}
+                      </span>
+                    </div>
+                    <div className="mt-2 flex flex-wrap gap-1.5 text-[11px] font-semibold">
+                      <span className={`rounded-full px-2 py-0.5 ${stage.tone}`}>{stage.label}</span>
+                      <span className={`rounded-full px-2 py-0.5 ${s.website ? 'bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300' : 'bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'}`}>
+                        {s.website ? 'Tem website' : 'Sem website na fonte'}
+                      </span>
+                      <span className={`rounded-full px-2 py-0.5 ${s.phone || s.email ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'}`}>
+                        {s.phone || s.email ? 'Contacto público' : 'Sem contacto na fonte'}
+                      </span>
+                    </div>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+
+        <div className="xl:col-span-2" aria-live="polite">
+          {!selected ? (
+            <div className="rounded-xl border border-dashed border-zinc-300 dark:border-zinc-700 p-4 text-sm text-zinc-600 dark:text-zinc-400 h-full">
+              Selecione um lead para ver a fonte, a qualificação explicada e as próximas ações.
+            </div>
+          ) : (
+            <LeadDetail
+              lead={selected}
+              busy={busyLead === selected.id}
+              draftText={draftEdits[selected.id] ?? selected.raw_signals.outreach?.text ?? ''}
+              onDraftChange={(t) => setDraftEdits((d) => ({ ...d, [selected.id]: t }))}
+              onDiagnostic={() =>
+                runAction(selected.id, () => startB2bLeadDiagnostic(selected), 'Diagnóstico Digital concluído e ligado ao lead (veja em Tarefas & Aprovações).')
+              }
+              onPrepare={() =>
+                runAction(selected.id, () => prepareB2bOutreachDraft(selected.id), 'Rascunho de abordagem preparado. Aguarda a sua aprovação.')
+              }
+              onReview={(decision) =>
+                runAction(
+                  selected.id,
+                  () => reviewB2bOutreachDraft(selected.id, decision, draftEdits[selected.id]),
+                  decision === 'approved' ? 'Rascunho aprovado. Nada foi enviado.' : 'Rascunho rejeitado.'
+                )
+              }
+            />
+          )}
+        </div>
+      </div>
+
+      <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+        Dados de empresas © <a className="underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a> (ODbL). Consulta pública só de leitura via Nominatim/Overpass, sem custos.
+      </p>
+    </section>
+  );
+};
+
+const LeadDetail: React.FC<{
+  lead: B2bLeadRecord;
+  busy: boolean;
+  draftText: string;
+  onDraftChange: (t: string) => void;
+  onDiagnostic: () => void;
+  onPrepare: () => void;
+  onReview: (d: 'approved' | 'rejected') => void;
+}> = ({ lead, busy, draftText, onDraftChange, onDiagnostic, onPrepare, onReview }) => {
+  const s = lead.raw_signals;
+  return (
+    <article className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white/70 dark:bg-zinc-900/60 p-4 space-y-3 text-sm">
+      <header>
+        <h4 className="font-extrabold text-zinc-900 dark:text-white">{s.name}</h4>
+        <p className="text-xs text-zinc-600 dark:text-zinc-400">{s.address || 'Morada não publicada na fonte'}</p>
+      </header>
+
+      <dl className="grid grid-cols-1 gap-1.5 text-xs">
+        <div className="flex items-center gap-1.5">
+          <Globe size={13} aria-hidden="true" />
+          <dt className="sr-only">Website</dt>
+          <dd>{s.website ? <a className="underline text-sky-700 dark:text-sky-300" href={s.website} target="_blank" rel="noreferrer">{s.website}</a> : 'Sem website no OpenStreetMap'}</dd>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <Phone size={13} aria-hidden="true" />
+          <dt className="sr-only">Contacto</dt>
+          <dd>{s.phone || s.email || 'Sem contacto comercial publicado'}</dd>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <ExternalLink size={13} aria-hidden="true" />
+          <dt className="sr-only">Fonte</dt>
+          <dd>
+            Fonte: <a className="underline" href={s.source_url} target="_blank" rel="noreferrer">OpenStreetMap {s.source_ref}</a> — consultado em {new Date(s.fetched_at).toLocaleString('pt-PT')}
+          </dd>
+        </div>
+      </dl>
+
+      <div>
+        <p className="text-xs font-bold text-zinc-900 dark:text-white">Qualificação {lead.potential_score}/100 — {s.qualification.service_fit}</p>
+        <ul className="mt-1 list-disc pl-5 text-xs text-zinc-700 dark:text-zinc-300 space-y-0.5">
+          {s.qualification.reasons.map((r) => (
+            <li key={r}>{r}</li>
+          ))}
+        </ul>
+        <p className="mt-1.5 text-xs"><strong>Próxima ação:</strong> {s.next_action}</p>
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          disabled={busy || !s.website || Boolean(s.diagnostic_mission_code)}
+          onClick={onDiagnostic}
+          title={!s.website ? 'Sem website publicado: nada para diagnosticar.' : undefined}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/50 bg-sky-600/10 px-3 py-1.5 text-xs font-bold text-sky-800 dark:text-sky-200 disabled:opacity-50"
+        >
+          {busy ? <Loader2 size={13} className="animate-spin" /> : <FileSearch size={13} />}
+          {s.diagnostic_mission_code ? `Diagnóstico ${s.diagnostic_mission_code}` : 'Fazer Diagnóstico Digital'}
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={onPrepare}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 px-3 py-1.5 text-xs font-bold text-zinc-800 dark:text-zinc-200 disabled:opacity-50"
+        >
+          <MessageSquareText size={13} />
+          {s.outreach ? 'Refazer rascunho' : 'Preparar abordagem'}
+        </button>
+      </div>
+
+      {s.diagnostic_summary && (
+        <p className="rounded-lg bg-sky-50 dark:bg-sky-950/30 p-2 text-xs text-sky-900 dark:text-sky-100">
+          <strong>Resumo do diagnóstico:</strong> {s.diagnostic_summary}
+        </p>
+      )}
+
+      {s.outreach && (
+        <div className="space-y-2">
+          <label className="block text-xs font-bold text-zinc-900 dark:text-white" htmlFor={`draft-${lead.id}`}>
+            Rascunho de abordagem ({s.outreach.language}) —{' '}
+            {s.outreach.status === 'approved_not_sent' ? 'aprovado, NÃO enviado' : s.outreach.status === 'rejected' ? 'rejeitado' : 'a aguardar aprovação'}
+          </label>
+          <textarea
+            id={`draft-${lead.id}`}
+            rows={9}
+            value={draftText}
+            onChange={(e) => onDraftChange(e.target.value)}
+            className="w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 p-2 text-xs text-zinc-900 dark:text-zinc-100"
+          />
+          <div className="flex flex-wrap gap-2">
+            <button type="button" disabled={busy} onClick={() => onReview('approved')} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50">
+              <CheckCircle2 size={13} /> Aprovar (não envia)
+            </button>
+            <button type="button" disabled={busy} onClick={() => onReview('rejected')} className="inline-flex items-center gap-1.5 rounded-lg border border-red-400 px-3 py-1.5 text-xs font-bold text-red-700 dark:text-red-300 disabled:opacity-50">
+              <XCircle size={13} /> Rejeitar
+            </button>
+          </div>
+          <p className="flex items-center gap-1 text-[11px] text-zinc-500">
+            <ShieldCheck size={12} aria-hidden="true" /> O envio automático está desativado nesta etapa. Copie o texto aprovado e contacte manualmente.
+          </p>
+        </div>
+      )}
+    </article>
+  );
+};
+
+export default B2bProspectingPanel;
