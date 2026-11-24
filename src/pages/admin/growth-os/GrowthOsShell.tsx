@@ -124,8 +124,8 @@ export const GrowthOsShell: React.FC<GrowthOsShellProps> = ({
       <GrowthOsStatusBanner />
 
       {/* Cabeçalho do Módulo com Comandos Claros */}
-      <header className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 pb-4 border-b border-zinc-200 dark:border-zinc-800">
-        <div className="space-y-2 min-w-0">
+      <header className="flex flex-col 2xl:flex-row 2xl:items-center justify-between gap-4 pb-4 border-b border-zinc-200 dark:border-zinc-800">
+        <div className="space-y-2 min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider bg-umbu-primary/15 text-umbu-primary dark:bg-umbu-primary/25 dark:text-umbu-neon">
               <Sparkles size={13} className="shrink-0" aria-hidden="true" />
@@ -155,7 +155,7 @@ export const GrowthOsShell: React.FC<GrowthOsShellProps> = ({
         </div>
 
         {/* Barra de Ações Rápidas + Seletor de Moeda */}
-        <div className="flex flex-wrap items-center gap-2.5 self-start xl:self-center shrink-0">
+        <div className="flex flex-wrap items-center gap-2.5 self-start 2xl:self-center 2xl:shrink-0">
           <button
             type="button"
             onClick={() => setShowVoiceCoordinator(true)}
