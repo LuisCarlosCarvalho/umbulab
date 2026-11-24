@@ -801,7 +801,11 @@ export interface GrowthOsOperationalState {
 
 export interface B2bLeadSignals {
   kind: 'b2b_company';
-  source: 'openstreetmap';
+  source: 'openstreetmap' | 'overture_maps';
+  sources?: Array<{ source: 'openstreetmap' | 'overture_maps'; ref: string; url: string | null; fetched_at: string; license: string; confidence: number | null }>;
+  website_kind?: 'own' | 'social_only' | 'aggregator' | 'not_identified';
+  social?: string | null;
+  opportunity_tags?: string[];
   source_ref: string;
   source_url: string;
   fetched_at: string;
@@ -868,6 +872,7 @@ export interface B2bSearchStats {
 }
 
 export interface B2bSearchResponse {
+  source?: 'openstreetmap' | 'overture_maps';
   cache: 'none' | 'memory' | 'supabase';
   search_id: string | null;
   searched_at: string | null;

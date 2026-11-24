@@ -4723,9 +4723,12 @@ async function callGrowthOsApi<T>(action: string, init?: { method?: 'GET' | 'POS
 }
 
 export const B2B_SECTOR_OPTIONS: Array<{ key: string; label: string }> = [
-  { key: 'health_dental', label: 'Clínicas e dentistas' },
-  { key: 'restaurants', label: 'Restauração (restaurantes, cafés)' },
-  { key: 'beauty', label: 'Beleza e estética' },
+  { key: 'restaurants', label: 'Restauração (restaurantes, cafés, bares)' },
+  { key: 'bakery_pastry', label: 'Padarias e pastelarias' },
+  { key: 'beauty', label: 'Barbearias, cabeleireiros e estética' },
+  { key: 'grocery', label: 'Mercearias e minimercados' },
+  { key: 'local_services', label: 'Serviços de bairro (lavandarias, óticas, floristas, pet)' },
+  { key: 'health_dental', label: 'Clínicas, consultórios e dentistas' },
   { key: 'hotels', label: 'Alojamento (hotéis, guest houses)' },
   { key: 'automotive', label: 'Automóvel (oficinas, stands)' },
   { key: 'fitness', label: 'Ginásios e fitness' },
@@ -4736,11 +4739,11 @@ export const B2B_SECTOR_OPTIONS: Array<{ key: string; label: string }> = [
 
 export async function searchB2bCompanies(
   input: B2bSearchInput,
-  options?: { signal?: AbortSignal; forceRefresh?: boolean }
+  options?: { signal?: AbortSignal; forceRefresh?: boolean; source?: 'openstreetmap' | 'overture_maps' }
 ): Promise<B2bSearchResponse> {
   return callGrowthOsApi('b2b_search_companies', {
     method: 'POST',
-    body: { ...input, force_refresh: Boolean(options?.forceRefresh) },
+    body: { ...input, source: options?.source || 'openstreetmap', force_refresh: Boolean(options?.forceRefresh) },
     signal: options?.signal,
   });
 }

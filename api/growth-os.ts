@@ -25,6 +25,10 @@ import {
   B2bSourceError,
   buildOutreachDraft,
   buildSearchKey,
+  classifyWebsite,
+  haversineKm,
+  normalizeBusinessName,
+  searchCompaniesInOverture,
   searchCompaniesInOsm,
   validateB2bSearchParams,
   type B2bSearchParams,
@@ -1237,7 +1241,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       } catch (err) {
         return res.status(400).json({ ok: false, error: (err as Error).message });
       }
-      const searchKey = buildSearchKey(params);
+      const sourceKey: 'openstreetmap' | 'overture_maps' = body.source === 'overture_maps' ? 'overture_maps' : 'openstreetmap';
+      const searchKey = `${sourceKey}|${buildSearchKey(params)}`;
       const forceRefresh = body.force_refresh === true;
 
       // Cache persistente (24 h): a mesma pesquisa já gravada no Supabase não volta a consultar o OSM.
@@ -1262,6 +1267,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             .slice(0, params.max_results);
           return res.status(200).json({
             ok: true,
+            source: sourceKey,
             cache: 'supabase',
             search_id: lastRun?.search_id || null,
             searched_at: lastRun?.at || null,
@@ -1283,11 +1289,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       let result: Awaited<ReturnType<typeof searchCompaniesInOsm>>;
       try {
-        result = await searchCompaniesInOsm(params, fetch, abort.signal);
+        result =
+          sourceKey === 'overture_maps'
+            ? await searchCompaniesInOverture(params, abort.signal)
+            : await searchCompaniesInOsm(params, fetch, abort.signal);
       } catch (err) {
-        const code = err instanceof B2bSourceError ? err.code : 'SOURCE_UNAVAILABLE';
-        const status = code === 'GEOCODE_NOT_FOUND' ? 404 : code === 'CANCELLED' ? 499 : 502;
-        return res.status(status).json({ ok: false, error: (err as Error).message, code, source: 'openstreetmap', timing: { total_ms: Date.now() - tStart } });
+        const code = err instanceof B2bSourceError ? err.code : err instanceof Error && err.name === 'Error' && /indisponível neste ambiente|desativada/.test(err.message) ? 'SOURCE_UNAVAILABLE_ENV' : 'SOURCE_UNAVAILABLE';
+        const status = code === 'GEOCODE_NOT_FOUND' ? 404 : code === 'CANCELLED' ? 499 : code === 'SOURCE_UNAVAILABLE_ENV' ? 503 : 502;
+        return res.status(status).json({ ok: false, error: (err as Error).message, code, source: sourceKey, timing: { total_ms: Date.now() - tStart } });
       }
 
       // Gravação em lote: 1 leitura + 1 inserção + atualizações em paralelo (sem duplicar empresas).
@@ -1295,27 +1304,72 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const searchId = `B2B-${Date.now().toString(36).toUpperCase()}`;
       const nowIso = new Date().toISOString();
       const historyEntry = { key: searchKey, at: nowIso, search_id: searchId, center: result.center, stats: result.stats };
-      const refs = result.leads.map((l) => l.source_ref);
-      const { data: existing, error: existingError } = refs.length
-        ? await supabase.from('ai_opportunities').select('id, raw_signals').in('raw_signals->>source_ref', refs)
-        : { data: [] as Array<{ id: string; raw_signals: Record<string, any> }>, error: null };
+      const { data: existing, error: existingError } = await supabase
+        .from('ai_opportunities')
+        .select('id, raw_signals')
+        .eq('raw_signals->>kind', 'b2b_company')
+        .eq('raw_signals->>country', params.country)
+        .limit(5000);
       if (existingError) return res.status(500).json({ ok: false, error: `LEAD_LOOKUP_FAILED: ${existingError.message}` });
-      const existingByRef = new Map(
-        (existing || []).map((row: { id: string; raw_signals: Record<string, any> }) => [String(row.raw_signals?.source_ref), row])
-      );
+      const existingRows = (existing || []) as Array<{ id: string; raw_signals: Record<string, any> }>;
+      const findExisting = (lead: (typeof result.leads)[number]) =>
+        existingRows.find((row) => {
+          const rs = row.raw_signals || {};
+          const refs: string[] = [rs.source_ref, ...((rs.sources || []) as Array<{ ref: string }>).map((x) => x.ref)].filter(Boolean);
+          if (refs.includes(lead.source_ref)) return true;
+          if (typeof rs.lat !== 'number' || typeof rs.lon !== 'number') return false;
+          const near = haversineKm(rs.lat, rs.lon, lead.lat, lead.lon) < 0.15;
+          return near && normalizeBusinessName(String(rs.name || '')) === normalizeBusinessName(lead.name);
+        });
+      const existingByRef = new Map<string, { id: string; raw_signals: Record<string, any> }>();
+      for (const lead of result.leads) {
+        const match = findExisting(lead);
+        if (match) existingByRef.set(lead.source_ref, match);
+      }
 
-      const buildSignals = (lead: (typeof result.leads)[number], prev?: Record<string, any>) => ({
-        ...(prev || {}),
-        kind: 'b2b_company',
-        ...lead,
-        city: lead.city || prev?.city || null,
+      const buildSignals = (lead: (typeof result.leads)[number], prev?: Record<string, any>) => {
+        // Enriquecimento sem perder dados válidos: mantém a referência principal e junta as fontes.
+        const mergedSources = [...((prev?.sources || (prev ? [{ source: prev.source, ref: prev.source_ref, url: prev.source_url, fetched_at: prev.fetched_at, license: prev.source === 'overture_maps' ? 'CDLA-Permissive-2.0' : 'ODbL-1.0', confidence: null }] : [])) as Array<Record<string, unknown>>)];
+        for (const src of lead.sources || []) {
+          const idx = mergedSources.findIndex((m) => m.ref === src.ref);
+          if (idx >= 0) mergedSources[idx] = src as unknown as Record<string, unknown>;
+          else mergedSources.push(src as unknown as Record<string, unknown>);
+        }
+        const website = prev?.website && !lead.website ? prev.website : lead.website;
+        const distinctSources = new Set(mergedSources.map((m) => m.source)).size;
+        const qualification =
+          distinctSources > 1 && !lead.qualification.reasons.some((r) => r.startsWith('Encontrado em'))
+            ? {
+                ...lead.qualification,
+                score: Math.min(100, lead.qualification.score + 5),
+                reasons: [...lead.qualification.reasons, `Encontrado em ${distinctSources} fontes independentes (maior confiança).`],
+              }
+            : lead.qualification;
+        return {
+          ...(prev || {}),
+          kind: 'b2b_company',
+          ...lead,
+          source: prev?.source || lead.source,
+          source_ref: prev?.source_ref || lead.source_ref,
+          source_url: prev?.source_url || lead.source_url,
+          website,
+          website_kind: classifyWebsite(website),
+          phone: lead.phone || prev?.phone || null,
+          email: lead.email || prev?.email || null,
+          social: lead.social || prev?.social || null,
+          address: lead.address || prev?.address || null,
+          sources: mergedSources,
+          qualification,
+          evidence: Array.from(new Set([...(prev?.evidence || []), ...lead.evidence])).slice(-12),
+          city: lead.city || prev?.city || null,
         country: params.country,
         service: params.service,
         search_id: searchId,
         search_params: params,
         search_keys: Array.from(new Set([...(prev?.search_keys || []), searchKey])).slice(-20),
         search_history: [...(prev?.search_history || []), historyEntry].slice(-10),
-      });
+        };
+      };
 
       const toInsert = result.leads
         .filter((l) => !existingByRef.has(l.source_ref))
@@ -1338,12 +1392,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       const updates = await Promise.all(
         result.leads
-          .filter((l) => existingByRef.has(l.source_ref))
+          .filter((l, i, arr) => existingByRef.has(l.source_ref) && arr.findIndex((x) => existingByRef.get(x.source_ref)?.id === existingByRef.get(l.source_ref)!.id) === i)
           .map((lead) => {
             const prev = existingByRef.get(lead.source_ref)!;
+            const merged = buildSignals(lead, prev.raw_signals);
             return supabase
               .from('ai_opportunities')
-              .update({ raw_signals: buildSignals(lead, prev.raw_signals), potential_score: lead.qualification.score, updated_at: nowIso })
+              .update({ raw_signals: merged, potential_score: merged.qualification.score, updated_at: nowIso })
               .eq('id', prev.id)
               .select(selectCols)
               .single();
@@ -1352,13 +1407,25 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const updError = updates.find((u) => u.error)?.error;
       if (updError) return res.status(500).json({ ok: false, error: `LEAD_PERSIST_FAILED: ${updError.message}` });
 
-      const byRef = new Map<string, Record<string, unknown>>();
-      for (const row of inserted.data || []) byRef.set(String((row as any).raw_signals.source_ref), { ...row, duplicate: false });
-      for (const u of updates) if (u.data) byRef.set(String((u.data as any).raw_signals.source_ref), { ...u.data, duplicate: true });
-      const ordered = result.leads.map((l) => byRef.get(l.source_ref)).filter(Boolean);
+      // Resposta pela ordem da pesquisa; leads fundidos com um registo existente aparecem uma só vez.
+      const insertedByRef = new Map<string, Record<string, unknown>>();
+      for (const row of inserted.data || []) insertedByRef.set(String((row as any).raw_signals.source_ref), { ...row, duplicate: false });
+      const updatedById = new Map<string, Record<string, unknown>>();
+      for (const u of updates) if (u.data) updatedById.set(String((u.data as any).id), { ...u.data, duplicate: true });
+      const seenIds = new Set<string>();
+      const ordered = result.leads
+        .map((l) => (existingByRef.has(l.source_ref) ? updatedById.get(existingByRef.get(l.source_ref)!.id) : insertedByRef.get(l.source_ref)))
+        .filter((row): row is Record<string, unknown> => {
+          if (!row) return false;
+          const id = String(row.id);
+          if (seenIds.has(id)) return false;
+          seenIds.add(id);
+          return true;
+        });
 
       return res.status(200).json({
         ok: true,
+        source: sourceKey,
         cache: result.from_memory_cache ? 'memory' : 'none',
         search_id: searchId,
         searched_at: nowIso,

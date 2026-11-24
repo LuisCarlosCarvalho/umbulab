@@ -20,9 +20,26 @@ export interface B2bSearchParams {
   service: string;
 }
 
+export type LeadSourceKey = 'openstreetmap' | 'overture_maps';
+
+export interface LeadSourceRecord {
+  source: LeadSourceKey;
+  ref: string;
+  url: string | null;
+  fetched_at: string;
+  license: string;
+  confidence: number | null;
+}
+
 export interface B2bCompanyLead {
-  source: 'openstreetmap';
-  source_ref: string; // ex.: node/1364747231
+  source: LeadSourceKey;
+  /** Todas as fontes onde a empresa foi encontrada (após deduplicação multifonte). */
+  sources?: LeadSourceRecord[];
+  /** Tipo de presença web observada: própria, só redes sociais, agregador ou não identificada. */
+  website_kind?: 'own' | 'social_only' | 'aggregator' | 'not_identified';
+  social?: string | null;
+  opportunity_tags?: string[];
+  source_ref: string; // ex.: node/1364747231 ou overture:<id>
   source_url: string;
   fetched_at: string;
   name: string;
@@ -49,7 +66,10 @@ export interface B2bCompanyLead {
 export const B2B_SECTORS: Record<string, { label: string; filters: string[] }> = {
   health_dental: { label: 'Clínicas e dentistas', filters: ['["amenity"~"^(dentist|clinic|doctors)$"]'] },
   restaurants: { label: 'Restauração (restaurantes, cafés)', filters: ['["amenity"~"^(restaurant|cafe|bar|fast_food)$"]'] },
-  beauty: { label: 'Beleza e estética', filters: ['["shop"~"^(hairdresser|beauty|cosmetics)$"]'] },
+  bakery_pastry: { label: 'Padarias e pastelarias', filters: ['["shop"~"^(bakery|pastry|confectionery)$"]'] },
+  beauty: { label: 'Barbearias, cabeleireiros e estética', filters: ['["shop"~"^(hairdresser|beauty|cosmetics|barber)$"]'] },
+  grocery: { label: 'Mercearias e minimercados', filters: ['["shop"~"^(convenience|supermarket|greengrocer|butcher|deli|general|frozen_food)$"]'] },
+  local_services: { label: 'Serviços de bairro (lavandarias, óticas, floristas, pet)', filters: ['["shop"~"^(laundry|dry_cleaning|tailor|optician|florist|pet|copyshop|photo|shoe_repair)$"]', '["amenity"="veterinary"]'] },
   hotels: { label: 'Alojamento (hotéis, guest houses)', filters: ['["tourism"~"^(hotel|guest_house|hostel|apartment)$"]'] },
   automotive: { label: 'Automóvel (oficinas, stands)', filters: ['["shop"~"^(car_repair|car|tyres|car_parts)$"]'] },
   fitness: { label: 'Ginásios e fitness', filters: ['["leisure"~"^(fitness_centre|sports_centre)$"]'] },
@@ -169,7 +189,13 @@ export function qualifyLead(tags: Record<string, string>, service: string, websi
 const SECTOR_TAG_RULES: Record<string, Array<{ key: string; values?: string[]; exclude?: string[] }>> = {
   health_dental: [{ key: 'amenity', values: ['dentist', 'clinic', 'doctors'] }],
   restaurants: [{ key: 'amenity', values: ['restaurant', 'cafe', 'bar', 'fast_food'] }],
-  beauty: [{ key: 'shop', values: ['hairdresser', 'beauty', 'cosmetics'] }],
+  bakery_pastry: [{ key: 'shop', values: ['bakery', 'pastry', 'confectionery'] }],
+  beauty: [{ key: 'shop', values: ['hairdresser', 'beauty', 'cosmetics', 'barber'] }],
+  grocery: [{ key: 'shop', values: ['convenience', 'supermarket', 'greengrocer', 'butcher', 'deli', 'general', 'frozen_food'] }],
+  local_services: [
+    { key: 'shop', values: ['laundry', 'dry_cleaning', 'tailor', 'optician', 'florist', 'pet', 'copyshop', 'photo', 'shoe_repair'] },
+    { key: 'amenity', values: ['veterinary'] },
+  ],
   hotels: [{ key: 'tourism', values: ['hotel', 'guest_house', 'hostel', 'apartment'] }],
   automotive: [{ key: 'shop', values: ['car_repair', 'car', 'tyres', 'car_parts'] }],
   fitness: [{ key: 'leisure', values: ['fitness_centre', 'sports_centre'] }],
@@ -177,6 +203,128 @@ const SECTOR_TAG_RULES: Record<string, Array<{ key: string; values?: string[]; e
   retail: [{ key: 'shop', exclude: ['vacant', 'kiosk'] }],
   construction: [{ key: 'craft' }, { key: 'office', values: ['construction_company'] }],
 };
+
+/** Categorias Overture (basic_category / taxonomy.primary) aceites por setor. */
+const OVERTURE_SECTOR_RULES: Record<string, { basic?: string[]; taxonomy?: RegExp; exclude?: RegExp }> = {
+  health_dental: { basic: ['dental_clinic', 'doctors_office', 'health_care', 'specialized_health_care', 'diagnostics_imaging_or_lab_service', 'vision_or_eye_care_clinic', 'physical_therapy', 'behavioral_or_mental_health_clinic'], taxonomy: /(dentist|dental|doctor|clinic|physio|optometr|osteopath|psycholog|podiatr|chiropract)/ },
+  restaurants: { basic: ['restaurant', 'cafe', 'coffee_shop', 'bar', 'fast_food_restaurant', 'casual_eatery', 'pub', 'food_and_drink'], taxonomy: /(restaurant|cafe|coffee|bar$|tapas|pizza|burger|snack|eatery)/, exclude: /(bakery|pastry|patisserie|cake|cupcake|candy|ice_cream|dessert|confection)/ },
+  bakery_pastry: { taxonomy: /(bakery|pastry|patisserie|confectioner|cake|candy_store|ice_cream|dessert)/ },
+  beauty: { basic: ['personal_or_beauty_service', 'personal_care_and_beauty_store'], taxonomy: /(barber|hair|beauty|nail|spa|tattoo|makeup|esthetic|waxing|massage)/ },
+  hotels: { basic: ['hotel', 'accommodation', 'lodging'], taxonomy: /(hotel|hostel|guest_house|bed_and_breakfast|inn|motel|apartment|resort)/ },
+  automotive: { basic: ['automotive_service', 'vehicle_parts_store', 'auto_dealer', 'vehicle_service'], taxonomy: /(auto|tire|tyre|car_wash|motorcycle|vehicle)/ },
+  fitness: { basic: ['gym', 'fitness_studio', 'sport_or_fitness_facility'], taxonomy: /(gym|fitness|yoga|pilates|crossfit|martial_arts|dance_studio)/ },
+  professional: { basic: ['real_estate_service', 'financial_service', 'professional_service', 'legal_service'], taxonomy: /(lawyer|attorney|account|real_estate|insurance|architect|notary|consult)/ },
+  retail: { basic: ['fashion_and_apparel_store', 'shopping', 'electronics_store', 'hardware_home_and_garden_store', 'animal_and_pet_store', 'personal_care_and_beauty_store', 'specialty_store', 'sporting_goods_store'], taxonomy: /(store|shop|boutique)/ },
+  grocery: { basic: ['food_and_beverage_store', 'convenience_store', 'grocery_store', 'supermarket'], taxonomy: /(grocery|supermarket|convenience|butcher|produce|deli|fish_market|liquor)/ },
+  local_services: { basic: ['laundry_service', 'printing_service', 'home_service', 'animal_or_pet_service', 'technical_service', 'media_service'], taxonomy: /(laundr|dry_clean|tailor|optic|florist|pet|vet|print|photo|repair|cleaning|locksmith)/ },
+  construction: { basic: ['building_or_construction_service'], taxonomy: /(construction|contractor|plumb|electric|carpent|roof|paint)/ },
+};
+
+export function overtureSectorCategory(sectorKey: string, basic: string | null, taxonomy: string | null): string | null {
+  const rule = OVERTURE_SECTOR_RULES[sectorKey];
+  if (!rule) return null;
+  if (taxonomy && rule.exclude?.test(taxonomy)) return null;
+  if (basic && rule.basic?.includes(basic)) return taxonomy || basic;
+  if (taxonomy && rule.taxonomy?.test(taxonomy)) return taxonomy;
+  return null;
+}
+
+const SOCIAL_HOSTS = /(^|\.)(facebook\.com|fb\.com|instagram\.com|linktr\.ee|wa\.me|whatsapp\.com|tiktok\.com|twitter\.com|x\.com|linkedin\.com)$/;
+const AGGREGATOR_HOSTS = /(^|\.)(booking\.com|ubereats\.com|glovoapp\.com|thefork\.(pt|com)|zomato\.com|ifood\.com\.br|tripadvisor\.|google\.com|business\.site|farmaciasportuguesas\.pt|goo\.gl|maps\.app\.goo\.gl|treatwell\.|fresha\.com|doctoralia\.)/;
+
+/** Classifica a presença web publicada na fonte, sem a tratar como prova de inexistência de site. */
+export function classifyWebsite(url: string | null): 'own' | 'social_only' | 'aggregator' | 'not_identified' {
+  if (!url) return 'not_identified';
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    if (SOCIAL_HOSTS.test(host)) return 'social_only';
+    if (AGGREGATOR_HOSTS.test(host)) return 'aggregator';
+    return 'own';
+  } catch {
+    return 'not_identified';
+  }
+}
+
+const OPPORTUNITY_BY_SECTOR: Record<string, string[]> = {
+  restaurants: ['Pedidos online / menu digital', 'SEO local (Google Maps)'],
+  bakery_pastry: ['Encomendas online', 'SEO local (Google Maps)'],
+  beauty: ['Agendamento online', 'SEO local (Google Maps)'],
+  health_dental: ['Marcações online', 'SEO local (Google Maps)'],
+  fitness: ['Inscrições e horários online', 'SEO local'],
+  automotive: ['Marcações online', 'SEO local (Google Maps)'],
+  grocery: ['Catálogo / encomendas online', 'Google Business Profile'],
+  retail: ['Catálogo / e-commerce', 'SEO local'],
+  hotels: ['Reservas diretas (sem comissão de agregadores)', 'SEO local'],
+  professional: ['Website de serviços + pedidos de orçamento', 'SEO local'],
+  local_services: ['Website de serviços + pedidos de orçamento', 'SEO local'],
+  construction: ['Portfólio de obras + pedidos de orçamento', 'SEO local'],
+};
+
+/**
+ * Pontuação de oportunidade comercial para pequenos negócios locais, com base só em evidências
+ * observadas nas fontes (multifonte). Cada ponto é explicado.
+ */
+export function qualifyLocalBusiness(input: {
+  sector: string;
+  service: string;
+  website: string | null;
+  website_kind: 'own' | 'social_only' | 'aggregator' | 'not_identified';
+  has_contact: boolean;
+  has_social: boolean;
+  has_address: boolean;
+  sources_count: number;
+  source_confidence: number | null;
+  distance_km: number;
+  radius_km: number;
+}) {
+  const reasons: string[] = [];
+  const tags = [...(OPPORTUNITY_BY_SECTOR[input.sector] || ['SEO local'])];
+  let score = 35;
+  if (input.website_kind === 'not_identified') {
+    score += input.service === 'website' || input.service === 'seo' ? 25 : 15;
+    reasons.push('Website não identificado nas fontes consultadas (não prova que não exista — confirmar antes do contacto).');
+    tags.unshift('Website próprio');
+  } else if (input.website_kind === 'social_only') {
+    score += 20;
+    reasons.push('Presença web limitada a redes sociais (sem website próprio identificado).');
+    tags.unshift('Website próprio');
+  } else if (input.website_kind === 'aggregator') {
+    score += 12;
+    reasons.push('Usa uma plataforma de terceiros/agregador como página principal.');
+    tags.unshift('Website próprio');
+  } else {
+    score += input.service === 'diagnostic' || input.service === 'seo' ? 15 : 8;
+    reasons.push('Website próprio publicado: elegível para Diagnóstico Digital técnico (problemas só após medição).');
+  }
+  if (input.has_contact) {
+    score += 12;
+    reasons.push('Contacto comercial público disponível na fonte.');
+    tags.push('WhatsApp / automação de respostas');
+  } else {
+    reasons.push('Sem contacto comercial publicado nas fontes.');
+  }
+  if (input.has_social) {
+    score += 4;
+    reasons.push('Redes sociais registadas: negócio ativo online.');
+  }
+  if (input.sources_count > 1) {
+    score += 5;
+    reasons.push(`Encontrado em ${input.sources_count} fontes independentes (maior confiança).`);
+  }
+  if (input.source_confidence !== null && input.source_confidence < 0.6) {
+    score -= 8;
+    reasons.push(`Confiança baixa na fonte (${Math.round(input.source_confidence * 100)}%).`);
+  }
+  if (!input.has_address) score -= 4;
+  score += Math.round((1 - Math.min(1, input.distance_km / input.radius_km)) * 8);
+  reasons.push(`A ${input.distance_km.toFixed(1)} km do centro da pesquisa.`);
+  return {
+    score: Math.max(0, Math.min(100, score)),
+    reasons,
+    service_fit: SERVICE_LABELS[input.service] || input.service,
+    opportunity_tags: Array.from(new Set(tags)).slice(0, 5),
+  };
+}
 
 /** Devolve a categoria OSM que coloca a entidade no setor pedido, ou null se não pertencer ao setor. */
 export function sectorCategoryFor(sectorKey: string, tags: Record<string, string>): string | null {
@@ -223,11 +371,11 @@ export async function geocodeCity(
 ): Promise<{ lat: number; lon: number; display_name: string; cached: boolean }> {
   // A cidade é o centro; o distrito/estado só desambigua (ex.: cidades com o mesmo nome noutro distrito).
   const q = [params.city, params.region, params.country === 'PT' ? 'Portugal' : 'Brasil'].filter(Boolean).join(', ');
-  const cacheKey = `${params.country}|${q.toLowerCase()}`;
+  const cacheKey = `v2|${params.country}|${q.toLowerCase()}`;
   const hit = geocodeCache.get(cacheKey);
   if (hit && hit.expires > Date.now()) return { ...hit.value, cached: true };
 
-  const url = `${NOMINATIM_URL}?q=${encodeURIComponent(q)}&format=jsonv2&limit=1&countrycodes=${params.country.toLowerCase()}`;
+  const url = `${NOMINATIM_URL}?q=${encodeURIComponent(q)}&format=jsonv2&limit=5&countrycodes=${params.country.toLowerCase()}`;
   let resp: Response;
   try {
     resp = await fetchFn(url, {
@@ -239,9 +387,13 @@ export async function geocodeCity(
     throw new B2bSourceError(`Serviço de localização (Nominatim) indisponível: ${(err as Error).message}`, 'SOURCE_UNAVAILABLE');
   }
   if (!resp.ok) throw new B2bSourceError(`Serviço de localização (Nominatim) respondeu HTTP ${resp.status}.`, 'SOURCE_UNAVAILABLE');
-  const data = (await resp.json()) as Array<{ lat: string; lon: string; display_name: string }>;
+  const data = (await resp.json()) as Array<{ lat: string; lon: string; display_name: string; addresstype?: string }>;
   if (!data?.length) throw new B2bSourceError(`Localidade não encontrada: ${q}. Verifique a cidade e o distrito.`, 'GEOCODE_NOT_FOUND');
-  const value = { lat: Number(data[0].lat), lon: Number(data[0].lon), display_name: data[0].display_name };
+  // Preferir o núcleo urbano (cidade/vila/bairro) ao centroide do município, que pode ficar a vários km
+  // da cidade (ex.: Vitória da Conquista: município -15,07 vs cidade -14,86).
+  const urban = data.find((d) => ['city', 'town', 'village', 'suburb', 'quarter', 'neighbourhood', 'city_district'].includes(String(d.addresstype)));
+  const best = urban || data[0];
+  const value = { lat: Number(best.lat), lon: Number(best.lon), display_name: best.display_name };
   geocodeCache.set(cacheKey, { value, expires: Date.now() + GEOCODE_TTL_MS });
   return { ...value, cached: false };
 }
@@ -288,7 +440,7 @@ export async function searchCompaniesInOsm(
         break;
       }
       failures.push(`${new URL(endpoint).hostname}: HTTP ${attempt.status}${attempt.status === 502 || attempt.status === 504 ? ' (servidor sobrecarregado)' : ''}`);
-    } catch (err) {
+    } catch {
       if (signal?.aborted) throw new B2bSourceError('Pesquisa cancelada pelo utilizador.', 'CANCELLED');
       failures.push(`${new URL(endpoint).hostname}: sem resposta a tempo`);
     }
@@ -339,11 +491,30 @@ export async function searchCompaniesInOsm(
       website ? `Website publicado: ${website}` : 'Nenhum website no registo OSM.',
     ];
     if (tags.opening_hours) evidence.push(`Horário publicado: ${tags.opening_hours}`);
-    const qualification = qualifyLead(tags, params.service, website, distance, params.radius_km);
     const address = [tags['addr:street'], tags['addr:housenumber'], tags['addr:postcode'], tags['addr:city']].filter(Boolean).join(', ');
+    const social = tags['contact:facebook'] || tags['contact:instagram'] || null;
+    const websiteKind = classifyWebsite(website);
+    const q = qualifyLocalBusiness({
+      sector: params.sector,
+      service: params.service,
+      website,
+      website_kind: websiteKind,
+      has_contact: Boolean(tags.phone || tags['contact:phone'] || tags.email || tags['contact:email']),
+      has_social: Boolean(social),
+      has_address: Boolean(tags['addr:street']),
+      sources_count: 1,
+      source_confidence: null,
+      distance_km: distance,
+      radius_km: params.radius_km,
+    });
+    const qualification = { score: q.score, reasons: q.reasons, service_fit: q.service_fit };
 
     leads.push({
       source: 'openstreetmap',
+      sources: [{ source: 'openstreetmap', ref: `${el.type}/${el.id}`, url: `https://www.openstreetmap.org/${el.type}/${el.id}`, fetched_at: fetchedAt, license: 'ODbL-1.0', confidence: null }],
+      website_kind: websiteKind,
+      social,
+      opportunity_tags: q.opportunity_tags,
       source_ref: `${el.type}/${el.id}`,
       source_url: `https://www.openstreetmap.org/${el.type}/${el.id}`,
       fetched_at: fetchedAt,
@@ -361,9 +532,7 @@ export async function searchCompaniesInOsm(
       email: tags.email || tags['contact:email'] || null,
       evidence,
       qualification,
-      next_action: website
-        ? 'Executar Diagnóstico Digital do website e preparar abordagem personalizada.'
-        : 'Confirmar presença online (pesquisa manual) e preparar proposta de website.',
+      next_action: nextActionFor(websiteKind),
     });
   }
 
@@ -429,3 +598,116 @@ export function buildOutreachDraft(lead: {
   );
   return lines.join('\n');
 }
+
+export function nextActionFor(kind: 'own' | 'social_only' | 'aggregator' | 'not_identified'): string {
+  if (kind === 'own') return 'Executar Diagnóstico Digital do website e preparar abordagem personalizada.';
+  if (kind === 'social_only') return 'Confirmar presença online e propor website próprio integrado com as redes sociais.';
+  if (kind === 'aggregator') return 'Propor website próprio com reservas/pedidos diretos (sem comissões de agregadores).';
+  return 'Confirmar presença online (pesquisa manual) e preparar proposta de website.';
+}
+
+/**
+ * Pesquisa na fonte complementar Overture Maps (dados abertos, cache regional local).
+ * Mesmo centro (Nominatim), mesmo raio, mesmo setor e mesmo limite que a pesquisa OSM.
+ */
+export async function searchCompaniesInOverture(
+  params: B2bSearchParams,
+  signal?: AbortSignal
+): Promise<OsmSearchResult & { from_memory_cache: boolean; regional_cache: boolean }> {
+  const { getOverturePlaces } = await import('./overturePlaces.js');
+  const t0 = Date.now();
+  const center = await geocodeCity(params, fetch, signal);
+  const tGeo = Date.now();
+  const res = await getOverturePlaces(center, params.radius_km, signal);
+  const fetchedAt = new Date().toISOString();
+  const stats = { returned_by_source: res.places.length, excluded_outside_radius: 0, excluded_other_sector: 0, excluded_duplicates: 0, kept: 0 };
+  const seen = new Set<string>();
+  const leads: B2bCompanyLead[] = [];
+  for (const p of res.places) {
+    const category = overtureSectorCategory(params.sector, p.basic_category, p.taxonomy);
+    if (!category) {
+      stats.excluded_other_sector++;
+      continue;
+    }
+    const distance = haversineKm(center.lat, center.lon, p.lat, p.lon);
+    if (distance > params.radius_km) {
+      stats.excluded_outside_radius++;
+      continue;
+    }
+    const key = `${p.name.toLowerCase()}|${p.lat.toFixed(4)}|${p.lon.toFixed(4)}`;
+    if (seen.has(key)) {
+      stats.excluded_duplicates++;
+      continue;
+    }
+    seen.add(key);
+    const website = normalizeWebsite(p.website || undefined);
+    const websiteKind = classifyWebsite(website);
+    const q = qualifyLocalBusiness({
+      sector: params.sector,
+      service: params.service,
+      website,
+      website_kind: websiteKind,
+      has_contact: Boolean(p.phone || p.email),
+      has_social: Boolean(p.social),
+      has_address: Boolean(p.freeform),
+      sources_count: 1,
+      source_confidence: p.confidence,
+      distance_km: distance,
+      radius_km: params.radius_km,
+    });
+    const exploreUrl = `https://explore.overturemaps.org/#17/${p.lat.toFixed(5)}/${p.lon.toFixed(5)}`;
+    leads.push({
+      source: 'overture_maps',
+      sources: [{ source: 'overture_maps', ref: `overture:${p.id}`, url: exploreUrl, fetched_at: fetchedAt, license: p.license || 'CDLA-Permissive-2.0', confidence: Math.round(p.confidence * 100) / 100 }],
+      website_kind: websiteKind,
+      social: p.social,
+      opportunity_tags: q.opportunity_tags,
+      source_ref: `overture:${p.id}`,
+      source_url: exploreUrl,
+      fetched_at: fetchedAt,
+      name: p.name.slice(0, 140),
+      category,
+      sector_key: params.sector,
+      city: p.locality,
+      address: [p.freeform, p.postcode, p.locality].filter(Boolean).join(', ') || null,
+      lat: p.lat,
+      lon: p.lon,
+      distance_km: Math.round(distance * 10) / 10,
+      website,
+      phone: p.phone,
+      email: p.email,
+      evidence: [
+        `Registo Overture Maps (${p.dataset || 'fonte agregada'}; licença ${p.license || 'CDLA-Permissive-2.0'}; confiança ${Math.round(p.confidence * 100)}%) com categoria "${category}".`,
+        website ? `Website publicado: ${website}` : 'Nenhum website no registo Overture.',
+        ...(p.social ? [`Rede social publicada: ${p.social}`] : []),
+      ],
+      qualification: { score: q.score, reasons: q.reasons, service_fit: q.service_fit },
+      next_action: nextActionFor(websiteKind),
+    });
+  }
+  leads.sort((a, b) => b.qualification.score - a.qualification.score || a.distance_km - b.distance_km);
+  const kept = leads.slice(0, params.max_results);
+  stats.kept = kept.length;
+  return {
+    center: { lat: center.lat, lon: center.lon, display_name: center.display_name },
+    leads: kept,
+    source_note: 'Dados © Overture Maps Foundation (CDLA-Permissive-2.0; registos derivados do OSM sob ODbL). Leitura regional dos ficheiros abertos, sem custos.',
+    stats,
+    timing: { geocode_ms: tGeo - t0, overpass_ms: res.fetch_ms + res.query_ms, total_ms: Date.now() - t0, geocode_cached: center.cached, overpass_endpoint: res.cached ? `cache regional (${res.region_file})` : `S3 Overture (nova região: ${res.region_file})` },
+    from_memory_cache: false,
+    regional_cache: res.cached,
+  };
+}
+
+/** Nome normalizado para deduplicação entre fontes (sem acentos, pontuação e palavras genéricas). */
+export function normalizeBusinessName(name: string): string {
+  return name
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\b(lda|ltda|unipessoal|sa|me|eireli|cafe|restaurante|pastelaria|barbearia|cabeleireiro)\b/g, ' ')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+export { haversineKm };
