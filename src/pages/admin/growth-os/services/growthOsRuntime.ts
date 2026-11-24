@@ -4739,7 +4739,7 @@ export const B2B_SECTOR_OPTIONS: Array<{ key: string; label: string }> = [
 
 export async function searchB2bCompanies(
   input: B2bSearchInput,
-  options?: { signal?: AbortSignal; forceRefresh?: boolean; source?: 'openstreetmap' | 'overture_maps' }
+  options?: { signal?: AbortSignal; forceRefresh?: boolean; source?: 'openstreetmap' | 'overture_maps' | 'foursquare_os_places' }
 ): Promise<B2bSearchResponse> {
   return callGrowthOsApi('b2b_search_companies', {
     method: 'POST',

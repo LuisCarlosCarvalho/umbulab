@@ -67,7 +67,7 @@ export const B2bProspectingPanel: React.FC = () => {
   const [history, setHistory] = useState<B2bSearchHistoryItem[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [current, setCurrent] = useState<B2bSearchResponse | null>(null);
-  const [sourcesOn, setSourcesOn] = useState<{ overture_maps: boolean; openstreetmap: boolean }>({ overture_maps: true, openstreetmap: true });
+  const [sourcesOn, setSourcesOn] = useState<{ overture_maps: boolean; foursquare_os_places: boolean; openstreetmap: boolean }>({ overture_maps: true, foursquare_os_places: true, openstreetmap: true });
   const [sourceStatus, setSourceStatus] = useState<Record<string, { state: 'running' | 'done' | 'error'; detail: string }>>({});
   const [currentError, setCurrentError] = useState<string | null>(null);
   const [view, setView] = useState<'current' | 'base'>('current');
@@ -112,7 +112,7 @@ export const B2bProspectingPanel: React.FC = () => {
     setSearching(true);
     setCurrentError(null);
     setView('current');
-    const chosen = (['overture_maps', 'openstreetmap'] as const).filter((k) => sourcesOn[k]);
+    const chosen = (['overture_maps', 'foursquare_os_places', 'openstreetmap'] as const).filter((k) => sourcesOn[k]);
     if (!chosen.length) {
       setSearching(false);
       setCurrentError('Escolha pelo menos uma fonte.');
@@ -265,6 +265,10 @@ export const B2bProspectingPanel: React.FC = () => {
             Overture Maps (negócios locais, rápido após a 1.ª pesquisa na região)
           </label>
           <label className="inline-flex items-center gap-1.5">
+            <input type="checkbox" checked={sourcesOn.foursquare_os_places} onChange={(e) => setSourcesOn({ ...sourcesOn, foursquare_os_places: e.target.checked })} />
+            Foursquare (negócios locais com data de atualização, rápido após a 1.ª pesquisa)
+          </label>
+          <label className="inline-flex items-center gap-1.5">
             <input type="checkbox" checked={sourcesOn.openstreetmap} onChange={(e) => setSourcesOn({ ...sourcesOn, openstreetmap: e.target.checked })} />
             OpenStreetMap (servidores públicos, 20–45 s)
           </label>
@@ -331,7 +335,7 @@ export const B2bProspectingPanel: React.FC = () => {
                   {Object.entries(sourceStatus).map(([k, v]) => (
                     <li key={k} className="flex items-start gap-1.5">
                       {v.state === 'running' ? <Loader2 size={12} className="animate-spin mt-0.5" /> : v.state === 'done' ? <CheckCircle2 size={12} className="text-emerald-600 mt-0.5" /> : <XCircle size={12} className="text-red-600 mt-0.5" />}
-                      <span><strong>{k === 'overture_maps' ? 'Overture Maps' : 'OpenStreetMap'}:</strong> {v.detail}</span>
+                      <span><strong>{k === 'overture_maps' ? 'Overture Maps' : k === 'foursquare_os_places' ? 'Foursquare' : 'OpenStreetMap'}:</strong> {v.detail}</span>
                     </li>
                   ))}
                 </ul>
@@ -361,7 +365,7 @@ export const B2bProspectingPanel: React.FC = () => {
                     </p>
                   )}
                   <p>
-                    <strong>Pesquisa:</strong> {current.search_id || '—'}{current.searched_at ? ` em ${new Date(current.searched_at).toLocaleString('pt-PT')}` : ''} • Fontes: {Object.keys(sourceStatus).map((k) => (k === 'overture_maps' ? 'Overture Maps' : 'OpenStreetMap')).join(' + ') || 'OpenStreetMap'}
+                    <strong>Pesquisa:</strong> {current.search_id || '—'}{current.searched_at ? ` em ${new Date(current.searched_at).toLocaleString('pt-PT')}` : ''} • Fontes: {Object.keys(sourceStatus).map((k) => (k === 'overture_maps' ? 'Overture Maps' : k === 'foursquare_os_places' ? 'Foursquare' : 'OpenStreetMap')).join(' + ') || 'OpenStreetMap'}
                   </p>
                   {current.cache !== 'none' && (
                     <button type="button" onClick={() => void runSearch(true)} disabled={searching}
@@ -440,7 +444,7 @@ export const B2bProspectingPanel: React.FC = () => {
                         {s.website_kind === 'social_only' ? 'Só redes sociais' : s.website_kind === 'aggregator' ? 'Página de agregador' : s.website ? 'Tem website' : 'Website não identificado'}
                       </span>
                       <span className="rounded-full px-2 py-0.5 bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
-                        {(s.sources?.map((x) => (x.source === 'overture_maps' ? 'Overture' : 'OSM')) || [s.source === 'overture_maps' ? 'Overture' : 'OSM']).filter((v, i, a) => a.indexOf(v) === i).join(' + ')}
+                        {(s.sources?.map((x) => (x.source === 'overture_maps' ? 'Overture' : x.source === 'foursquare_os_places' ? 'Foursquare' : 'OSM')) || [s.source === 'overture_maps' ? 'Overture' : s.source === 'foursquare_os_places' ? 'Foursquare' : 'OSM']).filter((v, i, a) => a.indexOf(v) === i).join(' + ')}
                       </span>
                       <span className={`rounded-full px-2 py-0.5 ${s.phone || s.email ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'}`}>
                         {s.phone || s.email ? 'Contacto público' : 'Sem contacto na fonte'}
@@ -486,7 +490,7 @@ export const B2bProspectingPanel: React.FC = () => {
       </div>
 
       <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-        Dados de empresas © <a className="underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a> (ODbL) e © <a className="underline" href="https://overturemaps.org" target="_blank" rel="noreferrer">Overture Maps Foundation</a> (CDLA-Permissive-2.0). Consultas só de leitura, sem custos.
+        Dados de empresas © <a className="underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a> (ODbL) © <a className="underline" href="https://overturemaps.org" target="_blank" rel="noreferrer">Overture Maps Foundation</a> (CDLA-Permissive-2.0) e © <a className="underline" href="https://opensource.foursquare.com/os-places/" target="_blank" rel="noreferrer">Foursquare</a> (Apache-2.0). Consultas só de leitura, sem custos.
       </p>
     </section>
   );
@@ -530,7 +534,7 @@ const LeadDetail: React.FC<{
             {(s.sources && s.sources.length ? s.sources : [{ source: s.source, ref: s.source_ref, url: s.source_url, fetched_at: s.fetched_at, license: 'ODbL-1.0', confidence: null }]).map((src, i) => (
               <span key={src.ref}>
                 {i > 0 ? ' • ' : ''}
-                {src.url ? <a className="underline" href={src.url} target="_blank" rel="noreferrer">{src.source === 'overture_maps' ? 'Overture Maps' : 'OpenStreetMap'}</a> : src.source}
+                {src.url ? <a className="underline" href={src.url} target="_blank" rel="noreferrer">{src.source === 'overture_maps' ? 'Overture Maps' : src.source === 'foursquare_os_places' ? 'Foursquare' : 'OpenStreetMap'}</a> : src.source}
                 {' '}({src.license}{src.confidence != null ? `, confiança ${Math.round(src.confidence * 100)}%` : ''}, {new Date(src.fetched_at).toLocaleDateString('pt-PT')})
               </span>
             ))}

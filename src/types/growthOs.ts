@@ -801,8 +801,8 @@ export interface GrowthOsOperationalState {
 
 export interface B2bLeadSignals {
   kind: 'b2b_company';
-  source: 'openstreetmap' | 'overture_maps';
-  sources?: Array<{ source: 'openstreetmap' | 'overture_maps'; ref: string; url: string | null; fetched_at: string; license: string; confidence: number | null }>;
+  source: 'openstreetmap' | 'overture_maps' | 'foursquare_os_places';
+  sources?: Array<{ source: 'openstreetmap' | 'overture_maps' | 'foursquare_os_places'; ref: string; url: string | null; fetched_at: string; license: string; confidence: number | null }>;
   website_kind?: 'own' | 'social_only' | 'aggregator' | 'not_identified';
   social?: string | null;
   opportunity_tags?: string[];
@@ -889,7 +889,7 @@ export interface B2bSearchStats {
 }
 
 export interface B2bSearchResponse {
-  source?: 'openstreetmap' | 'overture_maps';
+  source?: 'openstreetmap' | 'overture_maps' | 'foursquare_os_places';
   cache: 'none' | 'memory' | 'supabase';
   search_id: string | null;
   searched_at: string | null;

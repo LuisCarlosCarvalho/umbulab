@@ -29,6 +29,7 @@ import {
   haversineKm,
   normalizeBusinessName,
   searchCompaniesInOverture,
+  searchCompaniesInFoursquare,
   searchCompaniesInOsm,
   validateB2bSearchParams,
   type B2bSearchParams,
@@ -1242,7 +1243,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       } catch (err) {
         return res.status(400).json({ ok: false, error: (err as Error).message });
       }
-      const sourceKey: 'openstreetmap' | 'overture_maps' = body.source === 'overture_maps' ? 'overture_maps' : 'openstreetmap';
+      const sourceKey: 'openstreetmap' | 'overture_maps' | 'foursquare_os_places' =
+        body.source === 'overture_maps' ? 'overture_maps' : body.source === 'foursquare_os_places' ? 'foursquare_os_places' : 'openstreetmap';
       const searchKey = `${sourceKey}|${buildSearchKey(params)}`;
       const forceRefresh = body.force_refresh === true;
 
@@ -1293,9 +1295,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         result =
           sourceKey === 'overture_maps'
             ? await searchCompaniesInOverture(params, abort.signal)
-            : await searchCompaniesInOsm(params, fetch, abort.signal);
+            : sourceKey === 'foursquare_os_places'
+              ? await searchCompaniesInFoursquare(params, abort.signal)
+              : await searchCompaniesInOsm(params, fetch, abort.signal);
       } catch (err) {
-        const code = err instanceof B2bSourceError ? err.code : err instanceof Error && err.name === 'Error' && /indisponível neste ambiente|desativada/.test(err.message) ? 'SOURCE_UNAVAILABLE_ENV' : 'SOURCE_UNAVAILABLE';
+        const code = err instanceof B2bSourceError ? err.code : err instanceof Error && err.name === 'Error' && /indisponível|desativada|HF_TOKEN/.test(err.message) ? 'SOURCE_UNAVAILABLE_ENV' : 'SOURCE_UNAVAILABLE';
         const status = code === 'GEOCODE_NOT_FOUND' ? 404 : code === 'CANCELLED' ? 499 : code === 'SOURCE_UNAVAILABLE_ENV' ? 503 : 502;
         return res.status(status).json({ ok: false, error: (err as Error).message, code, source: sourceKey, timing: { total_ms: Date.now() - tStart } });
       }
@@ -1330,7 +1334,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       const buildSignals = (lead: (typeof result.leads)[number], prev?: Record<string, any>) => {
         // Enriquecimento sem perder dados válidos: mantém a referência principal e junta as fontes.
-        const mergedSources = [...((prev?.sources || (prev ? [{ source: prev.source, ref: prev.source_ref, url: prev.source_url, fetched_at: prev.fetched_at, license: prev.source === 'overture_maps' ? 'CDLA-Permissive-2.0' : 'ODbL-1.0', confidence: null }] : [])) as Array<Record<string, unknown>>)];
+        const mergedSources = [...((prev?.sources || (prev ? [{ source: prev.source, ref: prev.source_ref, url: prev.source_url, fetched_at: prev.fetched_at, license: prev.source === 'overture_maps' ? 'CDLA-Permissive-2.0' : prev.source === 'foursquare_os_places' ? 'Apache-2.0' : 'ODbL-1.0', confidence: null }] : [])) as Array<Record<string, unknown>>)];
         for (const src of lead.sources || []) {
           const idx = mergedSources.findIndex((m) => m.ref === src.ref);
           if (idx >= 0) mergedSources[idx] = src as unknown as Record<string, unknown>;

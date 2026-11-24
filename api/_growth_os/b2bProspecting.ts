@@ -20,7 +20,7 @@ export interface B2bSearchParams {
   service: string;
 }
 
-export type LeadSourceKey = 'openstreetmap' | 'overture_maps';
+export type LeadSourceKey = 'openstreetmap' | 'overture_maps' | 'foursquare_os_places';
 
 export interface LeadSourceRecord {
   source: LeadSourceKey;
@@ -711,3 +711,123 @@ export function normalizeBusinessName(name: string): string {
 }
 
 export { haversineKm };
+
+/** Categorias Foursquare (fsq_category_labels, ex.: "Dining and Drinking > Restaurant > ...") por setor. */
+const FSQ_SECTOR_RULES: Record<string, { include: RegExp; exclude?: RegExp }> = {
+  restaurants: { include: /dining and drinking > (restaurant|bar|café|cafe|coffee|fast food|snack|pub|tapas|juice|brewery|steakhouse|pizzeria)/, exclude: /(bakery|pastry|dessert|cupcake|donut|ice cream|candy|patisserie)/ },
+  bakery_pastry: { include: /(bakery|pastry|dessert|cupcake|donut|ice cream|candy|patisserie|confection)/ },
+  beauty: { include: /(barber|hair|salon|beauty|nail|\bspa\b|tattoo|cosmetic|waxing|massage)/, exclude: /(dining and drinking|event space)/ },
+  grocery: { include: /(grocery|supermarket|convenience|butcher|farmers market|deli|fruit|produce|liquor|food and beverage retail)/ },
+  health_dental: { include: /(dentist|dental|doctor|physician|medical center|clinic|physical therap|optometr|chiropract|psycholog|podiatr)/ },
+  hotels: { include: /(hotel|hostel|bed and breakfast|motel|lodging|guest house|\binn\b|resort)/, exclude: /dining and drinking/ },
+  automotive: { include: /(automotive|auto |car dealership|car wash|tire|motorcycle|car repair|auto workshop)/ },
+  fitness: { include: /(gym|fitness|yoga|pilates|martial arts|dance studio|crossfit)/ },
+  professional: { include: /(lawyer|legal service|accountant|real estate|insurance|architect|notary)/ },
+  retail: { include: /^retail >/, exclude: /(grocery|supermarket|convenience|butcher)/ },
+  local_services: { include: /(laundry|dry clean|tailor|optic|florist|pet service|pet store|veterinar|print|photograph|repair|locksmith|cleaning)/ },
+  construction: { include: /(construction|contractor|plumb|electrician|carpent|roof|painter)/ },
+};
+
+export function foursquareSectorCategory(sectorKey: string, labels: string[]): string | null {
+  const rule = FSQ_SECTOR_RULES[sectorKey];
+  if (!rule || !labels.length) return null;
+  const joined = labels.join(' | ').toLowerCase();
+  if (rule.exclude?.test(joined)) return null;
+  if (!rule.include.test(joined)) return null;
+  const first = labels[0].split('>').pop()?.trim();
+  return first || labels[0];
+}
+
+/** Pesquisa na 3.ª fonte (Foursquare OS Places), mesmo centro, raio, setor e limite. */
+export async function searchCompaniesInFoursquare(
+  params: B2bSearchParams,
+  signal?: AbortSignal
+): Promise<OsmSearchResult & { from_memory_cache: boolean; regional_cache: boolean }> {
+  const { getFoursquarePlaces } = await import('./foursquarePlaces.js');
+  const t0 = Date.now();
+  const center = await geocodeCity(params, fetch, signal);
+  const tGeo = Date.now();
+  const res = await getFoursquarePlaces(center, params.radius_km, signal);
+  const fetchedAt = new Date().toISOString();
+  const stats = { returned_by_source: res.places.length, excluded_outside_radius: 0, excluded_other_sector: 0, excluded_duplicates: 0, kept: 0 };
+  const seen = new Set<string>();
+  const leads: B2bCompanyLead[] = [];
+  for (const p of res.places) {
+    const category = foursquareSectorCategory(params.sector, p.labels);
+    if (!category) {
+      stats.excluded_other_sector++;
+      continue;
+    }
+    const distance = haversineKm(center.lat, center.lon, p.lat, p.lon);
+    if (distance > params.radius_km) {
+      stats.excluded_outside_radius++;
+      continue;
+    }
+    const key = `${p.name.toLowerCase()}|${p.lat.toFixed(4)}|${p.lon.toFixed(4)}`;
+    if (seen.has(key)) {
+      stats.excluded_duplicates++;
+      continue;
+    }
+    seen.add(key);
+    const website = normalizeWebsite(p.website || undefined);
+    const websiteKind = classifyWebsite(website);
+    const social = p.instagram ? `https://www.instagram.com/${p.instagram.replace(/^@/, '')}` : p.facebook_id ? `https://www.facebook.com/${p.facebook_id}` : null;
+    // Registos não atualizados há mais de 3 anos têm confiança mais baixa.
+    const refreshedYears = p.date_refreshed ? (Date.now() - Date.parse(p.date_refreshed)) / (365 * 24 * 3600 * 1000) : null;
+    const confidence = refreshedYears === null ? 0.6 : refreshedYears > 3 ? 0.5 : refreshedYears > 1 ? 0.7 : 0.85;
+    const q = qualifyLocalBusiness({
+      sector: params.sector,
+      service: params.service,
+      website,
+      website_kind: websiteKind,
+      has_contact: Boolean(p.phone || p.email),
+      has_social: Boolean(social),
+      has_address: Boolean(p.address),
+      sources_count: 1,
+      source_confidence: confidence,
+      distance_km: distance,
+      radius_km: params.radius_km,
+    });
+    const url = `https://foursquare.com/v/${encodeURIComponent(p.id)}`;
+    leads.push({
+      source: 'foursquare_os_places',
+      sources: [{ source: 'foursquare_os_places', ref: `fsq:${p.id}`, url, fetched_at: fetchedAt, license: 'Apache-2.0', confidence }],
+      website_kind: websiteKind,
+      social,
+      opportunity_tags: q.opportunity_tags,
+      source_ref: `fsq:${p.id}`,
+      source_url: url,
+      fetched_at: fetchedAt,
+      name: p.name.slice(0, 140),
+      category,
+      sector_key: params.sector,
+      city: p.locality,
+      address: [p.address, p.postcode, p.locality].filter(Boolean).join(', ') || null,
+      lat: p.lat,
+      lon: p.lon,
+      distance_km: Math.round(distance * 10) / 10,
+      website,
+      phone: p.phone,
+      email: p.email,
+      evidence: [
+        `Registo Foursquare OS Places (Apache-2.0) "${p.labels[0] || category}"${p.date_refreshed ? `, atualizado em ${p.date_refreshed}` : ''}.`,
+        website ? `Website publicado: ${website}` : 'Nenhum website no registo Foursquare.',
+        ...(social ? [`Rede social publicada: ${social}`] : []),
+      ],
+      qualification: { score: q.score, reasons: q.reasons, service_fit: q.service_fit },
+      next_action: nextActionFor(websiteKind),
+    });
+  }
+  leads.sort((a, b) => b.qualification.score - a.qualification.score || a.distance_km - b.distance_km);
+  const kept = leads.slice(0, params.max_results);
+  stats.kept = kept.length;
+  return {
+    center: { lat: center.lat, lon: center.lon, display_name: center.display_name },
+    leads: kept,
+    source_note: 'Dados © Foursquare (Foursquare Open Source Places, Apache-2.0). Leitura regional autenticada no Hugging Face, sem custos.',
+    stats,
+    timing: { geocode_ms: tGeo - t0, overpass_ms: res.fetch_ms + res.query_ms, total_ms: Date.now() - t0, geocode_cached: center.cached, overpass_endpoint: res.cached ? `cache regional (${res.region_file})` : `Hugging Face (nova região: ${res.region_file})` },
+    from_memory_cache: false,
+    regional_cache: res.cached,
+  };
+}
