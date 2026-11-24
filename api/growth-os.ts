@@ -29,6 +29,15 @@ import {
   validateB2bSearchParams,
   type B2bSearchParams,
 } from './_growth_os/b2bProspecting.js';
+import {
+  COMMERCE_CONNECTORS,
+  COMMERCE_STAGE_LABELS,
+  DEFAULT_WEIGHTS,
+  scoreProduct,
+  validateProductRow,
+  type CommerceProductInput,
+  type ScoringWeights,
+} from './_growth_os/commerceProducts.js';
 import { assertSupabaseTarget, checkServerSupabaseEnvironment } from './_utils/environmentGuard.js';
 
 /**
@@ -1462,6 +1471,132 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         .single();
       if (updError) return res.status(500).json({ ok: false, error: `LEAD_UPDATE_FAILED: ${updError.message}` });
       return res.status(200).json({ ok: true, lead: updated });
+    }
+
+    // -------------------------------------------------------------------------
+    // COMÉRCIO DIGITAL (affiliate_ecom) — infoprodutos, afiliados e dropshipping
+    // Entrada real: importação estruturada com proveniência (nenhuma plataforma tem catálogo público sem chave).
+    // -------------------------------------------------------------------------
+    if (action === 'commerce_connectors') {
+      return res.status(200).json({ ok: true, connectors: COMMERCE_CONNECTORS, stages: COMMERCE_STAGE_LABELS, default_weights: DEFAULT_WEIGHTS });
+    }
+
+    if (action === 'commerce_import_products' && req.method === 'POST') {
+      const supabase = getServiceSupabase();
+      if (!supabase) return res.status(503).json({ ok: false, error: 'Supabase service_role não configurado.' });
+      const rows = Array.isArray(body.rows) ? body.rows.slice(0, 200) : [];
+      const sourceLabel = String(body.source_label || '').trim().slice(0, 160);
+      if (!rows.length) return res.status(400).json({ ok: false, error: 'Nenhuma linha para importar.' });
+      if (sourceLabel.length < 3) {
+        return res.status(400).json({ ok: false, error: 'Indique a origem dos dados (ex.: "Exportação Hotmart de 24/11" ou "Pesquisa manual AliExpress").' });
+      }
+      const weights = { ...DEFAULT_WEIGHTS, ...(typeof body.weights === 'object' && body.weights ? body.weights : {}) } as ScoringWeights;
+
+      const valid: CommerceProductInput[] = [];
+      const rejected: Array<{ line: number; error: string }> = [];
+      rows.forEach((r: Record<string, unknown>, i: number) => {
+        try {
+          valid.push(validateProductRow(r, i));
+        } catch (err) {
+          rejected.push({ line: i + 1, error: (err as Error).message });
+        }
+      });
+
+      const importId = `IMP-${Date.now().toString(36).toUpperCase()}`;
+      const nowIso = new Date().toISOString();
+      const urls = valid.map((v) => v.product_url);
+      const { data: existing } = urls.length
+        ? await supabase.from('ai_opportunities').select('id, raw_signals').in('raw_signals->>product_url', urls)
+        : { data: [] as Array<{ id: string; raw_signals: Record<string, any> }> };
+      const byUrl = new Map((existing || []).map((r: { id: string; raw_signals: Record<string, any> }) => [String(r.raw_signals.product_url), r]));
+
+      const saved: Array<Record<string, unknown>> = [];
+      for (const p of valid) {
+        const scoring = scoreProduct(p, weights);
+        const prev = byUrl.get(p.product_url);
+        const signals = {
+          ...(prev?.raw_signals || {}),
+          kind: 'commerce_product',
+          ...p,
+          stage: prev?.raw_signals?.stage === 'sale_proven' ? 'sale_proven' : p.affiliation_status,
+          provenance: { source: 'user_import', source_label: sourceLabel, import_id: importId, imported_at: nowIso, imported_by: auth.email || auth.userId || 'admin' },
+          scoring: { ...scoring, weights, computed_at: nowIso },
+        };
+        const payload = {
+          title: p.name,
+          domain_niche: `${p.category || 'Sem categoria'} — ${p.platform}`,
+          opportunity_type: 'affiliate_product',
+          potential_score: scoring.score ?? 0,
+          estimated_revenue_cents: 0, // receita só é registada quando há venda comprovada
+          estimated_effort_hours: 2,
+          raw_signals: signals,
+          discovered_by_agent: 'affiliate_ecom',
+          updated_at: nowIso,
+        };
+        const q = prev
+          ? supabase.from('ai_opportunities').update(payload).eq('id', prev.id)
+          : supabase.from('ai_opportunities').insert({ ...payload, status: 'identified' });
+        const { data, error } = await q.select('id, title, status, potential_score, raw_signals, created_at, updated_at').single();
+        if (error) return res.status(500).json({ ok: false, error: `PRODUCT_PERSIST_FAILED: ${error.message}` });
+        saved.push({ ...data, duplicate: Boolean(prev) });
+      }
+      return res.status(200).json({ ok: true, import_id: importId, imported: saved.length, rejected, products: saved });
+    }
+
+    if (action === 'commerce_list_products') {
+      const supabase = getServiceSupabase();
+      if (!supabase) return res.status(503).json({ ok: false, error: 'Supabase service_role não configurado.' });
+      const { data, error } = await supabase
+        .from('ai_opportunities')
+        .select('id, title, status, potential_score, raw_signals, created_at, updated_at')
+        .eq('raw_signals->>kind', 'commerce_product')
+        .neq('status', 'archived')
+        .order('potential_score', { ascending: false })
+        .limit(300);
+      if (error) return res.status(500).json({ ok: false, error: `PRODUCTS_QUERY_FAILED: ${error.message}` });
+      return res.status(200).json({ ok: true, products: data || [], connectors: COMMERCE_CONNECTORS, stages: COMMERCE_STAGE_LABELS, default_weights: DEFAULT_WEIGHTS });
+    }
+
+    if (action === 'commerce_update_product' && req.method === 'POST') {
+      const supabase = getServiceSupabase();
+      if (!supabase) return res.status(503).json({ ok: false, error: 'Supabase service_role não configurado.' });
+      const { data: row } = await supabase
+        .from('ai_opportunities')
+        .select('id, status, raw_signals')
+        .eq('id', String(body.opportunity_id || ''))
+        .maybeSingle();
+      if (!row || row.raw_signals?.kind !== 'commerce_product') return res.status(404).json({ ok: false, error: 'Produto não encontrado.' });
+      const signals = { ...(row.raw_signals as Record<string, any>) };
+      const nowIso = new Date().toISOString();
+      let status = row.status as string;
+
+      if (typeof body.stage === 'string' && body.stage in COMMERCE_STAGE_LABELS) {
+        if (body.stage === 'sale_proven') {
+          const evidence = String(body.sale_evidence || '').trim();
+          if (evidence.length < 6) {
+            return res.status(400).json({ ok: false, error: 'Para marcar "venda comprovada" indique a evidência (ex.: nº da encomenda / relatório da plataforma).' });
+          }
+          signals.sale_evidence = { text: evidence.slice(0, 300), recorded_by: auth.email || auth.userId, recorded_at: nowIso };
+        }
+        signals.stage = body.stage;
+        status = body.stage === 'ready_for_promotion' || body.stage === 'sale_proven' ? 'approved_for_action' : 'evaluating';
+      }
+      if (body.weights && typeof body.weights === 'object') {
+        const weights = { ...DEFAULT_WEIGHTS, ...body.weights } as ScoringWeights;
+        signals.scoring = { ...scoreProduct(signals as CommerceProductInput, weights), weights, computed_at: nowIso };
+      }
+      if (typeof body.planning_mission_code === 'string') {
+        signals.planning_mission_code = body.planning_mission_code.slice(0, 40);
+        status = 'in_execution';
+      }
+      const { data, error } = await supabase
+        .from('ai_opportunities')
+        .update({ raw_signals: signals, status, potential_score: signals.scoring?.score ?? 0, updated_at: nowIso })
+        .eq('id', row.id)
+        .select('id, title, status, potential_score, raw_signals, created_at, updated_at')
+        .single();
+      if (error) return res.status(500).json({ ok: false, error: `PRODUCT_UPDATE_FAILED: ${error.message}` });
+      return res.status(200).json({ ok: true, product: data });
     }
 
     if (action === 'hydrate_state') {

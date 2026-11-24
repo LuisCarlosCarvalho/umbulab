@@ -886,3 +886,68 @@ export interface B2bSearchHistoryItem {
   stats: B2bSearchStats | null;
   leads: number;
 }
+
+// =============================================================================
+// COMÉRCIO DIGITAL (affiliate_ecom) — produtos importados com proveniência (ai_opportunities)
+// =============================================================================
+
+export type CommerceStage = 'found' | 'affiliation_available' | 'affiliation_authorized' | 'ready_for_promotion' | 'sale_proven';
+
+export interface CommerceScoringPart {
+  criterion: string;
+  label: string;
+  value: number | null;
+  weight: number;
+  explanation: string;
+}
+
+export interface CommerceProductSignals {
+  kind: 'commerce_product';
+  name: string;
+  platform: string;
+  product_url: string;
+  model: 'infoproduct_affiliate' | 'dropshipping' | 'resale';
+  currency: 'EUR' | 'BRL' | 'USD';
+  sale_price: number | null;
+  commission_pct?: number | null;
+  supplier?: string | null;
+  supplier_cost?: number | null;
+  shipping_cost?: number | null;
+  shipping_days?: number | null;
+  destination?: 'PT' | 'BR';
+  category?: string | null;
+  stage: CommerceStage;
+  demand_signal?: number | null;
+  competition_level?: number | null;
+  rating?: number | null;
+  evidence_note?: string | null;
+  provenance: { source: 'user_import'; source_label: string; import_id: string; imported_at: string; imported_by: string };
+  scoring: {
+    score: number | null;
+    coverage_pct: number;
+    parts: CommerceScoringPart[];
+    economics: { kind: 'commission' | 'margin'; unit_profit: number | null; margin_pct: number | null; confidence: string; notes: string[] };
+    weights: Record<string, number>;
+    computed_at: string;
+  };
+  planning_mission_code?: string;
+  sale_evidence?: { text: string; recorded_by: string; recorded_at: string };
+}
+
+export interface CommerceProductRecord {
+  id: string;
+  title: string;
+  status: string;
+  potential_score: number;
+  raw_signals: CommerceProductSignals;
+  created_at: string;
+  updated_at?: string;
+}
+
+export interface CommerceConnector {
+  key: string;
+  label: string;
+  model: string;
+  status: 'awaiting_connection';
+  requirement: string;
+}

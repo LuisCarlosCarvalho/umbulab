@@ -18,6 +18,7 @@ import type {
 } from '../../../../types/growthOs';
 import { DemoDataBadge, MarketBadge } from '../components/GrowthOsBadges';
 import { B2bProspectingPanel } from '../components/B2bProspectingPanel';
+import { CommerceProductsPanel } from '../components/CommerceProductsPanel';
 import {
   convertOpportunityToMission,
   discoverGuidedOpportunities,
@@ -131,6 +132,9 @@ export const OpportunityRadarView: React.FC<OpportunityRadarViewProps> = ({
     <div className="space-y-6">
       {/* Prospeção B2B real (fonte pública OpenStreetMap, leads no Supabase) */}
       <B2bProspectingPanel />
+
+      {/* Infoprodutos, afiliados e dropshipping (dados reais importados com proveniência) */}
+      <CommerceProductsPanel />
 
       {/* Cabeçalho e Filtros */}
       <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-umbu-cardLight dark:bg-umbu-cardDark p-4 sm:p-5 flex flex-col gap-4">

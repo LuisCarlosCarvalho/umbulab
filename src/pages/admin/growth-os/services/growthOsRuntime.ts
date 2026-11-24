@@ -6,6 +6,9 @@ import type {
   B2bSearchHistoryItem,
   B2bSearchInput,
   B2bSearchResponse,
+  CommerceConnector,
+  CommerceProductRecord,
+  CommerceStage,
   AgentKey,
   CommercialActionStep,
   CoordinatorConversationMessage,
@@ -4890,4 +4893,88 @@ async function interpretWithOpsDirectorLlm(message: string): Promise<{
   } catch {
     return null;
   }
+}
+
+// =============================================================================
+// COMÉRCIO DIGITAL — importação com proveniência, scoring e encaminhamento para planeamento
+// =============================================================================
+
+export async function listCommerceProducts(): Promise<{
+  products: CommerceProductRecord[];
+  connectors: CommerceConnector[];
+  stages: Record<CommerceStage, string>;
+  default_weights: Record<string, number>;
+}> {
+  return callGrowthOsApi('commerce_list_products');
+}
+
+export async function importCommerceProducts(
+  rows: Array<Record<string, unknown>>,
+  sourceLabel: string,
+  weights?: Record<string, number>
+): Promise<{ import_id: string; imported: number; rejected: Array<{ line: number; error: string }>; products: CommerceProductRecord[] }> {
+  return callGrowthOsApi('commerce_import_products', { method: 'POST', body: { rows, source_label: sourceLabel, weights } });
+}
+
+export async function updateCommerceProduct(
+  id: string,
+  changes: { stage?: CommerceStage; sale_evidence?: string; weights?: Record<string, number>; planning_mission_code?: string }
+): Promise<CommerceProductRecord> {
+  const data = await callGrowthOsApi<{ product: CommerceProductRecord }>('commerce_update_product', {
+    method: 'POST',
+    body: { opportunity_id: id, ...changes },
+  });
+  return data.product;
+}
+
+/** Encaminha um produto para planeamento comercial (commercial_analyst) e criativo (creative_director). */
+export async function sendProductToPlanning(product: CommerceProductRecord): Promise<{ product: CommerceProductRecord; mission: OperationalMissionRecord }> {
+  const s = product.raw_signals;
+  const economics = s.scoring?.economics;
+  const mission = await createAndExecuteMission({
+    title: `Plano de oferta — ${s.name}`,
+    objective: `Preparar estratégia de divulgação e criativos para "${s.name}" (${s.platform}, ${s.model}). Preço na fonte: ${
+      s.sale_price ?? 'desconhecido'
+    } ${s.currency}. ${economics?.margin_pct != null ? `Comissão/margem: ${economics.margin_pct}%.` : 'Comissão/margem desconhecida.'} Fonte: ${s.provenance.source_label}. Não inventar vendas nem números.`,
+    market: s.destination === 'BR' ? 'BR' : 'PT',
+    currency: 'EUR',
+    budget_cap_cents: 10,
+    priority: 'medium',
+    execution_mode: 'approval_required',
+    selected_agents: ['commercial_analyst', 'creative_director'],
+    mission_category: 'market_research',
+  });
+  const updated = await updateCommerceProduct(product.id, { planning_mission_code: mission.code });
+  return { product: updated, mission };
+}
+
+/** Converte CSV (separador , ou ;) em linhas. Suporta aspas. */
+export function parseProductsCsv(text: string): Array<Record<string, string>> {
+  const lines = text.replace(/\r\n/g, '\n').split('\n').filter((l) => l.trim());
+  if (lines.length < 2) return [];
+  const sep = (lines[0].match(/;/g) || []).length > (lines[0].match(/,/g) || []).length ? ';' : ',';
+  const parseLine = (line: string) => {
+    const out: string[] = [];
+    let cur = '';
+    let quoted = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') {
+        if (quoted && line[i + 1] === '"') {
+          cur += '"';
+          i++;
+        } else quoted = !quoted;
+      } else if (ch === sep && !quoted) {
+        out.push(cur);
+        cur = '';
+      } else cur += ch;
+    }
+    out.push(cur);
+    return out.map((v) => v.trim());
+  };
+  const header = parseLine(lines[0]).map((h) => h.toLowerCase());
+  return lines.slice(1).map((l) => {
+    const cells = parseLine(l);
+    return Object.fromEntries(header.map((h, i) => [h, cells[i] ?? '']));
+  });
 }
