@@ -24,6 +24,7 @@ import {
   B2B_SECTORS,
   B2bSourceError,
   buildOutreachDraft,
+  buildSearchKey,
   searchCompaniesInOsm,
   validateB2bSearchParams,
   type B2bSearchParams,
@@ -1204,6 +1205,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // PROSPEÇÃO B2B (b2b_prospector) — fonte pública OpenStreetMap, leads em ai_opportunities
     // -------------------------------------------------------------------------
     if (action === 'b2b_search_companies' && req.method === 'POST') {
+      const tStart = Date.now();
       const supabase = getServiceSupabase();
       if (!supabase) {
         return res.status(503).json({ ok: false, error: 'Supabase service_role não configurado.' });
@@ -1226,74 +1228,137 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       } catch (err) {
         return res.status(400).json({ ok: false, error: (err as Error).message });
       }
+      const searchKey = buildSearchKey(params);
+      const forceRefresh = body.force_refresh === true;
 
-      let result: Awaited<ReturnType<typeof searchCompaniesInOsm>>;
-      try {
-        result = await searchCompaniesInOsm(params);
-      } catch (err) {
-        const status = err instanceof B2bSourceError && err.code === 'GEOCODE_NOT_FOUND' ? 404 : 502;
-        return res.status(status).json({ ok: false, error: (err as Error).message, source: 'openstreetmap' });
-      }
-
-      // Idempotência: a mesma empresa (source_ref) não é duplicada
-      const refs = result.leads.map((l) => l.source_ref);
-      const { data: existing } = refs.length
-        ? await supabase.from('ai_opportunities').select('id, raw_signals').in('raw_signals->>source_ref', refs)
-        : { data: [] as Array<{ id: string; raw_signals: Record<string, unknown> }> };
-      const existingByRef = new Map(
-        (existing || []).map((row: { id: string; raw_signals: Record<string, unknown> }) => [String(row.raw_signals?.source_ref), row])
-      );
-
-      const searchId = `B2B-${Date.now().toString(36).toUpperCase()}`;
-      const saved: Array<Record<string, unknown>> = [];
-      for (const lead of result.leads) {
-        const prev = existingByRef.get(lead.source_ref);
-        const rawSignals = {
-          ...(prev?.raw_signals || {}),
-          kind: 'b2b_company',
-          ...lead,
-          country: params.country,
-          service: params.service,
-          search_id: searchId,
-          search_params: params,
-        };
-        if (prev) {
-          const { data, error } = await supabase
-            .from('ai_opportunities')
-            .update({ raw_signals: rawSignals, potential_score: lead.qualification.score, updated_at: new Date().toISOString() })
-            .eq('id', prev.id)
-            .select('id, title, status, potential_score, raw_signals, created_at')
-            .single();
-          if (error) return res.status(500).json({ ok: false, error: `LEAD_PERSIST_FAILED: ${error.message}` });
-          saved.push({ ...data, duplicate: true });
-        } else {
-          const { data, error } = await supabase
-            .from('ai_opportunities')
-            .insert({
-              title: lead.name,
-              domain_niche: `${B2B_SECTORS[params.sector].label} — ${lead.city || params.city}`,
-              opportunity_type: 'cro_lead',
-              potential_score: lead.qualification.score,
-              estimated_revenue_cents: 0,
-              estimated_effort_hours: 1,
-              status: 'identified',
-              raw_signals: rawSignals,
-              discovered_by_agent: 'b2b_prospector',
-            })
-            .select('id, title, status, potential_score, raw_signals, created_at')
-            .single();
-          if (error) return res.status(500).json({ ok: false, error: `LEAD_PERSIST_FAILED: ${error.message}` });
-          saved.push({ ...data, duplicate: false });
+      // Cache persistente (24 h): a mesma pesquisa já gravada no Supabase não volta a consultar o OSM.
+      if (!forceRefresh) {
+        const { data: cachedRows } = await supabase
+          .from('ai_opportunities')
+          .select('id, title, status, potential_score, raw_signals, created_at, updated_at')
+          .contains('raw_signals', { search_keys: [searchKey] })
+          .limit(params.max_results * 2);
+        const fresh = (cachedRows || []).filter((r: { raw_signals: Record<string, any> }) => {
+          const hist = (r.raw_signals?.search_history || []) as Array<{ key: string; at: string }>;
+          const last = hist.filter((h) => h.key === searchKey).map((h) => Date.parse(h.at)).sort().pop() || 0;
+          return Date.now() - last < 24 * 60 * 60 * 1000;
+        });
+        if (fresh.length > 0) {
+          const lastRun = fresh
+            .flatMap((r: { raw_signals: Record<string, any> }) => (r.raw_signals.search_history || []) as Array<{ key: string; at: string; search_id: string; center?: unknown; stats?: unknown }>)
+            .filter((h) => h.key === searchKey)
+            .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0];
+          const sorted = fresh
+            .sort((a: { potential_score: number }, b: { potential_score: number }) => b.potential_score - a.potential_score)
+            .slice(0, params.max_results);
+          return res.status(200).json({
+            ok: true,
+            cache: 'supabase',
+            search_id: lastRun?.search_id || null,
+            searched_at: lastRun?.at || null,
+            center: lastRun?.center || null,
+            stats: lastRun?.stats || null,
+            params,
+            source_note: 'Resultado guardado de uma pesquisa idêntica nas últimas 24 h (fonte original: OpenStreetMap). Use "Atualizar da fonte" para consultar de novo.',
+            timing: { total_ms: Date.now() - tStart, geocode_ms: 0, overpass_ms: 0, persist_ms: 0 },
+            leads: sorted.map((r: Record<string, unknown>) => ({ ...r, duplicate: true })),
+          });
         }
       }
 
+      // Cancelamento: se o browser cancelar o pedido, a consulta à fonte pública também é interrompida.
+      const abort = new AbortController();
+      req.on?.('close', () => {
+        if (!res.writableEnded) abort.abort();
+      });
+
+      let result: Awaited<ReturnType<typeof searchCompaniesInOsm>>;
+      try {
+        result = await searchCompaniesInOsm(params, fetch, abort.signal);
+      } catch (err) {
+        const code = err instanceof B2bSourceError ? err.code : 'SOURCE_UNAVAILABLE';
+        const status = code === 'GEOCODE_NOT_FOUND' ? 404 : code === 'CANCELLED' ? 499 : 502;
+        return res.status(status).json({ ok: false, error: (err as Error).message, code, source: 'openstreetmap', timing: { total_ms: Date.now() - tStart } });
+      }
+
+      // Gravação em lote: 1 leitura + 1 inserção + atualizações em paralelo (sem duplicar empresas).
+      const tPersist = Date.now();
+      const searchId = `B2B-${Date.now().toString(36).toUpperCase()}`;
+      const nowIso = new Date().toISOString();
+      const historyEntry = { key: searchKey, at: nowIso, search_id: searchId, center: result.center, stats: result.stats };
+      const refs = result.leads.map((l) => l.source_ref);
+      const { data: existing, error: existingError } = refs.length
+        ? await supabase.from('ai_opportunities').select('id, raw_signals').in('raw_signals->>source_ref', refs)
+        : { data: [] as Array<{ id: string; raw_signals: Record<string, any> }>, error: null };
+      if (existingError) return res.status(500).json({ ok: false, error: `LEAD_LOOKUP_FAILED: ${existingError.message}` });
+      const existingByRef = new Map(
+        (existing || []).map((row: { id: string; raw_signals: Record<string, any> }) => [String(row.raw_signals?.source_ref), row])
+      );
+
+      const buildSignals = (lead: (typeof result.leads)[number], prev?: Record<string, any>) => ({
+        ...(prev || {}),
+        kind: 'b2b_company',
+        ...lead,
+        city: lead.city || prev?.city || null,
+        country: params.country,
+        service: params.service,
+        search_id: searchId,
+        search_params: params,
+        search_keys: Array.from(new Set([...(prev?.search_keys || []), searchKey])).slice(-20),
+        search_history: [...(prev?.search_history || []), historyEntry].slice(-10),
+      });
+
+      const toInsert = result.leads
+        .filter((l) => !existingByRef.has(l.source_ref))
+        .map((lead) => ({
+          title: lead.name,
+          domain_niche: `${B2B_SECTORS[params.sector].label} — ${lead.city || params.city}`,
+          opportunity_type: 'cro_lead',
+          potential_score: lead.qualification.score,
+          estimated_revenue_cents: 0,
+          estimated_effort_hours: 1,
+          status: 'identified',
+          raw_signals: buildSignals(lead),
+          discovered_by_agent: 'b2b_prospector',
+        }));
+      const selectCols = 'id, title, status, potential_score, raw_signals, created_at, updated_at';
+      const inserted = toInsert.length
+        ? await supabase.from('ai_opportunities').insert(toInsert).select(selectCols)
+        : { data: [] as Array<Record<string, unknown>>, error: null };
+      if (inserted.error) return res.status(500).json({ ok: false, error: `LEAD_PERSIST_FAILED: ${inserted.error.message}` });
+
+      const updates = await Promise.all(
+        result.leads
+          .filter((l) => existingByRef.has(l.source_ref))
+          .map((lead) => {
+            const prev = existingByRef.get(lead.source_ref)!;
+            return supabase
+              .from('ai_opportunities')
+              .update({ raw_signals: buildSignals(lead, prev.raw_signals), potential_score: lead.qualification.score, updated_at: nowIso })
+              .eq('id', prev.id)
+              .select(selectCols)
+              .single();
+          })
+      );
+      const updError = updates.find((u) => u.error)?.error;
+      if (updError) return res.status(500).json({ ok: false, error: `LEAD_PERSIST_FAILED: ${updError.message}` });
+
+      const byRef = new Map<string, Record<string, unknown>>();
+      for (const row of inserted.data || []) byRef.set(String((row as any).raw_signals.source_ref), { ...row, duplicate: false });
+      for (const u of updates) if (u.data) byRef.set(String((u.data as any).raw_signals.source_ref), { ...u.data, duplicate: true });
+      const ordered = result.leads.map((l) => byRef.get(l.source_ref)).filter(Boolean);
+
       return res.status(200).json({
         ok: true,
+        cache: result.from_memory_cache ? 'memory' : 'none',
         search_id: searchId,
+        searched_at: nowIso,
         center: result.center,
+        stats: result.stats,
         params,
         source_note: result.source_note,
-        leads: saved,
+        timing: { ...result.timing, persist_ms: Date.now() - tPersist, total_ms: Date.now() - tStart },
+        leads: ordered,
       });
     }
 
@@ -1306,10 +1371,26 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         .from('ai_opportunities')
         .select('id, title, status, potential_score, raw_signals, created_at, updated_at')
         .eq('raw_signals->>kind', 'b2b_company')
+        .neq('status', 'archived')
         .order('potential_score', { ascending: false })
-        .limit(200);
+        .limit(500);
       if (error) return res.status(500).json({ ok: false, error: `LEADS_QUERY_FAILED: ${error.message}` });
-      return res.status(200).json({ ok: true, leads: data || [], sectors: B2B_SECTORS });
+
+      // Histórico das pesquisas, reconstruído a partir dos leads gravados (sem tabela nova).
+      const searches = new Map<string, { search_id: string; at: string; params: unknown; stats: unknown; leads: number }>();
+      for (const row of (data || []) as Array<{ raw_signals: Record<string, any> }>) {
+        for (const h of (row.raw_signals.search_history || []) as Array<{ search_id: string; at: string; stats?: unknown }>) {
+          const cur = searches.get(h.search_id);
+          if (cur) cur.leads++;
+          else searches.set(h.search_id, { search_id: h.search_id, at: h.at, params: row.raw_signals.search_params, stats: h.stats || null, leads: 1 });
+        }
+      }
+      return res.status(200).json({
+        ok: true,
+        leads: data || [],
+        searches: Array.from(searches.values()).sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, 30),
+        sectors: B2B_SECTORS,
+      });
     }
 
     if ((action === 'b2b_update_lead' || action === 'b2b_prepare_outreach' || action === 'b2b_review_outreach') && req.method === 'POST') {

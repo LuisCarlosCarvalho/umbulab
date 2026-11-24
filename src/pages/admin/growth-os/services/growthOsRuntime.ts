@@ -3,7 +3,9 @@ import type {
   AdapterMode,
   AgentAutonomyMode,
   B2bLeadRecord,
+  B2bSearchHistoryItem,
   B2bSearchInput,
+  B2bSearchResponse,
   AgentKey,
   CommercialActionStep,
   CoordinatorConversationMessage,
@@ -4695,7 +4697,7 @@ export async function sendCoordinatorMessage(
 // Fonte: OpenStreetMap (servidor). Persistência: public.ai_opportunities.
 // =============================================================================
 
-async function callGrowthOsApi<T>(action: string, init?: { method?: 'GET' | 'POST'; body?: unknown }): Promise<T> {
+async function callGrowthOsApi<T>(action: string, init?: { method?: 'GET' | 'POST'; body?: unknown; signal?: AbortSignal }): Promise<T> {
   const token = await getAccessToken();
   if (!token) throw new Error('Sessão de administrador inválida. Inicie sessão novamente.');
   let resp: Response;
@@ -4704,8 +4706,10 @@ async function callGrowthOsApi<T>(action: string, init?: { method?: 'GET' | 'POS
       method: init?.method || 'GET',
       headers: { Authorization: `Bearer ${token}`, ...(init?.body ? { 'Content-Type': 'application/json' } : {}) },
       body: init?.body ? JSON.stringify(init.body) : undefined,
+      signal: init?.signal,
     });
   } catch (err) {
+    if (init?.signal?.aborted) throw new Error('Pesquisa cancelada.');
     throw new Error(`Falha de comunicação com o servidor (${err instanceof Error ? err.message : 'erro de rede'}).`);
   }
   const data = await resp.json().catch(() => null);
@@ -4727,18 +4731,25 @@ export const B2B_SECTOR_OPTIONS: Array<{ key: string; label: string }> = [
   { key: 'construction', label: 'Construção e ofícios' },
 ];
 
-export async function searchB2bCompanies(input: B2bSearchInput): Promise<{
-  search_id: string;
-  center: { lat: number; lon: number; display_name: string };
-  source_note: string;
-  leads: B2bLeadRecord[];
-}> {
-  return callGrowthOsApi('b2b_search_companies', { method: 'POST', body: input });
+export async function searchB2bCompanies(
+  input: B2bSearchInput,
+  options?: { signal?: AbortSignal; forceRefresh?: boolean }
+): Promise<B2bSearchResponse> {
+  return callGrowthOsApi('b2b_search_companies', {
+    method: 'POST',
+    body: { ...input, force_refresh: Boolean(options?.forceRefresh) },
+    signal: options?.signal,
+  });
 }
 
 export async function listB2bLeads(): Promise<B2bLeadRecord[]> {
-  const data = await callGrowthOsApi<{ leads: B2bLeadRecord[] }>('b2b_list_leads');
-  return data.leads;
+  return (await listB2bLeadBase()).leads;
+}
+
+/** Base de leads (todas as pesquisas, exceto arquivados) + histórico das pesquisas. */
+export async function listB2bLeadBase(): Promise<{ leads: B2bLeadRecord[]; searches: B2bSearchHistoryItem[] }> {
+  const data = await callGrowthOsApi<{ leads: B2bLeadRecord[]; searches: B2bSearchHistoryItem[] }>('b2b_list_leads');
+  return { leads: data.leads, searches: data.searches || [] };
 }
 
 /**
@@ -4842,7 +4853,7 @@ async function runRealB2bSearchForMission(input: CreateMissionInput): Promise<{
         max_results: 10,
         service: 'website',
       });
-      searches.push({ location, search_id: r.search_id, count: r.leads.length });
+      searches.push({ location, search_id: r.search_id || undefined, count: r.leads.length });
     } catch (err) {
       searches.push({ location, count: 0, error: err instanceof Error ? err.message : String(err) });
     }

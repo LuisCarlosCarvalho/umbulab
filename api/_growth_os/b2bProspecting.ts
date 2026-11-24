@@ -68,7 +68,7 @@ const OVERPASS_ENDPOINTS = [
 ];
 
 export class B2bSourceError extends Error {
-  constructor(message: string, readonly code: 'GEOCODE_NOT_FOUND' | 'SOURCE_UNAVAILABLE' | 'INVALID_PARAMS') {
+  constructor(message: string, readonly code: 'GEOCODE_NOT_FOUND' | 'SOURCE_UNAVAILABLE' | 'INVALID_PARAMS' | 'CANCELLED') {
     super(message);
   }
 }
@@ -165,84 +165,177 @@ export function qualifyLead(tags: Record<string, string>, service: string, websi
   };
 }
 
+/** Tags OSM aceites por setor: validação no servidor depois da Overpass (o filtro não depende só da consulta). */
+const SECTOR_TAG_RULES: Record<string, Array<{ key: string; values?: string[]; exclude?: string[] }>> = {
+  health_dental: [{ key: 'amenity', values: ['dentist', 'clinic', 'doctors'] }],
+  restaurants: [{ key: 'amenity', values: ['restaurant', 'cafe', 'bar', 'fast_food'] }],
+  beauty: [{ key: 'shop', values: ['hairdresser', 'beauty', 'cosmetics'] }],
+  hotels: [{ key: 'tourism', values: ['hotel', 'guest_house', 'hostel', 'apartment'] }],
+  automotive: [{ key: 'shop', values: ['car_repair', 'car', 'tyres', 'car_parts'] }],
+  fitness: [{ key: 'leisure', values: ['fitness_centre', 'sports_centre'] }],
+  professional: [{ key: 'office', values: ['lawyer', 'accountant', 'estate_agent', 'insurance', 'architect'] }],
+  retail: [{ key: 'shop', exclude: ['vacant', 'kiosk'] }],
+  construction: [{ key: 'craft' }, { key: 'office', values: ['construction_company'] }],
+};
+
+/** Devolve a categoria OSM que coloca a entidade no setor pedido, ou null se não pertencer ao setor. */
+export function sectorCategoryFor(sectorKey: string, tags: Record<string, string>): string | null {
+  for (const rule of SECTOR_TAG_RULES[sectorKey] || []) {
+    const value = tags[rule.key];
+    if (!value) continue;
+    if (rule.values && !rule.values.includes(value)) continue;
+    if (rule.exclude && rule.exclude.includes(value)) continue;
+    return value;
+  }
+  return null;
+}
+
+// Cache em memória por instância do servidor (TTL definido). A cache persistente das pesquisas
+// é feita no Supabase (leads com search_key e fetched_at) pela rota da API.
+const GEOCODE_TTL_MS = 24 * 60 * 60 * 1000;
+const SEARCH_TTL_MS = 15 * 60 * 1000;
+const geocodeCache = new Map<string, { value: { lat: number; lon: number; display_name: string }; expires: number }>();
+const searchCache = new Map<string, { value: OsmSearchResult; expires: number }>();
+
+export function buildSearchKey(params: B2bSearchParams): string {
+  const norm = (s?: string) => (s || '').trim().toLowerCase().normalize('NFC');
+  return [params.country, norm(params.region), norm(params.city), params.radius_km, params.sector, params.max_results].join('|');
+}
+
+export interface OsmSearchResult {
+  center: { lat: number; lon: number; display_name: string };
+  leads: B2bCompanyLead[];
+  source_note: string;
+  stats: {
+    returned_by_source: number;
+    excluded_outside_radius: number;
+    excluded_other_sector: number;
+    excluded_duplicates: number;
+    kept: number;
+  };
+  timing: { geocode_ms: number; overpass_ms: number; total_ms: number; geocode_cached: boolean; overpass_endpoint: string | null };
+}
+
 export async function geocodeCity(
   params: B2bSearchParams,
-  fetchFn: typeof fetch = fetch
-): Promise<{ lat: number; lon: number; display_name: string }> {
+  fetchFn: typeof fetch = fetch,
+  signal?: AbortSignal
+): Promise<{ lat: number; lon: number; display_name: string; cached: boolean }> {
+  // A cidade é o centro; o distrito/estado só desambigua (ex.: cidades com o mesmo nome noutro distrito).
   const q = [params.city, params.region, params.country === 'PT' ? 'Portugal' : 'Brasil'].filter(Boolean).join(', ');
+  const cacheKey = `${params.country}|${q.toLowerCase()}`;
+  const hit = geocodeCache.get(cacheKey);
+  if (hit && hit.expires > Date.now()) return { ...hit.value, cached: true };
+
   const url = `${NOMINATIM_URL}?q=${encodeURIComponent(q)}&format=jsonv2&limit=1&countrycodes=${params.country.toLowerCase()}`;
   let resp: Response;
   try {
-    resp = await fetchFn(url, { headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' }, signal: AbortSignal.timeout(15000) });
+    resp = await fetchFn(url, {
+      headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(10000)]) : AbortSignal.timeout(10000),
+    });
   } catch (err) {
-    throw new B2bSourceError(`Nominatim (OpenStreetMap) indisponível: ${(err as Error).message}`, 'SOURCE_UNAVAILABLE');
+    if (signal?.aborted) throw new B2bSourceError('Pesquisa cancelada pelo utilizador.', 'CANCELLED');
+    throw new B2bSourceError(`Serviço de localização (Nominatim) indisponível: ${(err as Error).message}`, 'SOURCE_UNAVAILABLE');
   }
-  if (!resp.ok) throw new B2bSourceError(`Nominatim respondeu HTTP ${resp.status}.`, 'SOURCE_UNAVAILABLE');
+  if (!resp.ok) throw new B2bSourceError(`Serviço de localização (Nominatim) respondeu HTTP ${resp.status}.`, 'SOURCE_UNAVAILABLE');
   const data = (await resp.json()) as Array<{ lat: string; lon: string; display_name: string }>;
-  if (!data?.length) throw new B2bSourceError(`Localidade não encontrada: ${q}.`, 'GEOCODE_NOT_FOUND');
-  return { lat: Number(data[0].lat), lon: Number(data[0].lon), display_name: data[0].display_name };
+  if (!data?.length) throw new B2bSourceError(`Localidade não encontrada: ${q}. Verifique a cidade e o distrito.`, 'GEOCODE_NOT_FOUND');
+  const value = { lat: Number(data[0].lat), lon: Number(data[0].lon), display_name: data[0].display_name };
+  geocodeCache.set(cacheKey, { value, expires: Date.now() + GEOCODE_TTL_MS });
+  return { ...value, cached: false };
 }
 
+/** Pesquisa de empresas: cache em memória (15 min) → Overpass com fallback sequencial e tempo total limitado. */
 export async function searchCompaniesInOsm(
   params: B2bSearchParams,
-  fetchFn: typeof fetch = fetch
-): Promise<{ center: { lat: number; lon: number; display_name: string }; leads: B2bCompanyLead[]; source_note: string }> {
-  const center = await geocodeCity(params, fetchFn);
+  fetchFn: typeof fetch = fetch,
+  signal?: AbortSignal
+): Promise<OsmSearchResult & { from_memory_cache: boolean }> {
+  const key = buildSearchKey(params);
+  const cached = searchCache.get(key);
+  if (cached && cached.expires > Date.now()) return { ...cached.value, from_memory_cache: true };
+
+  const t0 = Date.now();
+  const center = await geocodeCity(params, fetchFn, signal);
+  const tGeo = Date.now();
   const radiusM = Math.round(params.radius_km * 1000);
   const sector = B2B_SECTORS[params.sector];
   const clauses = sector.filters.map((f) => `nwr["name"]${f}(around:${radiusM},${center.lat},${center.lon});`).join('');
-  const query = `[out:json][timeout:25];(${clauses});out center tags ${params.max_results * 3};`;
+  // Pedimos mais elementos do que o máximo para poder excluir fora do setor/raio e manter o limite pedido.
+  const query = `[out:json][timeout:25];(${clauses});out center tags ${Math.min(150, params.max_results * 4)};`;
 
-  // Instância principal (2 tentativas, a 2.ª após 5 s quando o servidor indica "at capacity") e espelho público.
-  // Limite fixo de tentativas: nunca entra em ciclo.
+  // Uma tentativa por instância pública, por ordem, sem esperas nem ciclos; orçamento total de 75 s.
   let resp: Response | null = null;
+  let usedEndpoint: string | null = null;
   const failures: string[] = [];
-  const attemptsPlan = [OVERPASS_ENDPOINTS[0], OVERPASS_ENDPOINTS[0], ...OVERPASS_ENDPOINTS.slice(1)];
-  for (const [idx, endpoint] of attemptsPlan.entries()) {
-    if (idx === 1) {
-      if (!failures[0]?.includes('HTTP 502') && !failures[0]?.includes('HTTP 429') && !failures[0]?.includes('HTTP 504')) continue;
-      await new Promise((r) => setTimeout(r, 5000));
-    }
+  const deadline = Date.now() + 75_000;
+  for (const endpoint of OVERPASS_ENDPOINTS) {
+    const remaining = deadline - Date.now();
+    if (remaining < 5_000) break;
+    if (signal?.aborted) throw new B2bSourceError('Pesquisa cancelada pelo utilizador.', 'CANCELLED');
     try {
+      const timeout = AbortSignal.timeout(Math.min(40_000, remaining));
       const attempt = await fetchFn(endpoint, {
         method: 'POST',
         headers: { 'User-Agent': USER_AGENT, 'Content-Type': 'application/x-www-form-urlencoded' },
         body: `data=${encodeURIComponent(query)}`,
-        signal: AbortSignal.timeout(60000),
+        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       });
       if (attempt.ok) {
         resp = attempt;
+        usedEndpoint = new URL(endpoint).hostname;
         break;
       }
-      failures.push(`${new URL(endpoint).hostname}: HTTP ${attempt.status}`);
+      failures.push(`${new URL(endpoint).hostname}: HTTP ${attempt.status}${attempt.status === 502 || attempt.status === 504 ? ' (servidor sobrecarregado)' : ''}`);
     } catch (err) {
-      failures.push(`${new URL(endpoint).hostname}: ${(err as Error).message}`);
+      if (signal?.aborted) throw new B2bSourceError('Pesquisa cancelada pelo utilizador.', 'CANCELLED');
+      failures.push(`${new URL(endpoint).hostname}: sem resposta a tempo`);
     }
   }
   if (!resp) {
-    throw new B2bSourceError(`Overpass API (OpenStreetMap) indisponível neste momento (${failures.join('; ')}). Tente novamente dentro de minutos.`, 'SOURCE_UNAVAILABLE');
+    throw new B2bSourceError(
+      `Os servidores públicos do OpenStreetMap estão sobrecarregados neste momento (${failures.join('; ')}). Tente novamente dentro de alguns minutos — nenhum resultado foi inventado.`,
+      'SOURCE_UNAVAILABLE'
+    );
   }
   const json = (await resp.json()) as {
     elements?: Array<{ type: string; id: number; lat?: number; lon?: number; center?: { lat: number; lon: number }; tags?: Record<string, string> }>;
   };
+  const tOverpass = Date.now();
 
   const fetchedAt = new Date().toISOString();
   const seen = new Set<string>();
   const leads: B2bCompanyLead[] = [];
+  const stats = { returned_by_source: json.elements?.length || 0, excluded_outside_radius: 0, excluded_other_sector: 0, excluded_duplicates: 0, kept: 0 };
   for (const el of json.elements || []) {
     const tags = el.tags || {};
     const lat = el.lat ?? el.center?.lat;
     const lon = el.lon ?? el.center?.lon;
     if (!tags.name || lat === undefined || lon === undefined) continue;
+
+    // Validação no servidor: setor e raio são verificados aqui, independentemente da consulta.
+    const category = sectorCategoryFor(params.sector, tags);
+    if (!category) {
+      stats.excluded_other_sector++;
+      continue;
+    }
+    const distance = haversineKm(center.lat, center.lon, lat, lon);
+    if (distance > params.radius_km) {
+      stats.excluded_outside_radius++;
+      continue;
+    }
     const key = `${tags.name.toLowerCase()}|${tags['addr:street'] || ''}`;
-    if (seen.has(key)) continue;
+    if (seen.has(key)) {
+      stats.excluded_duplicates++;
+      continue;
+    }
     seen.add(key);
 
     const website = normalizeWebsite(tags.website || tags['contact:website'] || tags.url);
-    const distance = haversineKm(center.lat, center.lon, lat, lon);
-    const category = tags.amenity || tags.shop || tags.office || tags.tourism || tags.leisure || tags.craft || tags.healthcare || 'negócio';
+    const otherClassification = [tags.tourism, tags.shop, tags.office].filter((v) => v && v !== category);
     const evidence: string[] = [
-      `Registo OpenStreetMap ${el.type}/${el.id} com categoria "${category}".`,
+      `Registo OpenStreetMap ${el.type}/${el.id} com categoria "${category}"${otherClassification.length ? ` (também: ${otherClassification.join(', ')})` : ''}.`,
       website ? `Website publicado: ${website}` : 'Nenhum website no registo OSM.',
     ];
     if (tags.opening_hours) evidence.push(`Horário publicado: ${tags.opening_hours}`);
@@ -257,7 +350,8 @@ export async function searchCompaniesInOsm(
       name: tags.name.slice(0, 140),
       category,
       sector_key: params.sector,
-      city: tags['addr:city'] || params.city,
+      // Localidade da morada publicada; sem morada, fica indicada a cidade do centro da pesquisa.
+      city: tags['addr:city'] || null,
       address: address || null,
       lat,
       lon,
@@ -273,12 +367,25 @@ export async function searchCompaniesInOsm(
     });
   }
 
+  // Os filtros já foram aplicados; a pontuação só ordena o que passou. Limite máximo respeitado.
   leads.sort((a, b) => b.qualification.score - a.qualification.score || a.distance_km - b.distance_km);
-  return {
-    center,
-    leads: leads.slice(0, params.max_results),
+  const kept = leads.slice(0, params.max_results);
+  stats.kept = kept.length;
+  const result: OsmSearchResult = {
+    center: { lat: center.lat, lon: center.lon, display_name: center.display_name },
+    leads: kept,
     source_note: 'Dados © OpenStreetMap contributors (ODbL). Consulta pública só de leitura via Nominatim/Overpass.',
+    stats,
+    timing: {
+      geocode_ms: tGeo - t0,
+      overpass_ms: tOverpass - tGeo,
+      total_ms: Date.now() - t0,
+      geocode_cached: center.cached,
+      overpass_endpoint: usedEndpoint,
+    },
   };
+  searchCache.set(key, { value: result, expires: Date.now() + SEARCH_TTL_MS });
+  return { ...result, from_memory_cache: false };
 }
 
 /**

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Building2,
   CheckCircle2,
@@ -12,11 +12,15 @@ import {
   ShieldCheck,
   XCircle,
   MessageSquareText,
+  Clock,
+  RefreshCw,
+  X,
+  History,
 } from 'lucide-react';
-import type { B2bLeadRecord, B2bSearchInput } from '../../../../types/growthOs';
+import type { B2bLeadRecord, B2bSearchHistoryItem, B2bSearchInput, B2bSearchResponse } from '../../../../types/growthOs';
 import {
   B2B_SECTOR_OPTIONS,
-  listB2bLeads,
+  listB2bLeadBase,
   prepareB2bOutreachDraft,
   reviewB2bOutreachDraft,
   searchB2bCompanies,
@@ -59,15 +63,22 @@ export const B2bProspectingPanel: React.FC = () => {
   });
   const [searching, setSearching] = useState(false);
   const [leads, setLeads] = useState<B2bLeadRecord[]>([]);
+  const [history, setHistory] = useState<B2bSearchHistoryItem[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [lastSearch, setLastSearch] = useState<{ id: string; place: string; at: string; count: number } | null>(null);
+  const [current, setCurrent] = useState<B2bSearchResponse | null>(null);
+  const [currentError, setCurrentError] = useState<string | null>(null);
+  const [view, setView] = useState<'current' | 'base'>('current');
+  const [elapsed, setElapsed] = useState(0);
+  const abortRef = useRef<AbortController | null>(null);
   const [busyLead, setBusyLead] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draftEdits, setDraftEdits] = useState<Record<string, string>>({});
 
   const refresh = useCallback(async () => {
     try {
-      setLeads(await listB2bLeads());
+      const base = await listB2bLeadBase();
+      setLeads(base.leads);
+      setHistory(base.searches);
       setLoadError(null);
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : String(err));
@@ -78,22 +89,55 @@ export const B2bProspectingPanel: React.FC = () => {
     void refresh();
   }, [refresh]);
 
-  const replaceLead = (updated: B2bLeadRecord) =>
+  const replaceLead = (updated: B2bLeadRecord) => {
     setLeads((prev) => prev.map((l) => (l.id === updated.id ? { ...l, ...updated } : l)));
+    setCurrent((prev) => (prev ? { ...prev, leads: prev.leads.map((l) => (l.id === updated.id ? { ...l, ...updated } : l)) } : prev));
+  };
 
-  const handleSearch = async (e: React.FormEvent) => {
-    e.preventDefault();
+  useEffect(() => {
+    if (!searching) return;
+    const started = Date.now();
+    setElapsed(0);
+    const id = window.setInterval(() => setElapsed(Math.round((Date.now() - started) / 1000)), 500);
+    return () => window.clearInterval(id);
+  }, [searching]);
+
+  const runSearch = async (forceRefresh: boolean) => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
     setSearching(true);
+    setCurrentError(null);
+    setView('current');
     try {
-      const result = await searchB2bCompanies(form);
-      setLastSearch({ id: result.search_id, place: result.center.display_name, at: new Date().toISOString(), count: result.leads.length });
+      const result = await searchB2bCompanies(form, { signal: controller.signal, forceRefresh });
+      setCurrent(result);
+      setSelectedId(null);
       await refresh();
-      showToast(`${result.leads.length} empresas reais encontradas e guardadas.`, 'success');
+      showToast(
+        result.cache === 'none'
+          ? `${result.leads.length} empresas reais encontradas em ${(result.timing.total_ms / 1000).toFixed(1)} s.`
+          : `${result.leads.length} empresas (resultado guardado de pesquisa idêntica, ${result.timing.total_ms} ms).`,
+        'success'
+      );
     } catch (err) {
-      showToast(err instanceof Error ? err.message : String(err), 'error');
+      const msg = err instanceof Error ? err.message : String(err);
+      setCurrentError(msg);
+      if (!controller.signal.aborted) showToast(msg, 'error');
     } finally {
+      if (abortRef.current === controller) abortRef.current = null;
       setSearching(false);
     }
+  };
+
+  const handleSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    void runSearch(false);
+  };
+
+  const cancelSearch = () => {
+    abortRef.current?.abort();
+    setCurrentError('Pesquisa cancelada por si. Nenhum resultado parcial foi guardado.');
   };
 
   const runAction = async (leadId: string, fn: () => Promise<B2bLeadRecord | { lead: B2bLeadRecord }>, okMsg: string) => {
@@ -109,7 +153,8 @@ export const B2bProspectingPanel: React.FC = () => {
     }
   };
 
-  const selected = leads.find((l) => l.id === selectedId) || null;
+  const selected = current?.leads.find((l) => l.id === selectedId) || leads.find((l) => l.id === selectedId) || null;
+  const sectorLabel = (key?: string) => B2B_SECTOR_OPTIONS.find((o) => o.key === key)?.label || key || '—';
 
   return (
     <section
@@ -183,22 +228,32 @@ export const B2bProspectingPanel: React.FC = () => {
           <span>Máx. resultados</span>
           <input className={inputCls} type="number" min={1} max={50} value={form.max_results} onChange={(e) => setForm({ ...form, max_results: Number(e.target.value) })} />
         </label>
-        <button
-          type="submit"
-          disabled={searching}
-          className="col-span-2 md:col-span-4 xl:col-span-8 inline-flex items-center justify-center gap-2 rounded-xl bg-umbu-primary px-4 py-2.5 text-sm font-bold text-white hover:opacity-95 disabled:opacity-60"
-        >
-          {searching ? <Loader2 size={16} className="animate-spin" /> : <Search size={16} />}
-          {searching ? 'A pesquisar no OpenStreetMap (pode demorar até 1 minuto)…' : 'Pesquisar empresas reais'}
-        </button>
+        <div className="col-span-2 md:col-span-4 xl:col-span-8 flex flex-wrap gap-2">
+          <button
+            type="submit"
+            disabled={searching}
+            className="flex-1 min-w-[220px] inline-flex items-center justify-center gap-2 rounded-xl bg-umbu-primary px-4 py-2.5 text-sm font-bold text-white hover:opacity-95 disabled:opacity-60"
+          >
+            {searching ? <Loader2 size={16} className="animate-spin" /> : <Search size={16} />}
+            {searching ? `A pesquisar no OpenStreetMap… ${elapsed} s` : 'Pesquisar empresas reais'}
+          </button>
+          {searching && (
+            <button
+              type="button"
+              onClick={cancelSearch}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-red-400 px-4 py-2.5 text-sm font-bold text-red-700 dark:text-red-300"
+            >
+              <X size={16} /> Cancelar
+            </button>
+          )}
+        </div>
+        {searching && (
+          <p className="col-span-2 md:col-span-4 xl:col-span-8 text-xs text-zinc-600 dark:text-zinc-400" role="status">
+            Pesquisas novas dependem dos servidores públicos do OpenStreetMap (normalmente 20–45 s). Uma pesquisa idêntica nas últimas 24 h abre em menos de 1 s.
+          </p>
+        )}
       </form>
 
-      {lastSearch && (
-        <p className="text-xs text-zinc-600 dark:text-zinc-400">
-          Última pesquisa <strong>{lastSearch.id}</strong>: {lastSearch.count} empresas em {lastSearch.place} (
-          {new Date(lastSearch.at).toLocaleString('pt-PT')}).
-        </p>
-      )}
       {loadError && (
         <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-2 text-xs text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
           Não foi possível carregar os leads do Supabase: {loadError}
@@ -206,18 +261,100 @@ export const B2bProspectingPanel: React.FC = () => {
       )}
 
       <div className="grid grid-cols-1 xl:grid-cols-5 gap-4">
-        <div className="xl:col-span-3 space-y-2" aria-label="Leads B2B guardados">
-          <div className="flex items-center justify-between">
-            <h4 className="text-sm font-extrabold text-zinc-900 dark:text-white">Leads guardados ({leads.length})</h4>
-            <span className="text-[11px] text-zinc-500">Ordenados por pontuação de qualificação</span>
+        <div className="xl:col-span-3 space-y-2">
+          <div role="tablist" aria-label="Resultados e base de leads" className="flex flex-wrap gap-1 rounded-xl border border-zinc-200 dark:border-zinc-800 p-1 bg-white/60 dark:bg-zinc-900/50">
+            <button type="button" role="tab" aria-selected={view === 'current'} onClick={() => setView('current')}
+              className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-bold ${view === 'current' ? 'bg-umbu-primary text-white' : 'text-zinc-700 dark:text-zinc-300'}`}>
+              Resultados desta pesquisa ({current?.leads.length ?? 0})
+            </button>
+            <button type="button" role="tab" aria-selected={view === 'base'} onClick={() => setView('base')}
+              className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-bold ${view === 'base' ? 'bg-umbu-primary text-white' : 'text-zinc-700 dark:text-zinc-300'}`}>
+              Base de leads ({leads.length})
+            </button>
           </div>
-          {leads.length === 0 && !loadError && (
-            <p className="rounded-xl border border-dashed border-zinc-300 dark:border-zinc-700 p-4 text-sm text-zinc-600 dark:text-zinc-400">
-              Ainda não há leads. Faça a primeira pesquisa acima: os resultados são empresas reais, não exemplos.
-            </p>
+
+          {view === 'current' && (
+            <div className="space-y-2">
+              {currentError && (
+                <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+                  {currentError}
+                </p>
+              )}
+              {!current && !currentError && (
+                <p className="rounded-xl border border-dashed border-zinc-300 dark:border-zinc-700 p-4 text-sm text-zinc-600 dark:text-zinc-400">
+                  Ainda não fez nenhuma pesquisa nesta sessão. Os resultados aparecem aqui — apenas os da pesquisa atual. As pesquisas anteriores estão em "Base de leads".
+                </p>
+              )}
+              {current && (
+                <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white/70 dark:bg-zinc-900/60 p-3 text-xs text-zinc-700 dark:text-zinc-300 space-y-1">
+                  <p className="font-bold text-zinc-900 dark:text-white flex items-center gap-1.5 flex-wrap">
+                    <Clock size={13} aria-hidden="true" />
+                    {current.cache === 'none'
+                      ? `Consulta nova à fonte: ${(current.timing.total_ms / 1000).toFixed(1)} s`
+                      : `Resultado guardado (pesquisa idêntica nas últimas 24 h): ${current.timing.total_ms} ms`}
+                    {current.cache === 'none' && current.timing.overpass_ms !== undefined && (
+                      <span className="font-normal text-zinc-500">
+                        (localização {current.timing.geocode_ms} ms{current.timing.geocode_cached ? ', em cache' : ''} • OpenStreetMap {(current.timing.overpass_ms / 1000).toFixed(1)} s via {current.timing.overpass_endpoint} • gravação {current.timing.persist_ms} ms)
+                      </span>
+                    )}
+                  </p>
+                  <p>
+                    <strong>Filtros:</strong> {current.params.country === 'PT' ? 'Portugal' : 'Brasil'} • {current.params.region || '—'} • {current.params.city} • raio {current.params.radius_km} km • {sectorLabel(current.params.sector)} • máx. {current.params.max_results}
+                  </p>
+                  {current.center && (
+                    <p><strong>Centro da pesquisa:</strong> {current.center.display_name} ({current.center.lat.toFixed(4)}, {current.center.lon.toFixed(4)})</p>
+                  )}
+                  {current.stats && (
+                    <p>
+                      <strong>Validação no servidor:</strong> {current.stats.returned_by_source} devolvidos pela fonte → {current.stats.excluded_other_sector} fora do setor, {current.stats.excluded_outside_radius} fora do raio, {current.stats.excluded_duplicates} repetidos excluídos → {current.stats.kept} apresentados.
+                    </p>
+                  )}
+                  <p>
+                    <strong>Pesquisa:</strong> {current.search_id || '—'}{current.searched_at ? ` em ${new Date(current.searched_at).toLocaleString('pt-PT')}` : ''} • Fonte: OpenStreetMap
+                  </p>
+                  {current.cache !== 'none' && (
+                    <button type="button" onClick={() => void runSearch(true)} disabled={searching}
+                      className="mt-1 inline-flex items-center gap-1 rounded-lg border border-zinc-300 dark:border-zinc-700 px-2 py-1 font-bold disabled:opacity-50">
+                      <RefreshCw size={12} /> Atualizar da fonte
+                    </button>
+                  )}
+                </div>
+              )}
+              {current && current.leads.length === 0 && (
+                <p className="rounded-xl border border-dashed border-zinc-300 dark:border-zinc-700 p-4 text-sm text-zinc-600 dark:text-zinc-400">
+                  A fonte não tem empresas deste setor dentro do raio indicado. Nenhum resultado foi inventado — experimente aumentar o raio.
+                </p>
+              )}
+            </div>
           )}
+
+          {view === 'base' && (
+            <div className="space-y-2">
+              {history.length > 0 && (
+                <details className="rounded-xl border border-zinc-200 dark:border-zinc-800 p-2 text-xs">
+                  <summary className="cursor-pointer font-bold text-zinc-900 dark:text-white inline-flex items-center gap-1.5">
+                    <History size={13} aria-hidden="true" /> Histórico das pesquisas ({history.length})
+                  </summary>
+                  <ul className="mt-2 space-y-1 text-zinc-700 dark:text-zinc-300">
+                    {history.map((h) => (
+                      <li key={h.search_id}>
+                        <strong>{h.search_id}</strong> — {new Date(h.at).toLocaleString('pt-PT')} • {h.params?.city} ({h.params?.radius_km} km) • {sectorLabel(h.params?.sector)} • {h.stats?.kept ?? h.leads} empresas
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+              {leads.length === 0 && !loadError && (
+                <p className="rounded-xl border border-dashed border-zinc-300 dark:border-zinc-700 p-4 text-sm text-zinc-600 dark:text-zinc-400">
+                  Ainda não há leads guardados. Faça a primeira pesquisa acima: os resultados são empresas reais, não exemplos.
+                </p>
+              )}
+              <p className="text-[11px] text-zinc-500">Todas as empresas guardadas em pesquisas anteriores, ordenadas por pontuação. Nenhum lead é apagado.</p>
+            </div>
+          )}
+
           <ul className="space-y-2 max-h-[560px] overflow-y-auto pr-1">
-            {leads.map((lead) => {
+            {(view === 'current' ? current?.leads || [] : leads).map((lead) => {
               const s = lead.raw_signals;
               const stage = STAGE_LABELS[s.pipeline_stage || 'identified'];
               return (
@@ -239,7 +376,7 @@ export const B2bProspectingPanel: React.FC = () => {
                           <span>{s.category}</span>
                           <span aria-hidden="true">•</span>
                           <MapPin size={11} aria-hidden="true" />
-                          <span>{s.city || '—'} ({s.distance_km} km)</span>
+                          <span>{s.city || 'localidade não publicada'} • {s.distance_km} km do centro</span>
                         </p>
                       </div>
                       <span className="shrink-0 rounded-lg bg-zinc-900 px-2 py-1 text-xs font-extrabold text-white dark:bg-white dark:text-zinc-900" title="Pontuação de qualificação (0–100)">

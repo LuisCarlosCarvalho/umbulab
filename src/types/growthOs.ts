@@ -858,3 +858,31 @@ export interface B2bSearchInput {
   max_results: number;
   service: string;
 }
+
+export interface B2bSearchStats {
+  returned_by_source: number;
+  excluded_outside_radius: number;
+  excluded_other_sector: number;
+  excluded_duplicates: number;
+  kept: number;
+}
+
+export interface B2bSearchResponse {
+  cache: 'none' | 'memory' | 'supabase';
+  search_id: string | null;
+  searched_at: string | null;
+  center: { lat: number; lon: number; display_name: string } | null;
+  stats: B2bSearchStats | null;
+  params: B2bSearchInput;
+  source_note: string;
+  timing: { total_ms: number; geocode_ms?: number; overpass_ms?: number; persist_ms?: number; geocode_cached?: boolean; overpass_endpoint?: string | null };
+  leads: B2bLeadRecord[];
+}
+
+export interface B2bSearchHistoryItem {
+  search_id: string;
+  at: string;
+  params: B2bSearchInput | null;
+  stats: B2bSearchStats | null;
+  leads: number;
+}
