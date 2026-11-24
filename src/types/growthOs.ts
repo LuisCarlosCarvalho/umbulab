@@ -672,6 +672,8 @@ export interface CoordinatorPendingPlan {
   locations: string[];
   target_url: string | null;
   client_company: string | null;
+  /** Setor B2B (chave OSM) inferido do pedido original do administrador. */
+  b2b_sector?: string;
   selected_agents: AgentKey[];
   currency: GrowthOsCurrency;
   budget_cap_cents: number;

@@ -60,7 +60,12 @@ export const B2B_SECTORS: Record<string, { label: string; filters: string[] }> =
 
 const USER_AGENT = 'UmbuLab-GrowthOS/0.2 (prospecao B2B; https://umbulab.com)';
 const NOMINATIM_URL = 'https://nominatim.openstreetmap.org/search';
-const OVERPASS_ENDPOINTS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+// Instância principal + espelhos públicos listados na wiki do OpenStreetMap (Overpass API → Public instances).
+const OVERPASS_ENDPOINTS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
+];
 
 export class B2bSourceError extends Error {
   constructor(message: string, readonly code: 'GEOCODE_NOT_FOUND' | 'SOURCE_UNAVAILABLE' | 'INVALID_PARAMS') {

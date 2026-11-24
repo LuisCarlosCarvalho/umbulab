@@ -2063,6 +2063,9 @@ export async function createAndExecuteMission(
 
   const untrustedEvidenceBlock = formatUntrustedEvidenceForPrompt(collectedEvidence);
 
+  // Prospeção B2B: pesquisa REAL de empresas (OpenStreetMap, €0,00) antes de montar as tarefas.
+  const b2bRealSearch = isB2bProspecting && token ? await runRealB2bSearchForMission(input) : null;
+
   let tasks: OperationalTaskRecord[] = [];
   let newRuns: OperationalTaskRunRecord[] = [];
   let deliverables: OperationalMissionDeliverable[] = [];
@@ -2420,12 +2423,24 @@ Devolve EXCLUSIVAMENTE um objeto JSON válido (sem blocos markdown \`\`\`json e 
         actual_cost_cents: 0,
         currency: input.currency,
         input_summary: `Localidades: ${locationsJoined} | Mercado: ${input.market}`,
-        output_summary: searchIntegrationConnected
-          ? `Levantamento regional preparado para ${locationsJoined}.`
-          : `Estrutura de triagem regional preparada para ${locationsJoined}. Como a integração externa de pesquisa geolocalizada (SerpAPI / Perplexity) não está conectada, nenhuma empresa fictícia foi fabricada.`,
+        output_summary:
+          b2bRealSearch && b2bRealSearch.total > 0
+            ? `${b2bRealSearch.total} empresas reais encontradas no OpenStreetMap (${b2bRealSearch.sector_label}): ${b2bRealSearch.searches
+                .map((s) => `${s.location} ${s.error ? `— erro: ${s.error}` : `${s.count} (${s.search_id})`}`)
+                .join('; ')}. Lista guardada em Oportunidades → Prospeção B2B Real.`
+            : b2bRealSearch
+              ? `Pesquisa real no OpenStreetMap sem resultados utilizáveis (${b2bRealSearch.searches
+                  .map((s) => `${s.location}: ${s.error || '0 empresas'}`)
+                  .join('; ')}). Nenhuma empresa foi inventada.`
+              : searchIntegrationConnected
+                ? `Levantamento regional preparado para ${locationsJoined}.`
+                : `Estrutura de triagem regional preparada para ${locationsJoined}. Nenhuma empresa fictícia foi fabricada.`,
         structured_output: {
           locations: locationsList,
           external_b2b_search_connected: searchIntegrationConnected,
+          real_source: b2bRealSearch ? 'openstreetmap' : null,
+          real_companies_found: b2bRealSearch?.total ?? 0,
+          searches: b2bRealSearch?.searches ?? [],
           zero_fabricated_companies: true,
         },
         auditor_verdict: 'Sem fabricação de dados não verificados',
@@ -2742,6 +2757,27 @@ Devolve EXCLUSIVAMENTE um objeto JSON válido (sem blocos markdown \`\`\`json e 
         },
       ]
     : [];
+
+  // No caminho "live" (Gemini), regista também o resultado REAL da pesquisa OSM na etapa de mercado,
+  // para o plano do LLM nunca substituir nem esconder as empresas efetivamente encontradas.
+  if (b2bRealSearch && missionAdapterMode === 'live_provider_api') {
+    const realNote =
+      b2bRealSearch.total > 0
+        ? `${b2bRealSearch.total} empresas reais encontradas no OpenStreetMap (${b2bRealSearch.sector_label}): ${b2bRealSearch.searches
+            .map((s) => `${s.location} ${s.error ? `— erro: ${s.error}` : `${s.count} (${s.search_id})`}`)
+            .join('; ')}. Lista guardada em Oportunidades → Prospeção B2B Real.`
+        : `Pesquisa real no OpenStreetMap sem resultados utilizáveis. Nenhuma empresa foi inventada.`;
+    const firstMarketStep = tasks.find((t) => t.assigned_agent_key === 'market_intel') || tasks[0];
+    if (firstMarketStep) {
+      firstMarketStep.output_summary = `${realNote} ${firstMarketStep.output_summary || ''}`.trim();
+      firstMarketStep.structured_output = {
+        ...(firstMarketStep.structured_output || {}),
+        real_source: 'openstreetmap',
+        real_companies_found: b2bRealSearch.total,
+        searches: b2bRealSearch.searches,
+      };
+    }
+  }
 
   const newMission: OperationalMissionRecord = {
     mission_id: missionId,
@@ -4045,14 +4081,11 @@ function buildPendingPlanFromRequest(userText: string): CoordinatorPendingPlan {
     const searchConnected = currentState.integrations.some(
       (i) => (i.provider_key === 'serpapi' || i.provider_key === 'perplexity') && i.status === 'connected'
     );
-    if (!searchConnected) {
-      canExecuteLiveExternalLookup = false;
-      missingDependencies.push(
-        'Conector externo de pesquisa geolocalizada B2B (SerpAPI / Google Places / Perplexity) ainda não está conectado.'
-      );
-      supportedStageNote =
-        'Como a integração externa de pesquisa B2B ainda não está ativa, o sistema NÃO fabricará nomes de empresas fictícias. A missão preparará e persistirá o plano até ao estágio suportado: matriz de qualificação ICP para as cidades solicitadas, critérios técnicos de auditoria e cadência consultiva RGPD.';
-    }
+    const sectorLabel =
+      B2B_SECTOR_OPTIONS.find((s) => s.key === inferB2bSectorFromText(userText))?.label || 'Comércio local';
+    supportedStageNote = searchConnected
+      ? `Pesquisa de empresas reais via OpenStreetMap (gratuita) e conector de pesquisa ligado. Setor inferido: ${sectorLabel}.`
+      : `Vou pesquisar empresas reais no OpenStreetMap (fonte pública e gratuita, até 10 por cidade, raio de 5 km). Setor inferido: ${sectorLabel}. Google Places / SerpAPI são opcionais e pagos — não estão ligados. Nenhuma empresa será inventada; o contacto fica em rascunho até aprovação.`;
   } else if (isDiagnosticRequest) {
     category = 'digital_diagnostic';
     categoryLabel = 'Diagnóstico Digital UmbuLab (Execução Individual)';
@@ -4116,6 +4149,7 @@ function buildPendingPlanFromRequest(userText: string): CoordinatorPendingPlan {
     locations,
     target_url: extractedUrl,
     client_company: null,
+    b2b_sector: category === 'b2b_prospecting' ? inferB2bSectorFromText(userText) : undefined,
     selected_agents: selectedAgents,
     currency,
     budget_cap_cents: budgetCapCents,
@@ -4366,7 +4400,10 @@ export async function sendCoordinatorMessage(
   // CASO 4: PERGUNTA INFORMATIVA (SEM CRIAR MISSÃO)
   else if (intent === 'informative_question') {
     const lowerQ = cleanUserText.toLowerCase();
-    if (lowerQ.includes('diagnóstico') || lowerQ.includes('diagnostico') || lowerQ.includes('pdf')) {
+    const llm = await interpretWithOpsDirectorLlm(cleanUserText);
+    if (llm?.reply) {
+      replyText = `${llm.reply} (Resposta gerada pelo Gemini — custo registado: ${llm.cost_label}.)`;
+    } else if (lowerQ.includes('diagnóstico') || lowerQ.includes('diagnostico') || lowerQ.includes('pdf')) {
       replyText =
         'O Diagnóstico Digital UmbuLab funciona em 4 etapas: primeiro, o coletor técnico inspeciona o URL HTTPS do cliente a custo zero (medindo tempo de resposta, cabeçalhos de segurança HSTS/CSP, SEO On-Page e sinais RGPD); segundo, o Estrategista Comercial faz uma única chamada Gemini com teto de €0,10 separando medições verificadas de dados indisponíveis e hipóteses comerciais; terceiro, você revê e edita o conteúdo; e quarto, exporta o relatório final em PDF A4 institucional.';
     } else if (lowerQ.includes('agente') || lowerQ.includes('equipa')) {
@@ -4479,6 +4516,7 @@ export async function sendCoordinatorMessage(
           mission_category: plan.category,
           target_url: plan.target_url || undefined,
           client_company: plan.client_company || undefined,
+          client_sector: plan.b2b_sector || undefined,
         });
 
         createdMissionId = createdMission.mission_id;
@@ -4511,8 +4549,13 @@ export async function sendCoordinatorMessage(
             ? 'Missão persistida no Supabase e retida para Aprovação Humana'
             : 'Rascunho de missão preparado em modo Sandbox local (sem sessão de backend ativa)';
 
-        const dependencyNote =
-          plan.missing_dependencies.length > 0
+        const b2bSearchStep =
+          plan.category === 'b2b_prospecting'
+            ? createdMission.tasks.find((t) => t.structured_output && 'real_source' in t.structured_output)
+            : undefined;
+        const dependencyNote = b2bSearchStep
+          ? ` • Resultado real da pesquisa: ${b2bSearchStep.output_summary}`
+          : plan.missing_dependencies.length > 0
             ? ` Nota de Transparência: ${plan.supported_stage_note}`
             : '';
 
@@ -4555,6 +4598,14 @@ export async function sendCoordinatorMessage(
   // CASO 7: NOVO PEDIDO OPERACIONAL -> PREPARAR PLANO E SOLICITAR CONFIRMAÇÃO
   else {
     const newPlan = buildPendingPlanFromRequest(cleanUserText);
+    // Interpretação contextual por LLM (opt-in): só enriquece parâmetros em falta; não decide a execução.
+    const llmPlan = await interpretWithOpsDirectorLlm(cleanUserText);
+    if (llmPlan && newPlan.locations.length === 0 && Array.isArray(llmPlan.locations) && llmPlan.locations.length > 0) {
+      newPlan.locations = llmPlan.locations.map((l) => String(l)).slice(0, 3);
+    }
+    if (llmPlan?.sector_hint && newPlan.category === 'b2b_prospecting') {
+      newPlan.b2b_sector = inferB2bSectorFromText(String(llmPlan.sector_hint));
+    }
     lifecycleStage = 'awaiting_confirmation';
 
     const missingData: string[] = [];
@@ -4752,4 +4803,80 @@ export async function reviewB2bOutreachDraft(
     body: { opportunity_id: leadId, decision, text: editedText },
   });
   return data.lead;
+}
+
+/** Infere o setor OSM a partir do pedido (sem LLM, sem custo). Por omissão: comércio local. */
+export function inferB2bSectorFromText(text: string): string {
+  const t = text.toLowerCase();
+  if (/(dentist|dentári|clínica|clinica|consultório|médic|saúde|fisioterap)/.test(t)) return 'health_dental';
+  if (/restaura|café|cafe|bar\b|pastelar|padaria/.test(t)) return 'restaurants';
+  if (/cabeleir|beleza|estétic|barbear|spa\b/.test(t)) return 'beauty';
+  if (/hotel|alojamento|hostel|guest|turism/.test(t)) return 'hotels';
+  if (/oficina|automóv|automov|carro|stand/.test(t)) return 'automotive';
+  if (/ginás|ginas|fitness|academia|crossfit/.test(t)) return 'fitness';
+  if (/advoga|contabil|imobili|seguro|arquitet/.test(t)) return 'professional';
+  if (/constru|obra|canaliz|eletricist|carpint/.test(t)) return 'construction';
+  return 'retail';
+}
+
+async function runRealB2bSearchForMission(input: CreateMissionInput): Promise<{
+  total: number;
+  sector: string;
+  sector_label: string;
+  searches: Array<{ location: string; search_id?: string; count: number; error?: string }>;
+}> {
+  // Setor vindo do pedido original do administrador (plano), nunca do texto gerado pelo sistema.
+  const sector = B2B_SECTOR_OPTIONS.some((s) => s.key === input.client_sector)
+    ? (input.client_sector as string)
+    : inferB2bSectorFromText(input.title);
+  const sectorLabel = B2B_SECTOR_OPTIONS.find((s) => s.key === sector)?.label || sector;
+  const locations = (input.locations || []).filter(Boolean).slice(0, 3);
+  const searches: Array<{ location: string; search_id?: string; count: number; error?: string }> = [];
+  for (const location of locations) {
+    try {
+      const r = await searchB2bCompanies({
+        country: input.market === 'BR' ? 'BR' : 'PT',
+        city: location,
+        radius_km: 5,
+        sector,
+        max_results: 10,
+        service: 'website',
+      });
+      searches.push({ location, search_id: r.search_id, count: r.leads.length });
+    } catch (err) {
+      searches.push({ location, count: 0, error: err instanceof Error ? err.message : String(err) });
+    }
+  }
+  return { total: searches.reduce((a, s) => a + s.count, 0), sector, sector_label: sectorLabel, searches };
+}
+
+/**
+ * Interpretação contextual do Diretor de Operações por Gemini (servidor, opt-in por GROWTH_OS_LLM_COORDINATOR).
+ * Devolve null quando indisponível — a máquina de estados determinística continua a funcionar sozinha.
+ */
+async function interpretWithOpsDirectorLlm(message: string): Promise<{
+  intent?: string;
+  category?: string | null;
+  locations?: string[];
+  sector_hint?: string | null;
+  target_url?: string | null;
+  reply?: string;
+  cost_label: string;
+} | null> {
+  try {
+    const history = (currentState.coordinator_messages || []).slice(-6).map((m) => ({ sender: m.sender, text: m.text }));
+    const data = await callGrowthOsApi<{
+      available: boolean;
+      interpretation?: Record<string, unknown>;
+      cost?: { raw_cost_usd_micros: number; model: string };
+    }>('coordinator_interpret', { method: 'POST', body: { message, history } });
+    if (!data.available || !data.interpretation) return null;
+    const micros = data.cost?.raw_cost_usd_micros ?? 0;
+    return {
+      ...(data.interpretation as Record<string, never>),
+      cost_label: `${micros} µUSD (${data.cost?.model || 'gemini'})`,
+    };
+  } catch {
+    return null;
+  }
 }
