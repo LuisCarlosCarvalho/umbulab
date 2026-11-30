@@ -1,7 +1,14 @@
-import React, { useState } from 'react';
-import { Loader2, Megaphone } from 'lucide-react';
-import type { CampaignChannelKey, CampaignOptionsInput } from '../../../../types/growthOs';
-import { generateCampaignFromOpportunity } from '../services/growthOsRuntime';
+import React, { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { ArrowRight, Loader2, Megaphone } from 'lucide-react';
+import type { CampaignChannelKey, CampaignOptionsInput, CampaignRecord } from '../../../../types/growthOs';
+import { generateCampaignFromOpportunity, listCampaigns } from '../services/growthOsRuntime';
+
+const PUBLICATION_LABEL: Record<string, { label: string; tone: string }> = {
+  draft_pending_approval: { label: 'Aguarda aprovação', tone: 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300' },
+  approved_not_published: { label: 'Aprovada (não publicada)', tone: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' },
+  rejected: { label: 'Rejeitada', tone: 'bg-red-100 text-red-800 dark:bg-red-950/60 dark:text-red-300' },
+};
 import { showToast } from '../../../../components/ui/Toast';
 
 const CHANNELS: Array<{ key: CampaignChannelKey; label: string }> = [
@@ -34,6 +41,33 @@ export const GenerateCampaignForm: React.FC<{
     image_urls: [],
   });
   const [imagesText, setImagesText] = useState('');
+  const [linked, setLinked] = useState<CampaignRecord[]>([]);
+  const [, setSearchParams] = useSearchParams();
+  const codesKey = existingCodes.join(',');
+
+  // Campanhas já geradas para esta oportunidade (estado real no Supabase).
+  useEffect(() => {
+    if (!codesKey) {
+      setLinked([]);
+      return;
+    }
+    let alive = true;
+    listCampaigns()
+      .then((all) => alive && setLinked(all.filter((c) => c.metadata.opportunity_id === opportunityId)))
+      .catch(() => alive && setLinked([]));
+    return () => {
+      alive = false;
+    };
+  }, [codesKey, opportunityId]);
+
+  const openCampaign = (code: string) =>
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set('tab', 'growth_os');
+      next.set('section', 'ab_campaigns');
+      next.set('campaign', code);
+      return next;
+    });
 
   const submit = async () => {
     setBusy(true);
@@ -58,11 +92,31 @@ export const GenerateCampaignForm: React.FC<{
         <p className="font-bold text-zinc-900 dark:text-white inline-flex items-center gap-1.5">
           <Megaphone size={13} aria-hidden="true" /> Campanha comercial
         </p>
-        {existingCodes.length > 0 && <span className="text-zinc-600 dark:text-zinc-400">Já gerada: {existingCodes.join(', ')}</span>}
         <button type="button" onClick={() => setOpen((v) => !v)} className="rounded-lg bg-violet-600 px-2.5 py-1 font-bold text-white">
           {open ? 'Fechar' : existingCodes.length ? 'Gerar nova versão' : 'Gerar campanha completa'}
         </button>
       </div>
+      <p className="text-zinc-600 dark:text-zinc-400">
+        Como funciona: o Diretor de Operações coordena 6 especialistas que preparam a proposta, os anúncios A/B, os links com UTM, o orçamento e a verificação de qualidade, só com dados reais. A campanha fica a aguardar a sua aprovação em "Campanhas A/B"; nada é publicado.
+      </p>
+      {linked.length > 0 && (
+        <ul className="space-y-1">
+          {linked.map((c) => {
+            const st = PUBLICATION_LABEL[c.metadata.publication_state] || { label: c.status, tone: 'bg-zinc-200 text-zinc-700' };
+            return (
+              <li key={c.id} className="flex items-center justify-between gap-2 flex-wrap rounded-lg bg-violet-50 dark:bg-violet-950/30 px-2 py-1">
+                <span>
+                  <strong>{c.code}</strong> • {new Date(c.created_at).toLocaleDateString('pt-PT')}{' '}
+                  <span className={`ml-1 rounded-full px-2 py-0.5 font-bold ${st.tone}`}>{st.label}</span>
+                </span>
+                <button type="button" onClick={() => openCampaign(c.code)} className="inline-flex items-center gap-1 font-bold text-violet-700 dark:text-violet-300 underline">
+                  {c.metadata.publication_state === 'draft_pending_approval' ? 'Rever e aprovar' : 'Ver campanha'} <ArrowRight size={12} aria-hidden="true" />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
       {open && (
         <div className="space-y-2">
           <p className="text-zinc-600 dark:text-zinc-400">

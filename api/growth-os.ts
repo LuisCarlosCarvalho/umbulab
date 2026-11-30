@@ -52,6 +52,7 @@ import {
   validateOptions as validateCampaignOptions,
   type CampaignOptions,
 } from './_growth_os/campaignEngine.js';
+import { buildLeadDiagnosticReport, extractTechnicalEvidence, reportToSummary } from './_growth_os/leadDiagnostic.js';
 import { assertSupabaseTarget, checkServerSupabaseEnvironment } from './_utils/environmentGuard.js';
 
 /**
@@ -1527,7 +1528,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(200).json({ ok: true, lead: data });
     }
 
-    if ((action === 'b2b_update_lead' || action === 'b2b_prepare_outreach' || action === 'b2b_review_outreach') && req.method === 'POST') {
+    if ((action === 'b2b_update_lead' || action === 'b2b_prepare_outreach' || action === 'b2b_review_outreach' || action === 'b2b_mark_contacted') && req.method === 'POST') {
       const supabase = getServiceSupabase();
       if (!supabase) {
         return res.status(503).json({ ok: false, error: 'Supabase service_role não configurado.' });
@@ -1545,21 +1546,73 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const now = new Date().toISOString();
       let nextStatus: string = row.status;
 
+      // Resumo legível do diagnóstico: interpreta a evidência técnica real guardada na missão
+      // (ou só a presença pública, se não há site próprio). Sem IA e sem pedidos externos.
+      const rebuildDiagnosticReport = async () => {
+        const code = typeof signals.diagnostic_mission_code === 'string' ? signals.diagnostic_mission_code : null;
+        let evidence: Record<string, any> | null = null;
+        if (code) {
+          const { data: mission } = await supabase.from('ai_missions').select('metadata').eq('code', code).maybeSingle();
+          evidence = extractTechnicalEvidence(mission?.metadata);
+        }
+        const report = buildLeadDiagnosticReport(
+          {
+            name: String(signals.name || row.title),
+            website: signals.website || null,
+            phone: signals.phone || null,
+            email: signals.email || null,
+            social: signals.social || null,
+            country: signals.country === 'BR' ? 'BR' : 'PT',
+            opportunity_tags: Array.isArray(signals.opportunity_tags) ? signals.opportunity_tags : [],
+          },
+          evidence,
+          code
+        );
+        signals.diagnostic_report = report;
+        signals.diagnostic_summary = reportToSummary(report);
+        return report;
+      };
+
       if (action === 'b2b_update_lead') {
         if (typeof body.diagnostic_mission_code === 'string') signals.diagnostic_mission_code = body.diagnostic_mission_code.slice(0, 40);
         if (typeof body.diagnostic_summary === 'string') signals.diagnostic_summary = body.diagnostic_summary.slice(0, 600);
         if (body.status === 'evaluating' || body.status === 'discarded' || body.status === 'identified') nextStatus = body.status;
-        signals.pipeline_stage = signals.diagnostic_mission_code ? 'diagnostic_ready' : signals.pipeline_stage || 'identified';
+        if (signals.diagnostic_mission_code || body.refresh_diagnostic === true) await rebuildDiagnosticReport();
+        signals.pipeline_stage = signals.diagnostic_report
+          ? (signals.pipeline_stage && signals.pipeline_stage !== 'identified' ? signals.pipeline_stage : 'diagnostic_ready')
+          : signals.pipeline_stage || 'identified';
+      }
+
+      if (action === 'b2b_mark_contacted') {
+        if (signals.outreach?.status !== 'approved_not_sent') {
+          return res.status(409).json({ ok: false, error: 'Aprove o rascunho antes de registar o contacto.' });
+        }
+        const channel = ['email', 'whatsapp', 'phone', 'in_person'].includes(String(body.channel)) ? String(body.channel) : null;
+        if (!channel) return res.status(400).json({ ok: false, error: 'channel deve ser email, whatsapp, phone ou in_person.' });
+        // Registo manual: foi o administrador que contactou fora da plataforma. Nada é enviado daqui.
+        signals.outreach.contacted = {
+          channel,
+          at: now,
+          by: auth.email || auth.userId || 'admin',
+          note: typeof body.note === 'string' ? body.note.slice(0, 300) : null,
+          manual: true,
+        };
+        signals.outreach.sent = false;
+        signals.pipeline_stage = 'contacted';
+        nextStatus = 'approved_for_action';
       }
 
       if (action === 'b2b_prepare_outreach') {
         const language = body.language === 'pt-BR' ? 'pt-BR' : signals.country === 'BR' ? 'pt-BR' : 'pt-PT';
+        const report = signals.diagnostic_report || (await rebuildDiagnosticReport());
         const text = buildOutreachDraft({
           name: String(signals.name || row.title),
           city: signals.city || null,
           website: signals.website || null,
           service_fit: signals.qualification?.service_fit || 'Criação de website',
           diagnostic_summary: signals.diagnostic_summary || null,
+          outreach_points: Array.isArray(report?.outreach_points) ? report.outreach_points : [],
+          presence_kind: report?.presence_kind,
           language,
         });
         signals.outreach = {

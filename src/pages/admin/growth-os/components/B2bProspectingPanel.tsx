@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Building2,
   CheckCircle2,
-  ExternalLink,
   FileSearch,
   Globe,
   Loader2,
@@ -16,11 +15,15 @@ import {
   RefreshCw,
   X,
   History,
+  Mail,
+  Copy,
 } from 'lucide-react';
 import type { B2bLeadRecord, B2bSearchHistoryItem, B2bSearchInput, B2bSearchResponse } from '../../../../types/growthOs';
 import {
   B2B_SECTOR_OPTIONS,
   listB2bLeadBase,
+  markB2bLeadContacted,
+  refreshB2bDiagnosticReport,
   prepareB2bOutreachDraft,
   reviewB2bOutreachDraft,
   searchB2bCompanies,
@@ -43,6 +46,7 @@ const STAGE_LABELS: Record<string, { label: string; tone: string }> = {
   diagnostic_ready: { label: 'Diagnóstico feito', tone: 'bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300' },
   outreach_draft: { label: 'Rascunho por aprovar', tone: 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300' },
   ready_to_contact: { label: 'Aprovado — não enviado', tone: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' },
+  contacted: { label: 'Contactado', tone: 'bg-violet-100 text-violet-800 dark:bg-violet-950/60 dark:text-violet-300' },
 };
 
 const inputCls =
@@ -472,10 +476,24 @@ export const B2bProspectingPanel: React.FC = () => {
               onDiagnostic={() =>
                 runAction(selected.id, () => startB2bLeadDiagnostic(selected), 'Diagnóstico Digital concluído e ligado ao lead (veja em Tarefas & Aprovações).')
               }
-              onPrepare={() =>
-                runAction(selected.id, () => prepareB2bOutreachDraft(selected.id), 'Rascunho de abordagem preparado. Aguarda a sua aprovação.')
+              onRefreshDiagnostic={() =>
+                runAction(selected.id, () => refreshB2bDiagnosticReport(selected.id), 'Resumo do diagnóstico atualizado.')
               }
-              onCampaignGenerated={() => void refresh()}
+              onPrepare={() => {
+                setDraftEdits((d) => {
+                  const next = { ...d };
+                  delete next[selected.id];
+                  return next;
+                });
+                void runAction(selected.id, () => prepareB2bOutreachDraft(selected.id), 'Rascunho de abordagem preparado. Aguarda a sua aprovação.');
+              }}
+              onMarkContacted={(channel, note) =>
+                runAction(selected.id, () => markB2bLeadContacted(selected.id, channel, note || undefined), 'Contacto registado. Nada foi enviado pela plataforma.')
+              }
+              onCampaignGenerated={(code) => {
+                replaceLead({ ...selected, raw_signals: { ...selected.raw_signals, campaign_codes: [...(selected.raw_signals.campaign_codes || []), code] } });
+                void refresh();
+              }}
               onValidateCnpj={(cnpj) =>
                 runAction(selected.id, () => validateB2bLeadCnpj(selected.id, cnpj), 'CNPJ validado na BrasilAPI e guardado no lead.')
               }
@@ -498,49 +516,121 @@ export const B2bProspectingPanel: React.FC = () => {
   );
 };
 
+const CONTACT_CHANNELS: Array<{ key: 'email' | 'whatsapp' | 'phone' | 'in_person'; label: string }> = [
+  { key: 'email', label: 'E-mail' },
+  { key: 'whatsapp', label: 'WhatsApp' },
+  { key: 'phone', label: 'Telefone' },
+  { key: 'in_person', label: 'Presencial' },
+];
+
+const FINDING_STYLE: Record<string, { icon: string; cls: string }> = {
+  ok: { icon: '✓', cls: 'text-emerald-700 dark:text-emerald-300' },
+  warning: { icon: '!', cls: 'text-amber-700 dark:text-amber-300' },
+  critical: { icon: '✕', cls: 'text-red-700 dark:text-red-300' },
+  info: { icon: 'i', cls: 'text-zinc-600 dark:text-zinc-400' },
+};
+
+/** Número só com dígitos e indicativo, para abrir o WhatsApp do próprio administrador (wa.me). */
+function whatsappNumber(phone: string | null, country: 'PT' | 'BR'): string | null {
+  if (!phone) return null;
+  const d = phone.replace(/\D/g, '');
+  if (!d) return null;
+  if (phone.trim().startsWith('+')) return d;
+  if (d.startsWith('00')) return d.slice(2);
+  if (country === 'PT' && d.length === 9) return `351${d}`;
+  if (country === 'BR' && (d.length === 10 || d.length === 11)) return `55${d}`;
+  return d;
+}
+
+const FlowSteps: React.FC<{ s: B2bLeadRecord['raw_signals'] }> = ({ s }) => {
+  const steps = [
+    { label: 'Diagnóstico', done: Boolean(s.diagnostic_report) },
+    { label: 'Rascunho', done: Boolean(s.outreach) },
+    { label: 'Aprovação', done: s.outreach?.status === 'approved_not_sent' },
+    { label: 'Contacto', done: Boolean(s.outreach?.contacted) },
+    { label: 'Campanha', done: Boolean(s.campaign_codes && s.campaign_codes.length) },
+  ];
+  return (
+    <ol className="flex flex-wrap gap-1 text-[11px]" aria-label="Etapas do lead">
+      {steps.map((st, i) => (
+        <li key={st.label} className={`rounded-full px-2 py-0.5 font-bold ${st.done ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400'}`}>
+          {st.done ? '✓' : `${i + 1}.`} {st.label}
+        </li>
+      ))}
+    </ol>
+  );
+};
+
 const LeadDetail: React.FC<{
   lead: B2bLeadRecord;
   busy: boolean;
   draftText: string;
   onDraftChange: (t: string) => void;
   onDiagnostic: () => void;
+  onRefreshDiagnostic: () => void;
   onPrepare: () => void;
   onReview: (d: 'approved' | 'rejected') => void;
+  onMarkContacted: (channel: 'email' | 'whatsapp' | 'phone' | 'in_person', note: string) => void;
   onValidateCnpj: (cnpj: string) => void;
-  onCampaignGenerated: () => void;
-}> = ({ lead, busy, draftText, onDraftChange, onDiagnostic, onPrepare, onReview, onValidateCnpj, onCampaignGenerated }) => {
+  onCampaignGenerated: (code: string) => void;
+}> = ({ lead, busy, draftText, onDraftChange, onDiagnostic, onRefreshDiagnostic, onPrepare, onReview, onMarkContacted, onValidateCnpj, onCampaignGenerated }) => {
   const s = lead.raw_signals;
   const [cnpjInput, setCnpjInput] = useState(s.cnpj_validation?.cnpj || '');
+  const [contactChannel, setContactChannel] = useState<'email' | 'whatsapp' | 'phone' | 'in_person'>(s.email ? 'email' : 'whatsapp');
+  const [contactNote, setContactNote] = useState('');
+  const sources = s.sources && s.sources.length ? s.sources : [{ source: s.source, ref: s.source_ref, url: s.source_url, fetched_at: s.fetched_at, license: 'ODbL-1.0', confidence: null }];
+  const confidences = sources.map((x) => x.confidence).filter((x): x is number => x != null);
+  const bestConfidence = confidences.length ? Math.max(...confidences) : null;
+  const lastFetched = sources.map((x) => x.fetched_at).filter(Boolean).sort().pop() || s.fetched_at;
+  const presence = s.website_kind || (s.website ? 'own' : 'not_identified');
+  const report = s.diagnostic_report;
+  const approved = s.outreach?.status === 'approved_not_sent';
+  const contacted = s.outreach?.contacted;
+  const channelLabel = (k?: string) => CONTACT_CHANNELS.find((c) => c.key === k)?.label || k || '';
+  const subject = presence === 'own' ? `Diagnóstico Digital gratuito — ${s.name}` : s.country === 'BR' ? `Site próprio para ${s.name}` : `Website próprio para ${s.name}`;
+  const wa = whatsappNumber(s.phone, s.country);
+
+  const copyDraft = async () => {
+    try {
+      await navigator.clipboard.writeText(draftText);
+      showToast('Texto copiado.', 'success');
+    } catch {
+      showToast('Não foi possível copiar automaticamente. Selecione o texto e copie.', 'error');
+    }
+  };
+
   return (
     <article className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white/70 dark:bg-zinc-900/60 p-4 space-y-3 text-sm">
-      <header>
+      <header className="space-y-1.5">
         <h4 className="font-extrabold text-zinc-900 dark:text-white">{s.name}</h4>
         <p className="text-xs text-zinc-600 dark:text-zinc-400">{s.address || 'Morada não publicada na fonte'}</p>
+        <FlowSteps s={s} />
       </header>
 
       <dl className="grid grid-cols-1 gap-1.5 text-xs">
         <div className="flex items-center gap-1.5">
           <Globe size={13} aria-hidden="true" />
           <dt className="sr-only">Website</dt>
-          <dd>{s.website ? <a className="underline text-sky-700 dark:text-sky-300" href={s.website} target="_blank" rel="noreferrer">{s.website}</a> : 'Sem website no OpenStreetMap'}</dd>
+          <dd>{s.website ? <a className="underline text-sky-700 dark:text-sky-300" href={s.website} target="_blank" rel="noreferrer">{s.website}</a> : 'Sem website nas fontes consultadas'}</dd>
         </div>
         <div className="flex items-center gap-1.5">
           <Phone size={13} aria-hidden="true" />
-          <dt className="sr-only">Contacto</dt>
-          <dd>{s.phone || s.email || 'Sem contacto comercial publicado'}</dd>
+          <dt className="sr-only">Telefone</dt>
+          <dd>{s.phone || 'Sem telefone publicado'}</dd>
         </div>
-        <div className="flex items-center gap-1.5">
-          <ExternalLink size={13} aria-hidden="true" />
-          <dt className="sr-only">Fonte</dt>
+        {s.email && (
+          <div className="flex items-center gap-1.5">
+            <Mail size={13} aria-hidden="true" />
+            <dt className="sr-only">E-mail</dt>
+            <dd><a className="underline text-sky-700 dark:text-sky-300" href={`mailto:${s.email}`}>{s.email}</a></dd>
+          </div>
+        )}
+        <div className="flex items-center gap-1.5" title={`Fontes: ${sources.map((x) => (x.source === 'overture_maps' ? 'Overture Maps' : x.source === 'foursquare_os_places' ? 'Foursquare' : 'OpenStreetMap')).join(', ')}`}>
+          <ShieldCheck size={13} aria-hidden="true" />
+          <dt className="sr-only">Confiança dos dados</dt>
           <dd>
-            Fontes:{' '}
-            {(s.sources && s.sources.length ? s.sources : [{ source: s.source, ref: s.source_ref, url: s.source_url, fetched_at: s.fetched_at, license: 'ODbL-1.0', confidence: null }]).map((src, i) => (
-              <span key={src.ref}>
-                {i > 0 ? ' • ' : ''}
-                {src.url ? <a className="underline" href={src.url} target="_blank" rel="noreferrer">{src.source === 'overture_maps' ? 'Overture Maps' : src.source === 'foursquare_os_places' ? 'Foursquare' : 'OpenStreetMap'}</a> : src.source}
-                {' '}({src.license}{src.confidence != null ? `, confiança ${Math.round(src.confidence * 100)}%` : ''}, {new Date(src.fetched_at).toLocaleDateString('pt-PT')})
-              </span>
-            ))}
+            {bestConfidence != null ? `Confiança ${Math.round(bestConfidence * 100)}%` : 'Confiança não indicada'} • {new Date(lastFetched).toLocaleDateString('pt-PT')}
+            {sources.length > 1 ? ` • confirmado em ${sources.length} fontes` : ''}
           </dd>
         </div>
       </dl>
@@ -581,62 +671,152 @@ const LeadDetail: React.FC<{
         <p className="mt-1.5 text-xs"><strong>Próxima ação:</strong> {s.next_action}</p>
       </div>
 
-      <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          disabled={busy || !s.website || Boolean(s.diagnostic_mission_code)}
-          onClick={onDiagnostic}
-          title={!s.website ? 'Sem website publicado: nada para diagnosticar.' : undefined}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/50 bg-sky-600/10 px-3 py-1.5 text-xs font-bold text-sky-800 dark:text-sky-200 disabled:opacity-50"
-        >
-          {busy ? <Loader2 size={13} className="animate-spin" /> : <FileSearch size={13} />}
-          {s.diagnostic_mission_code ? `Diagnóstico ${s.diagnostic_mission_code}` : 'Fazer Diagnóstico Digital'}
-        </button>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={onPrepare}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 px-3 py-1.5 text-xs font-bold text-zinc-800 dark:text-zinc-200 disabled:opacity-50"
-        >
-          <MessageSquareText size={13} />
-          {s.outreach ? 'Refazer rascunho' : 'Preparar abordagem'}
-        </button>
-      </div>
-
-      <GenerateCampaignForm opportunityId={lead.id} kind="lead" existingCodes={s.campaign_codes || []} onGenerated={onCampaignGenerated} />
-
-      {s.diagnostic_summary && (
-        <p className="rounded-lg bg-sky-50 dark:bg-sky-950/30 p-2 text-xs text-sky-900 dark:text-sky-100">
-          <strong>Resumo do diagnóstico:</strong> {s.diagnostic_summary}
-        </p>
-      )}
-
-      {s.outreach && (
-        <div className="space-y-2">
-          <label className="block text-xs font-bold text-zinc-900 dark:text-white" htmlFor={`draft-${lead.id}`}>
-            Rascunho de abordagem ({s.outreach.language}) —{' '}
-            {s.outreach.status === 'approved_not_sent' ? 'aprovado, NÃO enviado' : s.outreach.status === 'rejected' ? 'rejeitado' : 'a aguardar aprovação'}
-          </label>
-          <textarea
-            id={`draft-${lead.id}`}
-            rows={9}
-            value={draftText}
-            onChange={(e) => onDraftChange(e.target.value)}
-            className="w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 p-2 text-xs text-zinc-900 dark:text-zinc-100"
-          />
-          <div className="flex flex-wrap gap-2">
-            <button type="button" disabled={busy} onClick={() => onReview('approved')} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50">
-              <CheckCircle2 size={13} /> Aprovar (não envia)
+      {/* 1. Diagnóstico */}
+      <section className="rounded-lg border border-sky-300/60 dark:border-sky-900/60 p-2 space-y-2 text-xs">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <p className="font-bold text-zinc-900 dark:text-white inline-flex items-center gap-1.5"><FileSearch size={13} aria-hidden="true" /> 1. Diagnóstico Digital</p>
+          {presence === 'own' ? (
+            <button type="button" disabled={busy || Boolean(s.diagnostic_mission_code)} onClick={onDiagnostic}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/50 bg-sky-600/10 px-2.5 py-1 font-bold text-sky-800 dark:text-sky-200 disabled:opacity-60">
+              {busy ? <Loader2 size={13} className="animate-spin" /> : <FileSearch size={13} />}
+              {s.diagnostic_mission_code ? `Feito (${s.diagnostic_mission_code})` : 'Medir o website'}
             </button>
-            <button type="button" disabled={busy} onClick={() => onReview('rejected')} className="inline-flex items-center gap-1.5 rounded-lg border border-red-400 px-3 py-1.5 text-xs font-bold text-red-700 dark:text-red-300 disabled:opacity-50">
-              <XCircle size={13} /> Rejeitar
+          ) : (
+            <button type="button" disabled={busy} onClick={onRefreshDiagnostic}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/50 bg-sky-600/10 px-2.5 py-1 font-bold text-sky-800 dark:text-sky-200 disabled:opacity-60">
+              {busy ? <Loader2 size={13} className="animate-spin" /> : <FileSearch size={13} />}
+              {report ? 'Atualizar avaliação' : 'Avaliar presença digital'}
+            </button>
+          )}
+        </div>
+        <p className="text-zinc-600 dark:text-zinc-400">
+          {presence === 'own'
+            ? 'Como funciona: medimos o website real (velocidade, HTTPS, telemóvel, SEO, botões de contacto) e traduzimos as medições em pontos simples para usar na abordagem.'
+            : 'Como funciona: sem website próprio não há site para medir. Avaliamos a presença pública (fontes, contactos, redes sociais) e mostramos a oportunidade, sem custos.'}
+        </p>
+        {report ? (
+          <div className="rounded-lg bg-sky-50 dark:bg-sky-950/30 p-2 space-y-1.5 text-sky-950 dark:text-sky-100">
+            <p className="font-bold">{report.headline}</p>
+            <ul className="space-y-0.5">
+              {report.findings.map((f) => (
+                <li key={f.text} className={`flex gap-1.5 ${FINDING_STYLE[f.level].cls}`}>
+                  <span aria-hidden="true" className="font-bold w-3 shrink-0 text-center">{FINDING_STYLE[f.level].icon}</span>
+                  <span>{f.text}</span>
+                </li>
+              ))}
+            </ul>
+            {report.opportunities.length > 0 && <p><strong>O que propor:</strong> {report.opportunities.join(' • ')}</p>}
+            <p className="text-[11px] text-zinc-500">
+              {report.basis === 'technical_evidence' ? `Baseado em medições reais${report.collected_at ? ` de ${new Date(report.collected_at).toLocaleString('pt-PT')}` : ''}` : 'Baseado nos dados públicos do lead'}
+              {report.mission_code ? ` • missão ${report.mission_code} (relatório completo em Diagnóstico Digital)` : ''}.
+            </p>
+          </div>
+        ) : s.diagnostic_summary ? (
+          <div className="rounded-lg bg-sky-50 dark:bg-sky-950/30 p-2 space-y-1.5">
+            <p className="text-zinc-700 dark:text-zinc-300">Este diagnóstico foi feito antes do resumo legível existir.</p>
+            <button type="button" disabled={busy} onClick={onRefreshDiagnostic} className="rounded-lg bg-sky-700 px-2.5 py-1 font-bold text-white disabled:opacity-60">
+              Gerar resumo legível
             </button>
           </div>
-          <p className="flex items-center gap-1 text-[11px] text-zinc-500">
-            <ShieldCheck size={12} aria-hidden="true" /> O envio automático está desativado nesta etapa. Copie o texto aprovado e contacte manualmente.
-          </p>
+        ) : null}
+      </section>
+
+      {/* 2-3. Abordagem e contacto */}
+      <section className="rounded-lg border border-zinc-200 dark:border-zinc-800 p-2 space-y-2 text-xs">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <p className="font-bold text-zinc-900 dark:text-white inline-flex items-center gap-1.5"><MessageSquareText size={13} aria-hidden="true" /> 2. Abordagem comercial</p>
+          <button type="button" disabled={busy} onClick={onPrepare}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 px-2.5 py-1 font-bold text-zinc-800 dark:text-zinc-200 disabled:opacity-50">
+            <MessageSquareText size={13} />
+            {s.outreach ? 'Refazer rascunho' : 'Preparar rascunho'}
+          </button>
         </div>
-      )}
+        <p className="text-zinc-600 dark:text-zinc-400">
+          Como funciona: o Prospetor B2B escreve a mensagem só com factos do diagnóstico. Pode editar o texto, aprovar ou rejeitar. Depois de aprovado, copie ou abra no seu e-mail/WhatsApp e envie você mesmo; a plataforma não envia nada.
+        </p>
+        {s.outreach && (
+          <div className="space-y-2">
+            <label className="block font-bold text-zinc-900 dark:text-white" htmlFor={`draft-${lead.id}`}>
+              Rascunho ({s.outreach.language}) —{' '}
+              {contacted
+                ? `contactado por ${channelLabel(contacted.channel)} em ${new Date(contacted.at).toLocaleDateString('pt-PT')}`
+                : approved
+                  ? 'aprovado, pronto a enviar manualmente'
+                  : s.outreach.status === 'rejected'
+                    ? 'rejeitado'
+                    : 'a aguardar aprovação'}
+            </label>
+            <textarea
+              id={`draft-${lead.id}`}
+              rows={11}
+              value={draftText}
+              readOnly={approved}
+              onChange={(e) => onDraftChange(e.target.value)}
+              className="w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 p-2 text-xs text-zinc-900 dark:text-zinc-100"
+            />
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => void copyDraft()} className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 px-3 py-1.5 font-bold">
+                <Copy size={13} /> Copiar texto
+              </button>
+              {!approved && (
+                <>
+                  <button type="button" disabled={busy} onClick={() => onReview('approved')} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 font-bold text-white disabled:opacity-50">
+                    <CheckCircle2 size={13} /> Aprovar (não envia)
+                  </button>
+                  <button type="button" disabled={busy} onClick={() => onReview('rejected')} className="inline-flex items-center gap-1.5 rounded-lg border border-red-400 px-3 py-1.5 font-bold text-red-700 dark:text-red-300 disabled:opacity-50">
+                    <XCircle size={13} /> Rejeitar
+                  </button>
+                </>
+              )}
+              {approved && s.email && (
+                <a className="inline-flex items-center gap-1.5 rounded-lg bg-sky-700 px-3 py-1.5 font-bold text-white"
+                  href={`mailto:${s.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(draftText)}`}>
+                  <Mail size={13} /> Abrir no meu e-mail
+                </a>
+              )}
+              {approved && wa && (
+                <a className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-1.5 font-bold text-white"
+                  href={`https://wa.me/${wa}?text=${encodeURIComponent(draftText)}`} target="_blank" rel="noreferrer">
+                  <MessageSquareText size={13} /> Abrir no meu WhatsApp
+                </a>
+              )}
+            </div>
+            {approved && (
+              <div className="rounded-lg border border-emerald-300/60 dark:border-emerald-900/60 p-2 space-y-1.5">
+                <p className="font-bold text-zinc-900 dark:text-white">3. Registar o contacto</p>
+                {contacted ? (
+                  <p className="text-emerald-700 dark:text-emerald-300">
+                    Contacto registado: {channelLabel(contacted.channel)}, {new Date(contacted.at).toLocaleString('pt-PT')}
+                    {contacted.note ? ` — ${contacted.note}` : ''}.
+                  </p>
+                ) : (
+                  <>
+                    <p className="text-zinc-600 dark:text-zinc-400">Depois de enviar a mensagem você mesmo, registe aqui para o lead avançar no funil.</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      <select value={contactChannel} onChange={(e) => setContactChannel(e.target.value as typeof contactChannel)} aria-label="Canal do contacto"
+                        className="rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-2 py-1">
+                        {CONTACT_CHANNELS.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
+                      </select>
+                      <input value={contactNote} onChange={(e) => setContactNote(e.target.value)} placeholder="Nota (opcional)" maxLength={300} aria-label="Nota do contacto"
+                        className="flex-1 min-w-[8rem] rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-2 py-1" />
+                      <button type="button" disabled={busy} onClick={() => onMarkContacted(contactChannel, contactNote)}
+                        className="rounded-lg bg-emerald-600 px-2.5 py-1 font-bold text-white disabled:opacity-50">
+                        Marcar como contactado
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+            <p className="flex items-center gap-1 text-[11px] text-zinc-500">
+              <ShieldCheck size={12} aria-hidden="true" /> A plataforma não envia mensagens. Os botões abrem o seu próprio e-mail ou WhatsApp com o texto aprovado.
+            </p>
+          </div>
+        )}
+      </section>
+
+      {/* 4. Campanha */}
+      <GenerateCampaignForm opportunityId={lead.id} kind="lead" existingCodes={s.campaign_codes || []} onGenerated={onCampaignGenerated} />
     </article>
   );
 };

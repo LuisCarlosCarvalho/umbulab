@@ -844,9 +844,10 @@ export interface B2bLeadSignals {
   country: 'PT' | 'BR';
   service: string;
   search_id: string;
-  pipeline_stage?: 'identified' | 'diagnostic_ready' | 'outreach_draft' | 'ready_to_contact';
+  pipeline_stage?: 'identified' | 'diagnostic_ready' | 'outreach_draft' | 'ready_to_contact' | 'contacted';
   diagnostic_mission_code?: string;
   diagnostic_summary?: string;
+  diagnostic_report?: B2bLeadDiagnosticReport;
   outreach?: {
     text: string;
     language: 'pt-PT' | 'pt-BR';
@@ -857,7 +858,24 @@ export interface B2bLeadSignals {
     sent: false;
     reviewed_by?: string;
     reviewed_at?: string;
+    contacted?: { channel: 'email' | 'whatsapp' | 'phone' | 'in_person'; at: string; by: string; note: string | null; manual: true };
   };
+}
+
+/** Resumo legível do Diagnóstico Digital de um lead (api/_growth_os/leadDiagnostic.ts). */
+export interface B2bLeadDiagnosticReport {
+  mission_code: string | null;
+  generated_at: string;
+  basis: 'technical_evidence' | 'public_presence';
+  inspected_url: string | null;
+  presence_kind: 'own' | 'social_only' | 'aggregator' | 'not_identified';
+  platform_label: string | null;
+  technical_score: number | null;
+  collected_at: string | null;
+  headline: string;
+  findings: Array<{ level: 'ok' | 'warning' | 'critical' | 'info'; text: string }>;
+  opportunities: string[];
+  outreach_points: string[];
 }
 
 export interface B2bLeadRecord {

@@ -567,33 +567,50 @@ export function buildOutreachDraft(lead: {
   website: string | null;
   service_fit: string;
   diagnostic_summary?: string | null;
+  /** Constatações em linguagem simples vindas do resumo do diagnóstico (leadDiagnostic.ts). */
+  outreach_points?: string[];
+  presence_kind?: 'own' | 'social_only' | 'aggregator' | 'not_identified';
   language: 'pt-PT' | 'pt-BR';
 }): string {
-  const greeting = lead.language === 'pt-BR' ? 'Olá, tudo bem?' : 'Bom dia,';
-  const you = lead.language === 'pt-BR' ? 'vocês' : 'a vossa equipa';
+  const br = lead.language === 'pt-BR';
+  const presence = lead.presence_kind || classifyWebsite(lead.website);
+  const points = (lead.outreach_points || []).filter(Boolean).slice(0, 3);
+  const joined = points.length <= 1 ? points.join('') : `${points.slice(0, -1).join('; ')} e ${points[points.length - 1]}`;
   const lines = [
-    greeting,
+    br ? 'Olá, tudo bem?' : 'Bom dia,',
     '',
     `Sou da UmbuLab, uma agência digital que trabalha com negócios${lead.city ? ` da região de ${lead.city}` : ''}.`,
   ];
-  // Só factos medidos: remove notas internas sobre o modo de execução antes de citar o diagnóstico.
-  const facts = (lead.diagnostic_summary || '').replace(/^Medições técnicas reais \([^)]*\)\.\s*/, '').trim();
-  if (lead.website && facts) {
-    lines.push(
-      `Fizemos uma análise técnica pública do website ${lead.website}. Alguns dados medidos: ${facts}`,
-      `Gostaríamos de partilhar consigo o relatório completo do Diagnóstico Digital, sem custos.`
-    );
-  } else if (lead.website) {
-    lines.push(`Vimos o website ${lead.website} e gostaríamos de partilhar com ${you} um Diagnóstico Digital gratuito, com medições reais de desempenho, segurança e SEO.`);
+  if (points.length) {
+    lines.push(br
+      ? `Analisei a presença online de ${lead.name} e reparei que ${joined}.`
+      : `Analisámos a presença online de ${lead.name} e reparámos que ${joined}.`);
+  } else if (presence === 'own' && lead.website) {
+    lines.push(br
+      ? `Vi o site ${lead.website} e gostaria de partilhar um Diagnóstico Digital gratuito, com medições reais de velocidade, segurança e SEO.`
+      : `Vimos o website ${lead.website} e gostaríamos de partilhar um Diagnóstico Digital gratuito, com medições reais de velocidade, segurança e SEO.`);
   } else {
-    lines.push(`Não encontrámos um website associado a ${lead.name} nas fontes públicas que consultámos. Se fizer sentido, podemos mostrar como um site rápido e otimizado para pesquisas locais ajuda a trazer novos clientes.`);
+    lines.push(br
+      ? `Não encontrei um site de ${lead.name} nas fontes públicas que consultei.`
+      : `Não encontrámos um website de ${lead.name} nas fontes públicas que consultámos.`);
+  }
+  if (presence === 'own') {
+    lines.push(br
+      ? 'Preparei um relatório curto com estes e outros pontos medidos e posso enviá-lo sem custo nem compromisso.'
+      : 'Preparámos um relatório curto com estes e outros pontos medidos e podemos enviá-lo sem custos nem compromisso.');
+  } else {
+    lines.push(br
+      ? 'Um site próprio, rápido e otimizado para buscas locais ajuda a aparecer no Google Maps e a receber contatos diretos, sem depender só das redes sociais.'
+      : 'Um website próprio, rápido e otimizado para pesquisas locais ajuda a aparecer no Google Maps e a receber contactos diretos, sem depender só das redes sociais.');
   }
   lines.push(
     '',
-    `Proposta: ${lead.service_fit}, com preço fixo e prazo em contrato.`,
-    'Faz sentido marcarmos 15 minutos esta semana?',
+    `Proposta: ${presence === 'own' || !/diagn/i.test(lead.service_fit) ? lead.service_fit : br ? 'site próprio integrado com as redes sociais e o WhatsApp' : 'website próprio integrado com as redes sociais e o WhatsApp'}, com preço fixo e prazo em contrato.`,
+    br ? 'Faz sentido conversarmos 15 minutos esta semana?' : 'Faz sentido falarmos 15 minutos esta semana?',
     '',
-    'Se preferir não receber mais contactos da UmbuLab, basta responder "não" e removemos o vosso registo.',
+    br
+      ? 'Se preferir não receber mais contatos da UmbuLab, é só responder "não" e removemos seu registro.'
+      : 'Se preferir não receber mais contactos da UmbuLab, basta responder "não" e removemos o vosso registo.',
     'Equipa UmbuLab — umbulab.com'
   );
   return lines.join('\n');

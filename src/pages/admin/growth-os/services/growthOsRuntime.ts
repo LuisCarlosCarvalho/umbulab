@@ -4812,6 +4812,28 @@ export async function prepareB2bOutreachDraft(leadId: string, language?: 'pt-PT'
   return data.lead;
 }
 
+/** Recalcula o resumo legível do diagnóstico (servidor, sem IA nem rede): medições reais ou presença pública. */
+export async function refreshB2bDiagnosticReport(leadId: string): Promise<B2bLeadRecord> {
+  const data = await callGrowthOsApi<{ lead: B2bLeadRecord }>('b2b_update_lead', {
+    method: 'POST',
+    body: { opportunity_id: leadId, refresh_diagnostic: true },
+  });
+  return data.lead;
+}
+
+/** Regista que o administrador contactou o lead manualmente (fora da plataforma). Nada é enviado. */
+export async function markB2bLeadContacted(
+  leadId: string,
+  channel: 'email' | 'whatsapp' | 'phone' | 'in_person',
+  note?: string
+): Promise<B2bLeadRecord> {
+  const data = await callGrowthOsApi<{ lead: B2bLeadRecord }>('b2b_mark_contacted', {
+    method: 'POST',
+    body: { opportunity_id: leadId, channel, note },
+  });
+  return data.lead;
+}
+
 export async function reviewB2bOutreachDraft(
   leadId: string,
   decision: 'approved' | 'rejected',

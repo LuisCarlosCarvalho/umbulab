@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { CheckCircle2, Copy, Loader2, Megaphone, Plug, RefreshCw, Square, Volume2, XCircle } from 'lucide-react';
 import type { CampaignRecord } from '../../../../types/growthOs';
 import { decideCampaign, listCampaigns } from '../services/growthOsRuntime';
@@ -51,19 +52,24 @@ export const CampaignsPanel: React.FC = () => {
   const [voiceInfo, setVoiceInfo] = useState<string | null>(null);
   const speechRef = useRef<CoordinatorSpeechController | null>(null);
 
+  const [searchParams] = useSearchParams();
+  const requestedCode = searchParams.get('campaign');
+
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
       const list = await listCampaigns();
       setCampaigns(list);
       setError(null);
-      setSelectedId((cur) => cur || list[0]?.id || null);
+      // Abre a campanha pedida pelo atalho do lead/produto (?campaign=CMP-...), senão a mais recente.
+      const requested = requestedCode ? list.find((c) => c.code === requestedCode) : null;
+      setSelectedId((cur) => requested?.id || cur || list[0]?.id || null);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [requestedCode]);
 
   useEffect(() => {
     void refresh();
