@@ -345,6 +345,7 @@ export const B2bProspectingPanel: React.FC = () => {
                   ))}
                 </ul>
               )}
+              {searching && !current && <SearchProgressBar sourceStatus={sourceStatus} searching={searching} />}
               {current && (
                 <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white/70 dark:bg-zinc-900/60 p-3 text-xs text-zinc-700 dark:text-zinc-300 space-y-1">
                   <p className="font-bold text-zinc-900 dark:text-white flex items-center gap-1.5 flex-wrap">
@@ -352,12 +353,8 @@ export const B2bProspectingPanel: React.FC = () => {
                     {current.cache === 'none'
                       ? `Consulta nova à fonte: ${(current.timing.total_ms / 1000).toFixed(1)} s`
                       : `Resultado guardado (pesquisa idêntica nas últimas 24 h): ${current.timing.total_ms} ms`}
-                    {current.cache === 'none' && current.timing.overpass_ms !== undefined && (
-                      <span className="font-normal text-zinc-500">
-                        (localização {current.timing.geocode_ms} ms{current.timing.geocode_cached ? ', em cache' : ''} • OpenStreetMap {(current.timing.overpass_ms / 1000).toFixed(1)} s via {current.timing.overpass_endpoint} • gravação {current.timing.persist_ms} ms)
-                      </span>
-                    )}
                   </p>
+                  <SearchProgressBar sourceStatus={sourceStatus} searching={searching} />
                   <p>
                     <strong>Filtros:</strong> {current.params.country === 'PT' ? 'Portugal' : 'Brasil'} • {current.params.region || '—'} • {current.params.city} • raio {current.params.radius_km} km • {sectorLabel(current.params.sector)} • máx. {current.params.max_results}
                   </p>
@@ -370,7 +367,7 @@ export const B2bProspectingPanel: React.FC = () => {
                     </p>
                   )}
                   <p>
-                    <strong>Pesquisa:</strong> {current.search_id || '—'}{current.searched_at ? ` em ${new Date(current.searched_at).toLocaleString('pt-PT')}` : ''} • Fontes: {Object.keys(sourceStatus).map((k) => (k === 'overture_maps' ? 'Overture Maps' : k === 'foursquare_os_places' ? 'Foursquare' : 'OpenStreetMap')).join(' + ') || 'OpenStreetMap'}
+                    <strong>Pesquisa:</strong> B2B-Umbulab{current.searched_at ? ` em ${new Date(current.searched_at).toLocaleString('pt-PT')}` : ''}
                   </p>
                   {current.cache !== 'none' && (
                     <button type="button" onClick={() => void runSearch(true)} disabled={searching}
@@ -513,6 +510,31 @@ export const B2bProspectingPanel: React.FC = () => {
         Dados de empresas © <a className="underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a> (ODbL) © <a className="underline" href="https://overturemaps.org" target="_blank" rel="noreferrer">Overture Maps Foundation</a> (CDLA-Permissive-2.0) e © <a className="underline" href="https://opensource.foursquare.com/os-places/" target="_blank" rel="noreferrer">Foursquare</a> (Apache-2.0). Consultas só de leitura, sem custos.
       </p>
     </section>
+  );
+};
+
+/** Barra de progresso da pesquisa: avança à medida que cada fonte termina (concluída ou com falha). */
+const SearchProgressBar: React.FC<{
+  sourceStatus: Record<string, { state: 'running' | 'done' | 'error'; detail: string }>;
+  searching: boolean;
+}> = ({ sourceStatus, searching }) => {
+  const states = Object.values(sourceStatus);
+  const total = states.length || 1;
+  const finished = states.filter((s) => s.state !== 'running').length;
+  const failed = states.filter((s) => s.state === 'error').length;
+  const pct = searching ? Math.max(8, Math.round((finished / total) * 100)) : 100;
+  const label = searching
+    ? `A pesquisar… ${finished} de ${total} fontes concluídas`
+    : failed
+      ? `Pesquisa concluída (${total - failed} de ${total} fontes responderam)`
+      : 'Pesquisa concluída';
+  return (
+    <div className="space-y-1">
+      <div className="h-2 w-full rounded-full bg-zinc-200 dark:bg-zinc-800" role="progressbar" aria-label={label} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+        <div className={`h-2 rounded-full transition-all duration-500 ${searching ? 'bg-umbu-primary animate-pulse' : failed ? 'bg-amber-500' : 'bg-emerald-500'}`} style={{ width: `${pct}%` }} />
+      </div>
+      <p className="text-[11px] text-zinc-500">{label}</p>
+    </div>
   );
 };
 
