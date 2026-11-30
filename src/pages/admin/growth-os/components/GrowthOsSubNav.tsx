@@ -93,7 +93,7 @@ export const GrowthOsSubNav: React.FC<GrowthOsSubNavProps> = ({
       <div
         role="tablist"
         aria-label="Secções do UmbuLab AI Growth OS"
-        className="hidden lg:flex lg:flex-wrap items-center gap-2 p-2 rounded-2xl bg-umbu-cardLight dark:bg-umbu-cardDark border border-zinc-200 dark:border-zinc-800"
+        className="hidden lg:flex lg:flex-wrap items-center gap-1 p-1.5 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-sm"
       >
         {sections.map((section, index) => {
           const Icon = SECTION_ICONS[section.key];
@@ -113,10 +113,12 @@ export const GrowthOsSubNav: React.FC<GrowthOsSubNavProps> = ({
               tabIndex={isActive ? 0 : -1}
               onClick={() => onSelectSection(section.key)}
               onKeyDown={(e) => handleKeyDown(e, index)}
-              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-bold whitespace-nowrap transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-umbu-primary ${
+              className={`inline-flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-semibold whitespace-nowrap transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-umbu-primary ${
                 isActive
-                  ? 'bg-umbu-primary text-white shadow-sm dark:bg-umbu-primary dark:text-white ring-1 ring-umbu-primary dark:ring-umbu-neon/40'
-                  : 'text-zinc-700 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:text-white dark:hover:bg-zinc-800/80'
+                  ? 'bg-zinc-900 text-white shadow-md dark:bg-umbu-neon dark:text-zinc-950'
+                  : section.key === 'autopilot'
+                    ? 'text-umbu-primary hover:bg-emerald-50 dark:text-umbu-neon dark:hover:bg-emerald-950/40'
+                    : 'text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-zinc-800/80'
               }`}
             >
               <Icon size={16} className="shrink-0" aria-hidden="true" />

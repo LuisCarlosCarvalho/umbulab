@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Sparkles, Loader2, Mic, Rocket } from 'lucide-react';
+import { Activity, Bot, CheckCircle2, Loader2, Mic, Plug, Rocket, Sparkles } from 'lucide-react';
 import {
   GrowthOsCurrency,
   GrowthOsSection,
@@ -118,90 +118,108 @@ export const GrowthOsShell: React.FC<GrowthOsShellProps> = ({
   const readyRealAgentsCount = state.agents.filter(
     (a) => a.status !== 'paused' && connectedProviderKeys.has(a.preferred_provider)
   ).length;
+  const isPaused = state.system_controls.pause_new_executions;
+  const pendingApprovalsCount = state.approvals.filter((a) => a.status === 'awaiting_approval').length;
+  const liveMissionsCount = state.missions.filter((m) => m.adapter_mode === 'live_provider_api').length;
+  const connectedIntegrationsCount = state.integrations.filter((i) => i.status === 'connected').length;
 
   return (
-    <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-umbu-light dark:bg-umbu-dark text-zinc-900 dark:text-zinc-100 p-3 sm:p-5 lg:p-6 space-y-5 sm:space-y-6 transition-colors duration-200">
-      {/* Banner Permanente de Transparência Operacional */}
-      <GrowthOsStatusBanner />
+    <div className="rounded-3xl bg-umbu-light dark:bg-umbu-dark text-zinc-900 dark:text-zinc-100 p-2 sm:p-4 lg:p-5 space-y-5 transition-colors duration-200">
+      {/* Cabeçalho do módulo: título da área, estado e ações rápidas */}
+      <header className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-zinc-950 via-zinc-900 to-emerald-950 p-5 sm:p-7 text-white shadow-xl ring-1 ring-white/10">
+        <div aria-hidden="true" className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-umbu-neon/20 blur-3xl" />
+        <div aria-hidden="true" className="pointer-events-none absolute -bottom-32 left-1/3 h-72 w-72 rounded-full bg-emerald-500/10 blur-3xl" />
 
-      {/* Cabeçalho do Módulo com Comandos Claros */}
-      <header className="flex flex-col 2xl:flex-row 2xl:items-center justify-between gap-4 pb-4 border-b border-zinc-200 dark:border-zinc-800">
-        <div className="space-y-2 min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider bg-umbu-primary/15 text-umbu-primary dark:bg-umbu-primary/25 dark:text-umbu-neon">
-              <Sparkles size={13} className="shrink-0" aria-hidden="true" />
-              UmbuLab AI Growth OS
-            </span>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-zinc-200/80 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200">
-              {configuredAgentsCount}/10 Agentes Configurados
-            </span>
-            <span
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${
-                readyRealAgentsCount > 0
-                  ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
-                  : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
-              }`}
-            >
-              {readyRealAgentsCount > 0
-                ? `${readyRealAgentsCount} Prontos com API Real`
-                : 'Modo de Teste Simulado (Ligue uma API para execução externa)'}
-            </span>
-          </div>
-          <h2 className="text-xl sm:text-2xl font-extrabold text-zinc-900 dark:text-white tracking-tight">
-            {currentMeta.title}
-          </h2>
-          <p className="text-sm text-zinc-600 dark:text-zinc-300 max-w-3xl leading-relaxed">
-            {currentMeta.description}
-          </p>
-        </div>
-
-        {/* Barra de Ações Rápidas + Seletor de Moeda */}
-        <div className="flex flex-wrap items-center gap-2.5 self-start 2xl:self-center 2xl:shrink-0">
-          <button
-            type="button"
-            onClick={() => setShowVoiceCoordinator(true)}
-            className="inline-flex items-center gap-2 rounded-xl border border-blue-500/40 bg-blue-600/10 px-3.5 py-2 text-xs sm:text-sm font-bold text-blue-700 hover:bg-blue-600/20 dark:border-blue-400/40 dark:bg-blue-500/20 dark:text-blue-200 transition-colors"
-          >
-            <Mic className="h-4 w-4" />
-            <span>Falar com Coordenador (Voz / Chat)</span>
-          </button>
-
-          <button
-            type="button"
-            disabled={launchingProof}
-            onClick={handleQuickLaunchProofMission}
-            className="inline-flex items-center gap-2 rounded-xl bg-umbu-primary px-3.5 py-2 text-xs sm:text-sm font-bold text-white shadow-sm hover:opacity-95 disabled:opacity-50 transition-all"
-          >
-            <Rocket className="h-4 w-4" />
-            <span>
-              {launchingProof
-                ? 'A executar missão...'
-                : 'Executar Missão de Teste: Oportunidades'}
-            </span>
-          </button>
-
-          <div className="flex flex-wrap items-center gap-1 bg-umbu-cardLight dark:bg-umbu-cardDark border border-zinc-200 dark:border-zinc-800 rounded-xl p-1">
-            <span className="text-xs font-bold text-zinc-600 dark:text-zinc-400 px-2">
-              Moeda:
-            </span>
-            {CURRENCY_OPTIONS.map((curr) => (
-              <button
-                key={curr}
-                type="button"
-                aria-pressed={selectedCurrency === curr}
-                onClick={() => setSelectedCurrency(curr)}
-                className={`px-2.5 py-1 rounded-lg text-xs font-extrabold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-umbu-primary ${
-                  selectedCurrency === curr
-                    ? 'bg-umbu-primary text-white shadow-sm'
-                    : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+        <div className="relative flex flex-col xl:flex-row xl:items-start justify-between gap-5">
+          <div className="space-y-2 min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[11px] font-extrabold uppercase tracking-widest text-umbu-neon ring-1 ring-white/15">
+                <Sparkles size={13} aria-hidden="true" /> UmbuLab AI Growth OS
+              </span>
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-bold ring-1 ${
+                  isPaused
+                    ? 'bg-red-500/15 text-red-200 ring-red-400/30'
+                    : readyRealAgentsCount > 0
+                      ? 'bg-emerald-500/15 text-emerald-200 ring-emerald-400/30'
+                      : 'bg-amber-500/15 text-amber-200 ring-amber-400/30'
                 }`}
               >
-                {curr}
-              </button>
-            ))}
+                <span className={`h-1.5 w-1.5 rounded-full ${isPaused ? 'bg-red-400' : readyRealAgentsCount > 0 ? 'bg-emerald-400' : 'bg-amber-400'}`} aria-hidden="true" />
+                {isPaused ? 'Pausado (kill-switch)' : readyRealAgentsCount > 0 ? `${readyRealAgentsCount} agentes com IA real` : 'Modo de testes • IA paga desligada'}
+              </span>
+            </div>
+            <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight !text-white">{currentMeta.title}</h2>
+            <p className="max-w-3xl text-sm leading-relaxed text-zinc-300">{currentMeta.description}</p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 xl:justify-end xl:max-w-md">
+            <button
+              type="button"
+              onClick={() => setShowVoiceCoordinator(true)}
+              className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-zinc-900 shadow-sm transition hover:bg-zinc-100"
+            >
+              <Mic className="h-4 w-4" /> Falar com o Diretor
+            </button>
+            <button
+              type="button"
+              disabled={launchingProof}
+              onClick={handleQuickLaunchProofMission}
+              className="inline-flex items-center gap-2 rounded-xl bg-white/10 px-4 py-2.5 text-sm font-bold text-white ring-1 ring-white/20 transition hover:bg-white/15 disabled:opacity-50"
+            >
+              <Rocket className="h-4 w-4" /> {launchingProof ? 'A executar…' : 'Missão de teste'}
+            </button>
+            <div className="flex items-center gap-1 rounded-xl bg-white/10 p-1 ring-1 ring-white/15" role="group" aria-label="Moeda">
+              {CURRENCY_OPTIONS.map((curr) => (
+                <button
+                  key={curr}
+                  type="button"
+                  aria-pressed={selectedCurrency === curr}
+                  onClick={() => setSelectedCurrency(curr)}
+                  className={`rounded-lg px-2.5 py-1.5 text-xs font-extrabold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-umbu-neon ${
+                    selectedCurrency === curr ? 'bg-umbu-neon text-zinc-950' : 'text-zinc-200 hover:bg-white/10'
+                  }`}
+                >
+                  {curr}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
+
+        {/* Indicadores reais (Supabase) */}
+        <div className="relative mt-6 grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {[
+            { icon: Bot, label: 'Agentes ativos', value: `${configuredAgentsCount}/10`, hint: 'equipa disponível' },
+            { icon: Activity, label: 'Missões', value: String(state.missions.length), hint: `${liveMissionsCount} com IA real • ${state.missions.length - liveMissionsCount} por regras/testes` },
+            { icon: CheckCircle2, label: 'Aprovações pendentes', value: String(pendingApprovalsCount), hint: pendingApprovalsCount ? 'à espera da sua decisão' : 'nada pendente', onClick: () => handleSelectSection('tasks_approvals') },
+            { icon: Plug, label: 'Integrações ligadas', value: `${connectedIntegrationsCount}/${state.integrations.length || 13}`, hint: 'testadas no servidor', onClick: () => handleSelectSection('settings') },
+          ].map((kpi) => {
+            const Icon = kpi.icon;
+            const body = (
+              <>
+                <p className="flex items-center gap-2 text-xs font-semibold text-zinc-300">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/10 text-umbu-neon"><Icon size={15} aria-hidden="true" /></span>
+                  {kpi.label}
+                </p>
+                <p className="mt-2 text-2xl font-extrabold tracking-tight !text-white">{kpi.value}</p>
+                <p className="text-[11px] text-zinc-400">{kpi.hint}</p>
+              </>
+            );
+            return kpi.onClick ? (
+              <button key={kpi.label} type="button" onClick={kpi.onClick}
+                className="rounded-2xl bg-white/[0.06] p-4 text-left ring-1 ring-white/10 backdrop-blur transition hover:bg-white/[0.1] focus:outline-none focus-visible:ring-2 focus-visible:ring-umbu-neon">
+                {body}
+              </button>
+            ) : (
+              <div key={kpi.label} className="rounded-2xl bg-white/[0.06] p-4 ring-1 ring-white/10 backdrop-blur">{body}</div>
+            );
+          })}
+        </div>
       </header>
+
+      {/* Transparência operacional: como funciona / kill-switch */}
+      <GrowthOsStatusBanner />
 
       {/* Sub-navegação acessível das 9 áreas */}
       <GrowthOsSubNav

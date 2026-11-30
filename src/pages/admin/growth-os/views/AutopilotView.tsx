@@ -156,7 +156,7 @@ const AutopilotView: React.FC = () => {
       </section>
 
       {/* Passo 1 */}
-      <section className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white/70 dark:bg-zinc-900/60 p-4 sm:p-5 space-y-3">
+      <section className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-sm p-5 sm:p-6 space-y-3">
         <StepHeader n={1} title="O que procura?" active={stage === 1} done={stage > 1} />
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label className="space-y-1">
@@ -206,7 +206,7 @@ const AutopilotView: React.FC = () => {
       </section>
 
       {/* Passo 2 */}
-      <section className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white/70 dark:bg-zinc-900/60 p-4 sm:p-5 space-y-3">
+      <section className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-sm p-5 sm:p-6 space-y-3">
         <StepHeader n={2} title="A equipa trabalha por si" active={stage === 2} done={stage > 2} />
         {!run ? (
           <p className="text-sm text-zinc-600 dark:text-zinc-400">Quando carregar em "Começar", verá aqui o que cada especialista está a fazer, em tempo real.</p>
@@ -240,7 +240,7 @@ const AutopilotView: React.FC = () => {
       </section>
 
       {/* Passo 3 */}
-      <section className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white/70 dark:bg-zinc-900/60 p-4 sm:p-5 space-y-3">
+      <section className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-sm p-5 sm:p-6 space-y-3">
         <StepHeader n={3} title="Reveja e decida" active={stage === 3} done={run?.status === 'completed'} />
         {stage < 3 ? (
           <p className="text-sm text-zinc-600 dark:text-zinc-400">Aqui aparecem os negócios prontos. Para cada um verá o diagnóstico e a mensagem, e decide com um clique.</p>
@@ -333,7 +333,7 @@ const AutopilotView: React.FC = () => {
       </section>
 
       {history.length > 0 && (
-        <section className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white/70 dark:bg-zinc-900/60 p-4 sm:p-5 space-y-2">
+        <section className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-sm p-5 sm:p-6 space-y-2">
           <h3 className="font-extrabold text-zinc-900 dark:text-white">Execuções anteriores</h3>
           <ul className="space-y-1.5 text-sm">
             {history.map((h) => (
