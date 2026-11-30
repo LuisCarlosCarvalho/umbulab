@@ -118,7 +118,7 @@ export function AdminDashboard() {
           const next = new URLSearchParams(prev);
           next.set('tab', 'growth_os');
           if (!isValidGrowthOsSection(next.get('section'))) {
-            next.set('section', 'overview');
+            next.set('section', 'autopilot');
           }
           return next;
         },

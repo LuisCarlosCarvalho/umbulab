@@ -473,7 +473,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               <div>
                 <div className="flex items-center justify-between gap-2 mb-1.5">
                   <span className="text-xs font-extrabold uppercase tracking-wider text-umbu-primary dark:text-umbu-secondary">
-                    Área 0{sec.step_number}
+                    {sec.step_number ? `Área 0${sec.step_number}` : "Comece aqui"}
                   </span>
                   <ArrowRight
                     size={15}

@@ -9,6 +9,7 @@ import {
   Wallet,
   BarChart2,
   Sliders,
+  Rocket,
 } from 'lucide-react';
 import { GrowthOsSection, GrowthOsSectionMeta } from '../../../../types/growthOs';
 
@@ -19,6 +20,7 @@ interface GrowthOsSubNavProps {
 }
 
 const SECTION_ICONS: Record<GrowthOsSection, React.ElementType> = {
+  autopilot: Rocket,
   overview: LayoutGrid,
   agents: Bot,
   opportunities: Radar,
@@ -81,7 +83,7 @@ export const GrowthOsSubNav: React.FC<GrowthOsSubNavProps> = ({
               value={section.key}
               className="bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100"
             >
-              {section.step_number}. {section.short_label}
+              {section.step_number ? `${section.step_number}. ` : '★ '}{section.short_label}
             </option>
           ))}
         </select>

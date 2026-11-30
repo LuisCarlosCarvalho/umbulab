@@ -4,6 +4,7 @@
  */
 
 export const GROWTH_OS_SECTION_KEYS = [
+  'autopilot',
   'overview',
   'agents',
   'opportunities',
@@ -23,7 +24,7 @@ export function isValidGrowthOsSection(value: string | null | undefined): value 
 }
 
 export function parseGrowthOsSection(value: string | null | undefined): GrowthOsSection {
-  return isValidGrowthOsSection(value) ? value : 'overview';
+  return isValidGrowthOsSection(value) ? value : 'autopilot';
 }
 
 export type GrowthOsCurrency = 'EUR' | 'BRL' | 'USD';

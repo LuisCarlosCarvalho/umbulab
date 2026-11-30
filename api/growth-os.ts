@@ -1908,6 +1908,107 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(200).json({ ok: true, mission_id: mission.id, code, steps: pkg.steps.length, duration_ms: Date.now() - t0 });
     }
 
+    // -----------------------------------------------------------------------
+    // Piloto automático: registo persistente de cada execução (pedido, conversa
+    // entre agentes, leads tratados e campanhas). As ações reais correm pelas
+    // rotas existentes (pesquisa, diagnóstico, rascunho, campanha); aqui só se
+    // guarda o histórico para consulta posterior. Nada é enviado nem publicado.
+    // -----------------------------------------------------------------------
+    if (action === 'autopilot_save' && req.method === 'POST') {
+      const supabase = getServiceSupabase();
+      if (!supabase) return res.status(503).json({ ok: false, error: 'Supabase service_role não configurado.' });
+      const str = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');
+      const inputRaw = (body.input || {}) as Record<string, unknown>;
+      const input = {
+        country: inputRaw.country === 'BR' ? 'BR' : 'PT',
+        city: str(inputRaw.city, 80),
+        sector: str(inputRaw.sector, 40),
+        sector_label: str(inputRaw.sector_label, 80),
+        max_leads: Math.min(10, Math.max(1, Number(inputRaw.max_leads) || 5)),
+      };
+      const runStatus = ['running', 'ready_for_review', 'completed', 'failed'].includes(String(body.status)) ? String(body.status) : 'running';
+      const log = (Array.isArray(body.log) ? body.log : []).slice(-200).map((e: Record<string, unknown>) => ({
+        at: str(e.at, 40),
+        agent: str(e.agent, 40),
+        text: str(e.text, 600),
+        level: ['info', 'ok', 'warning', 'error'].includes(String(e.level)) ? String(e.level) : 'info',
+      }));
+      const items = (Array.isArray(body.items) ? body.items : []).slice(0, 10).map((e: Record<string, unknown>) => ({
+        lead_id: str(e.lead_id, 60),
+        name: str(e.name, 160),
+        campaign_code: e.campaign_code ? str(e.campaign_code, 20) : null,
+        campaign_id: e.campaign_id ? str(e.campaign_id, 60) : null,
+        decision: ['pending', 'approved', 'rejected'].includes(String(e.decision)) ? String(e.decision) : 'pending',
+      }));
+      const progress = Math.min(100, Math.max(0, Math.round(Number(body.progress) || 0)));
+      const missionStatus = runStatus === 'running' ? 'running' : runStatus === 'failed' ? 'failed' : runStatus === 'completed' ? 'completed' : 'waiting_approval';
+      const summary = str(body.summary, 600) || null;
+      const nowIso = new Date().toISOString();
+
+      if (body.mission_id) {
+        const { data: existing } = await supabase.from('ai_missions').select('id, code, metadata').eq('id', String(body.mission_id)).maybeSingle();
+        if (!existing || (existing.metadata as Record<string, unknown>)?.kind !== 'autopilot') {
+          return res.status(404).json({ ok: false, error: 'Execução do piloto automático não encontrada.' });
+        }
+        const { error } = await supabase
+          .from('ai_missions')
+          .update({
+            status: missionStatus,
+            progress_percent: progress,
+            result_summary: summary,
+            updated_at: nowIso,
+            completed_at: runStatus === 'completed' || runStatus === 'failed' ? nowIso : null,
+            metadata: { ...(existing.metadata as Record<string, unknown>), input, run_status: runStatus, log, items },
+          })
+          .eq('id', existing.id);
+        if (error) return res.status(500).json({ ok: false, error: `AUTOPILOT_SAVE_FAILED: ${error.message}` });
+        return res.status(200).json({ ok: true, mission_id: existing.id, code: existing.code });
+      }
+
+      const { data: ctrl } = await supabase.from('ai_system_controls').select('pause_new_executions').eq('control_key', 'global').maybeSingle();
+      if (ctrl?.pause_new_executions) {
+        return res.status(423).json({ ok: false, error: 'KILL_SWITCH_ACTIVE: novas execuções pausadas pelo Controlo de Emergência Global.' });
+      }
+      const year = new Date().getFullYear();
+      const { count } = await supabase.from('ai_missions').select('id', { count: 'exact', head: true }).like('code', `AUT-${year}-%`);
+      const code = `AUT-${year}-${String((count || 0) + 1).padStart(3, '0')}`;
+      const { data: created, error: cErr } = await supabase
+        .from('ai_missions')
+        .insert({
+          code,
+          title: `Piloto automático — ${input.sector_label || input.sector} em ${input.city}`,
+          objective: `Encontrar até ${input.max_leads} negócios (${input.sector_label || input.sector}) em ${input.city}, diagnosticar, preparar mensagem e campanha, e deixar tudo para aprovação humana.`,
+          status: missionStatus,
+          mission_type: 'lead_scraping',
+          assigned_agents: ['ops_director', 'b2b_prospector', 'commercial_analyst', 'marketing_seo', 'creative_director', 'traffic_manager', 'finance_analyst', 'quality_auditor'],
+          budget_cap_cents: 0,
+          spent_amount_cents: 0,
+          currency_code: input.country === 'BR' ? 'BRL' : 'EUR',
+          progress_percent: progress,
+          created_by: auth.userId || null,
+          started_at: nowIso,
+          result_summary: summary,
+          metadata: { kind: 'autopilot', input, run_status: runStatus, log, items, generation: 'rules_factual_v1' },
+        })
+        .select('id, code')
+        .single();
+      if (cErr || !created) return res.status(500).json({ ok: false, error: `AUTOPILOT_CREATE_FAILED: ${cErr?.message}` });
+      return res.status(200).json({ ok: true, mission_id: created.id, code: created.code });
+    }
+
+    if (action === 'autopilot_list') {
+      const supabase = getServiceSupabase();
+      if (!supabase) return res.status(503).json({ ok: false, error: 'Supabase service_role não configurado.' });
+      const { data, error } = await supabase
+        .from('ai_missions')
+        .select('id, code, title, status, progress_percent, result_summary, metadata, created_at, updated_at')
+        .eq('metadata->>kind', 'autopilot')
+        .order('created_at', { ascending: false })
+        .limit(20);
+      if (error) return res.status(500).json({ ok: false, error: `AUTOPILOT_QUERY_FAILED: ${error.message}` });
+      return res.status(200).json({ ok: true, runs: data || [] });
+    }
+
     if (action === 'campaign_list') {
       const supabase = getServiceSupabase();
       if (!supabase) return res.status(503).json({ ok: false, error: 'Supabase service_role não configurado.' });

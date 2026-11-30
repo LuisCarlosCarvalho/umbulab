@@ -15,6 +15,13 @@ import {
 
 export const GROWTH_OS_SECTIONS_META: GrowthOsSectionMeta[] = [
   {
+    key: 'autopilot',
+    short_label: 'Piloto automático',
+    title: 'Piloto automático',
+    description: 'Comece aqui: diga o tipo de negócio e a cidade; a equipa de agentes faz o trabalho e só pede a sua decisão final.',
+    step_number: 0,
+  },
+  {
     key: 'overview',
     short_label: 'Visão Geral',
     title: 'Visão Geral AI Growth OS',

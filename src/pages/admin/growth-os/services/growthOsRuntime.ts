@@ -4702,7 +4702,7 @@ export async function sendCoordinatorMessage(
 // Fonte: OpenStreetMap (servidor). Persistência: public.ai_opportunities.
 // =============================================================================
 
-async function callGrowthOsApi<T>(action: string, init?: { method?: 'GET' | 'POST'; body?: unknown; signal?: AbortSignal }): Promise<T> {
+export async function callGrowthOsApi<T>(action: string, init?: { method?: 'GET' | 'POST'; body?: unknown; signal?: AbortSignal }): Promise<T> {
   const token = await getAccessToken();
   if (!token) throw new Error('Sessão de administrador inválida. Inicie sessão novamente.');
   let resp: Response;
