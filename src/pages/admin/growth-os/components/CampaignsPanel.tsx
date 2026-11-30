@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { CheckCircle2, Copy, Loader2, Megaphone, Plug, RefreshCw, Square, Volume2, XCircle } from 'lucide-react';
 import type { CampaignRecord } from '../../../../types/growthOs';
 import { decideCampaign, listCampaigns } from '../services/growthOsRuntime';
-import { CoordinatorSpeechController, loadVoicePreferences } from '../utils/coordinatorVoiceEngine';
+import { CoordinatorSpeechController, loadVoicePreferences, naturalVoiceHint } from '../utils/coordinatorVoiceEngine';
 import { showToast } from '../../../../components/ui/Toast';
 
 const AGENT_LABEL: Record<string, string> = {
@@ -102,7 +102,7 @@ export const CampaignsPanel: React.FC = () => {
     const r = speechRef.current.speak(selected.voice_summary, prefs, `campaign-${selected.id}-${Date.now()}`);
     setVoiceInfo(
       r.spoken
-        ? `Voz ativa: ${r.selectedVoice ? `${r.selectedVoice.name} (${r.selectedVoice.quality_label})` : 'voz do sistema'} • ${prefs.locale}`
+        ? `Voz ativa: ${r.selectedVoice ? `${r.selectedVoice.name} (${r.selectedVoice.quality_label})` : 'voz do sistema'} • ${prefs.locale}${naturalVoiceHint(r.selectedVoice) ? ` — ${naturalVoiceHint(r.selectedVoice)}` : ''}`
         : `Não foi possível falar: ${r.reason}`
     );
   };

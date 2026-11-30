@@ -186,12 +186,13 @@ export function selectBestVoiceForPreferences(
   const sameLocale = catalog.filter((v) => v.normalized_locale === prefs.locale);
   const pool = sameLocale.length > 0 ? sameLocale : catalog;
 
-  // 2. Priorizar voz Neural/Natural do género pedido
-  const neuralWithGender = pool.find(
-    (v) =>
-      (v.quality_tier === 'neural_natural' || v.quality_tier === 'enhanced') &&
-      v.inferred_gender === prefs.preferred_gender
-  );
+  // 2. Priorizar voz Neural/Natural (ex.: Microsoft Online Natural no Edge) do género pedido,
+  //    e só depois vozes cloud/aprimoradas (ex.: Google no Chrome), que soam menos humanas.
+  const naturalWithGender = pool.find((v) => v.quality_tier === 'neural_natural' && v.inferred_gender === prefs.preferred_gender);
+  if (naturalWithGender) return naturalWithGender;
+  const anyNatural = pool.find((v) => v.quality_tier === 'neural_natural');
+  if (anyNatural) return anyNatural;
+  const neuralWithGender = pool.find((v) => v.quality_tier === 'enhanced' && v.inferred_gender === prefs.preferred_gender);
   if (neuralWithGender) return neuralWithGender;
 
   // 3. Priorizar qualquer voz Neural/Natural no idioma pedido (melhor qualidade que voz local robótica)
@@ -205,6 +206,15 @@ export function selectBestVoiceForPreferences(
   if (localWithGender) return localWithGender;
 
   return pool[0];
+}
+
+/**
+ * Aviso quando só há voz robótica do sistema: o Microsoft Edge oferece gratuitamente vozes
+ * neurais naturais (pt-BR Francisca/Antonio/Thalita, pt-PT Raquel/Duarte) através da mesma API do browser.
+ */
+export function naturalVoiceHint(voice: { quality_tier: string } | null | undefined): string | null {
+  if (voice && voice.quality_tier === 'neural_natural') return null;
+  return 'Esta voz é a do sistema e soa artificial. Para uma voz natural gratuita, abra o painel no Microsoft Edge (vozes neurais Francisca/Antonio em pt-BR e Raquel/Duarte em pt-PT).';
 }
 
 /**
