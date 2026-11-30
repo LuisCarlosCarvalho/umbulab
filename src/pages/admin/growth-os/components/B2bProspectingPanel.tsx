@@ -53,7 +53,7 @@ const inputCls =
   'w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-sm text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-umbu-primary';
 
 /**
- * Prospeção B2B real: pesquisa empresas no OpenStreetMap (fonte pública), grava os leads no
+ * Prospeção B2B real: pesquisa empresas em bases de dados públicas (multifonte), grava os leads no
  * Supabase, qualifica com sinais observados e encaminha para Diagnóstico Digital e rascunho de
  * abordagem — sempre com aprovação humana e sem envio automático.
  */
@@ -72,7 +72,7 @@ export const B2bProspectingPanel: React.FC = () => {
   const [history, setHistory] = useState<B2bSearchHistoryItem[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [current, setCurrent] = useState<B2bSearchResponse | null>(null);
-  const [sourcesOn, setSourcesOn] = useState<{ overture_maps: boolean; foursquare_os_places: boolean; openstreetmap: boolean }>({ overture_maps: true, foursquare_os_places: true, openstreetmap: true });
+  const [sourcesOn] = useState<{ overture_maps: boolean; foursquare_os_places: boolean; openstreetmap: boolean }>({ overture_maps: true, foursquare_os_places: true, openstreetmap: true });
   const [sourceStatus, setSourceStatus] = useState<Record<string, { state: 'running' | 'done' | 'error'; detail: string }>>({});
   const [currentError, setCurrentError] = useState<string | null>(null);
   const [view, setView] = useState<'current' | 'base'>('current');
@@ -149,8 +149,8 @@ export const B2bProspectingPanel: React.FC = () => {
                 detail: `${r.leads.length} empresas • ${r.cache === 'none' ? `${(r.timing.total_ms / 1000).toFixed(1)} s${r.timing.overpass_endpoint ? ` (${r.timing.overpass_endpoint})` : ''}` : `em cache (${r.timing.total_ms} ms)`}`,
               },
             }));
-          } catch (err) {
-            setSourceStatus((st) => ({ ...st, [src]: { state: 'error', detail: err instanceof Error ? err.message : String(err) } }));
+          } catch {
+            setSourceStatus((st) => ({ ...st, [src]: { state: 'error', detail: 'sem resposta' } }));
           }
         })
       );
@@ -203,7 +203,7 @@ export const B2bProspectingPanel: React.FC = () => {
             Prospeção B2B Real
           </h3>
           <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
-            Dados reais • OpenStreetMap
+            Dados reais
           </span>
           <span className="rounded-full bg-zinc-200 px-2.5 py-0.5 text-xs font-bold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
             Agente: b2b_prospector
@@ -212,13 +212,13 @@ export const B2bProspectingPanel: React.FC = () => {
         <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white/70 dark:bg-zinc-900/60 p-3 text-xs sm:text-sm text-zinc-700 dark:text-zinc-300 leading-relaxed">
           <p className="font-bold text-zinc-900 dark:text-white mb-1">Como funciona:</p>
           <ol className="list-decimal pl-5 space-y-0.5">
-            <li>Escolhe a região, o setor e o serviço que quer vender. O sistema pesquisa empresas reais no OpenStreetMap (fonte pública e gratuita).</li>
+            <li>Escolhe a região, o setor e o serviço que quer vender. O sistema pesquisa empresas reais em várias bases de dados públicas ao mesmo tempo.</li>
             <li>Cada empresa fica guardada no Supabase com a fonte, a data da consulta e uma pontuação explicada — só com sinais observados.</li>
             <li>Se a empresa tiver website, pode enviá-la para o Diagnóstico Digital (commercial_analyst, teto €0,10).</li>
             <li>O b2b_prospector prepara um rascunho de abordagem com factos verificados. Nada é enviado: o rascunho aguarda a sua aprovação.</li>
           </ol>
           <p className="mt-1.5 text-xs opacity-80">
-            Não inventamos contactos nem websites. "Sem website no OpenStreetMap" não prova que a empresa não tenha site — confirme antes de contactar (RGPD/LGPD).
+            Não inventamos contactos nem websites. "Website não identificado" não prova que a empresa não tenha site — confirme antes de contactar (RGPD/LGPD).
           </p>
         </div>
       </div>
@@ -263,21 +263,6 @@ export const B2bProspectingPanel: React.FC = () => {
           <span>Máx. resultados</span>
           <input className={inputCls} type="number" min={1} max={50} value={form.max_results} onChange={(e) => setForm({ ...form, max_results: Number(e.target.value) })} />
         </label>
-        <fieldset className="col-span-2 md:col-span-4 xl:col-span-8 flex flex-wrap gap-3 text-xs text-zinc-700 dark:text-zinc-300">
-          <legend className="font-bold text-zinc-600 dark:text-zinc-400 mb-1">Fontes (consultadas em paralelo)</legend>
-          <label className="inline-flex items-center gap-1.5">
-            <input type="checkbox" checked={sourcesOn.overture_maps} onChange={(e) => setSourcesOn({ ...sourcesOn, overture_maps: e.target.checked })} />
-            Overture Maps (negócios locais, rápido após a 1.ª pesquisa na região)
-          </label>
-          <label className="inline-flex items-center gap-1.5">
-            <input type="checkbox" checked={sourcesOn.foursquare_os_places} onChange={(e) => setSourcesOn({ ...sourcesOn, foursquare_os_places: e.target.checked })} />
-            Foursquare (negócios locais com data de atualização, rápido após a 1.ª pesquisa)
-          </label>
-          <label className="inline-flex items-center gap-1.5">
-            <input type="checkbox" checked={sourcesOn.openstreetmap} onChange={(e) => setSourcesOn({ ...sourcesOn, openstreetmap: e.target.checked })} />
-            OpenStreetMap (servidores públicos, 20–45 s)
-          </label>
-        </fieldset>
         <div className="col-span-2 md:col-span-4 xl:col-span-8 flex flex-wrap gap-2">
           <button
             type="submit"
@@ -285,7 +270,7 @@ export const B2bProspectingPanel: React.FC = () => {
             className="flex-1 min-w-[220px] inline-flex items-center justify-center gap-2 rounded-xl bg-umbu-primary px-4 py-2.5 text-sm font-bold text-white hover:opacity-95 disabled:opacity-60"
           >
             {searching ? <Loader2 size={16} className="animate-spin" /> : <Search size={16} />}
-            {searching ? `A pesquisar nas fontes selecionadas… ${elapsed} s` : 'Pesquisar empresas reais'}
+            {searching ? `A pesquisar… ${elapsed} s` : 'Pesquisar empresas reais'}
           </button>
           {searching && (
             <button
@@ -299,7 +284,7 @@ export const B2bProspectingPanel: React.FC = () => {
         </div>
         {searching && (
           <p className="col-span-2 md:col-span-4 xl:col-span-8 text-xs text-zinc-600 dark:text-zinc-400" role="status">
-            Pesquisas novas dependem dos servidores públicos do OpenStreetMap (normalmente 20–45 s). Uma pesquisa idêntica nas últimas 24 h abre em menos de 1 s.
+            Pesquisas novas demoram normalmente até 45 s. Uma pesquisa idêntica nas últimas 24 h abre em menos de 1 s.
           </p>
         )}
       </form>
@@ -335,23 +320,13 @@ export const B2bProspectingPanel: React.FC = () => {
                   Ainda não fez nenhuma pesquisa nesta sessão. Os resultados aparecem aqui — apenas os da pesquisa atual. As pesquisas anteriores estão em "Base de leads".
                 </p>
               )}
-              {Object.keys(sourceStatus).length > 0 && (
-                <ul className="rounded-xl border border-zinc-200 dark:border-zinc-800 p-2 text-xs space-y-1" aria-label="Progresso por fonte">
-                  {Object.entries(sourceStatus).map(([k, v]) => (
-                    <li key={k} className="flex items-start gap-1.5">
-                      {v.state === 'running' ? <Loader2 size={12} className="animate-spin mt-0.5" /> : v.state === 'done' ? <CheckCircle2 size={12} className="text-emerald-600 mt-0.5" /> : <XCircle size={12} className="text-red-600 mt-0.5" />}
-                      <span><strong>{k === 'overture_maps' ? 'Overture Maps' : k === 'foursquare_os_places' ? 'Foursquare' : 'OpenStreetMap'}:</strong> {v.detail}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
               {searching && !current && <SearchProgressBar sourceStatus={sourceStatus} searching={searching} />}
               {current && (
                 <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white/70 dark:bg-zinc-900/60 p-3 text-xs text-zinc-700 dark:text-zinc-300 space-y-1">
                   <p className="font-bold text-zinc-900 dark:text-white flex items-center gap-1.5 flex-wrap">
                     <Clock size={13} aria-hidden="true" />
                     {current.cache === 'none'
-                      ? `Consulta nova à fonte: ${(current.timing.total_ms / 1000).toFixed(1)} s`
+                      ? `Pesquisa nova: ${(current.timing.total_ms / 1000).toFixed(1)} s`
                       : `Resultado guardado (pesquisa idêntica nas últimas 24 h): ${current.timing.total_ms} ms`}
                   </p>
                   <SearchProgressBar sourceStatus={sourceStatus} searching={searching} />
@@ -363,7 +338,7 @@ export const B2bProspectingPanel: React.FC = () => {
                   )}
                   {current.stats && (
                     <p>
-                      <strong>Validação no servidor:</strong> {current.stats.returned_by_source} devolvidos pela fonte → {current.stats.excluded_other_sector} fora do setor, {current.stats.excluded_outside_radius} fora do raio, {current.stats.excluded_duplicates} repetidos excluídos → {current.stats.kept} apresentados.
+                      <strong>Validação no servidor:</strong> {current.stats.returned_by_source} encontrados → {current.stats.excluded_other_sector} fora do setor, {current.stats.excluded_outside_radius} fora do raio, {current.stats.excluded_duplicates} repetidos excluídos → {current.stats.kept} apresentados.
                     </p>
                   )}
                   <p>
@@ -372,14 +347,14 @@ export const B2bProspectingPanel: React.FC = () => {
                   {current.cache !== 'none' && (
                     <button type="button" onClick={() => void runSearch(true)} disabled={searching}
                       className="mt-1 inline-flex items-center gap-1 rounded-lg border border-zinc-300 dark:border-zinc-700 px-2 py-1 font-bold disabled:opacity-50">
-                      <RefreshCw size={12} /> Atualizar da fonte
+                      <RefreshCw size={12} /> Atualizar pesquisa
                     </button>
                   )}
                 </div>
               )}
               {current && current.leads.length === 0 && (
                 <p className="rounded-xl border border-dashed border-zinc-300 dark:border-zinc-700 p-4 text-sm text-zinc-600 dark:text-zinc-400">
-                  A fonte não tem empresas deste setor dentro do raio indicado. Nenhum resultado foi inventado — experimente aumentar o raio.
+                  Não há empresas deste setor dentro do raio indicado. Nenhum resultado foi inventado — experimente aumentar o raio.
                 </p>
               )}
             </div>
@@ -445,11 +420,8 @@ export const B2bProspectingPanel: React.FC = () => {
                       <span className={`rounded-full px-2 py-0.5 ${s.website_kind === 'own' || (!s.website_kind && s.website) ? 'bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300' : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'}`}>
                         {s.website_kind === 'social_only' ? 'Só redes sociais' : s.website_kind === 'aggregator' ? 'Página de agregador' : s.website ? 'Tem website' : 'Website não identificado'}
                       </span>
-                      <span className="rounded-full px-2 py-0.5 bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
-                        {(s.sources?.map((x) => (x.source === 'overture_maps' ? 'Overture' : x.source === 'foursquare_os_places' ? 'Foursquare' : 'OSM')) || [s.source === 'overture_maps' ? 'Overture' : s.source === 'foursquare_os_places' ? 'Foursquare' : 'OSM']).filter((v, i, a) => a.indexOf(v) === i).join(' + ')}
-                      </span>
                       <span className={`rounded-full px-2 py-0.5 ${s.phone || s.email ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'}`}>
-                        {s.phone || s.email ? 'Contacto público' : 'Sem contacto na fonte'}
+                        {s.phone || s.email ? 'Contacto público' : 'Sem contacto público'}
                       </span>
                     </div>
                   </button>
@@ -462,7 +434,7 @@ export const B2bProspectingPanel: React.FC = () => {
         <div className="xl:col-span-2" aria-live="polite">
           {!selected ? (
             <div className="rounded-xl border border-dashed border-zinc-300 dark:border-zinc-700 p-4 text-sm text-zinc-600 dark:text-zinc-400 h-full">
-              Selecione um lead para ver a fonte, a qualificação explicada e as próximas ações.
+              Selecione um lead para ver a qualificação explicada e as próximas ações.
             </div>
           ) : (
             <LeadDetail
@@ -506,9 +478,7 @@ export const B2bProspectingPanel: React.FC = () => {
         </div>
       </div>
 
-      <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-        Dados de empresas © <a className="underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a> (ODbL) © <a className="underline" href="https://overturemaps.org" target="_blank" rel="noreferrer">Overture Maps Foundation</a> (CDLA-Permissive-2.0) e © <a className="underline" href="https://opensource.foursquare.com/os-places/" target="_blank" rel="noreferrer">Foursquare</a> (Apache-2.0). Consultas só de leitura, sem custos.
-      </p>
+      {/* Atribuição das bases de dados abertas (ODbL/CDLA/Apache) mantida no código-fonte e na documentação; não exibida no painel interno a pedido do Luis. */}
     </section>
   );
 };
@@ -524,9 +494,9 @@ const SearchProgressBar: React.FC<{
   const failed = states.filter((s) => s.state === 'error').length;
   const pct = searching ? Math.max(8, Math.round((finished / total) * 100)) : 100;
   const label = searching
-    ? `A pesquisar… ${finished} de ${total} fontes concluídas`
+    ? `A pesquisar… ${pct}%`
     : failed
-      ? `Pesquisa concluída (${total - failed} de ${total} fontes responderam)`
+      ? 'Pesquisa concluída (parcial)'
       : 'Pesquisa concluída';
   return (
     <div className="space-y-1">
@@ -625,7 +595,7 @@ const LeadDetail: React.FC<{
     <article className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white/70 dark:bg-zinc-900/60 p-4 space-y-3 text-sm">
       <header className="space-y-1.5">
         <h4 className="font-extrabold text-zinc-900 dark:text-white">{s.name}</h4>
-        <p className="text-xs text-zinc-600 dark:text-zinc-400">{s.address || 'Morada não publicada na fonte'}</p>
+        <p className="text-xs text-zinc-600 dark:text-zinc-400">{s.address || 'Morada não publicada'}</p>
         <FlowSteps s={s} />
       </header>
 
@@ -633,7 +603,7 @@ const LeadDetail: React.FC<{
         <div className="flex items-center gap-1.5">
           <Globe size={13} aria-hidden="true" />
           <dt className="sr-only">Website</dt>
-          <dd>{s.website ? <a className="underline text-sky-700 dark:text-sky-300" href={s.website} target="_blank" rel="noreferrer">{s.website}</a> : 'Sem website nas fontes consultadas'}</dd>
+          <dd>{s.website ? <a className="underline text-sky-700 dark:text-sky-300" href={s.website} target="_blank" rel="noreferrer">{s.website}</a> : 'Website não identificado'}</dd>
         </div>
         <div className="flex items-center gap-1.5">
           <Phone size={13} aria-hidden="true" />
@@ -647,12 +617,12 @@ const LeadDetail: React.FC<{
             <dd><a className="underline text-sky-700 dark:text-sky-300" href={`mailto:${s.email}`}>{s.email}</a></dd>
           </div>
         )}
-        <div className="flex items-center gap-1.5" title={`Fontes: ${sources.map((x) => (x.source === 'overture_maps' ? 'Overture Maps' : x.source === 'foursquare_os_places' ? 'Foursquare' : 'OpenStreetMap')).join(', ')}`}>
+        <div className="flex items-center gap-1.5">
           <ShieldCheck size={13} aria-hidden="true" />
           <dt className="sr-only">Confiança dos dados</dt>
           <dd>
             {bestConfidence != null ? `Confiança ${Math.round(bestConfidence * 100)}%` : 'Confiança não indicada'} • {new Date(lastFetched).toLocaleDateString('pt-PT')}
-            {sources.length > 1 ? ` • confirmado em ${sources.length} fontes` : ''}
+            {sources.length > 1 ? ` • confirmado em ${sources.length} bases de dados` : ''}
           </dd>
         </div>
       </dl>
@@ -672,7 +642,7 @@ const LeadDetail: React.FC<{
                 <p><strong>{s.cnpj_validation.razao_social}</strong>{s.cnpj_validation.nome_fantasia ? ` (${s.cnpj_validation.nome_fantasia})` : ''} — situação: <strong>{s.cnpj_validation.situacao_cadastral || 'desconhecida'}</strong></p>
                 <p>{s.cnpj_validation.cnae_principal || 'CNAE desconhecido'} • porte {s.cnpj_validation.porte || '—'}{s.cnpj_validation.opcao_pelo_mei ? ' • MEI' : ''} • desde {s.cnpj_validation.data_inicio_atividade || '—'} • {s.cnpj_validation.municipio}/{s.cnpj_validation.uf}</p>
                 <p className={s.cnpj_validation.city_matches_lead ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'}>{s.cnpj_validation.note}</p>
-                <p className="text-[11px] text-zinc-500">Fonte: {s.cnpj_validation.source}, {new Date(s.cnpj_validation.validated_at).toLocaleString('pt-PT')}. Dados de sócios não são guardados.</p>
+                <p className="text-[11px] text-zinc-500">Validado em {new Date(s.cnpj_validation.validated_at).toLocaleString('pt-PT')}. Dados de sócios não são guardados.</p>
               </div>
             ) : (
               <p className="text-zinc-600 dark:text-zinc-400">Se encontrar o CNPJ (site, nota fiscal, Google), valide-o aqui para confirmar razão social, situação e atividade.</p>
@@ -714,7 +684,7 @@ const LeadDetail: React.FC<{
         <p className="text-zinc-600 dark:text-zinc-400">
           {presence === 'own'
             ? 'Como funciona: medimos o website real (velocidade, HTTPS, telemóvel, SEO, botões de contacto) e traduzimos as medições em pontos simples para usar na abordagem.'
-            : 'Como funciona: sem website próprio não há site para medir. Avaliamos a presença pública (fontes, contactos, redes sociais) e mostramos a oportunidade, sem custos.'}
+            : 'Como funciona: sem website próprio não há site para medir. Avaliamos a presença pública (dados públicos, contactos, redes sociais) e mostramos a oportunidade, sem custos.'}
         </p>
         {report ? (
           <div className="rounded-lg bg-sky-50 dark:bg-sky-950/30 p-2 space-y-1.5 text-sky-950 dark:text-sky-100">

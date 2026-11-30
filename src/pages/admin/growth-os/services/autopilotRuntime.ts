@@ -35,7 +35,7 @@ export type AutopilotAgent =
 export const AUTOPILOT_AGENT_LABELS: Record<AutopilotAgent, { name: string; role: string; initials: string }> = {
   ops_director: { name: 'Diretor de Operações', role: 'coordena a equipa', initials: 'DO' },
   b2b_prospector: { name: 'Prospetor B2B', role: 'encontra negócios e escreve a abordagem', initials: 'PB' },
-  market_intel: { name: 'Inteligência de Mercado', role: 'compara fontes', initials: 'IM' },
+  market_intel: { name: 'Inteligência de Mercado', role: 'cruza e confirma os dados', initials: 'IM' },
   commercial_analyst: { name: 'Estrategista Comercial', role: 'diagnostica e escolhe a oferta', initials: 'EC' },
   creative_director: { name: 'Direção Criativa', role: 'cria anúncios e textos', initials: 'DC' },
   traffic_manager: { name: 'Gestor de Tráfego', role: 'prepara canais e links', initials: 'GT' },
@@ -127,11 +127,6 @@ async function saveRun(run: AutopilotRun): Promise<void> {
 }
 
 const SOURCES = ['overture_maps', 'foursquare_os_places', 'openstreetmap'] as const;
-const SOURCE_LABEL: Record<(typeof SOURCES)[number], string> = {
-  overture_maps: 'Overture Maps',
-  foursquare_os_places: 'Foursquare',
-  openstreetmap: 'OpenStreetMap',
-};
 
 /** Prioridade comercial: pontuação, depois contacto público, depois falta de site próprio (oportunidade). */
 export function pickBestLeads(leads: B2bLeadRecord[], n: number): B2bLeadRecord[] {
@@ -189,26 +184,29 @@ export async function runAutopilot(input: AutopilotInput, cb: AutopilotCallbacks
   await saveRun(run); // cria o registo (respeita o kill-switch)
 
   // 1. Pesquisa multifonte
-  say('b2b_prospector', `Vou pesquisar em 3 fontes de dados abertos ao mesmo tempo (${SOURCES.map((s) => SOURCE_LABEL[s]).join(', ')}).`);
+  say('b2b_prospector', 'Vou pesquisar em várias bases de dados públicas ao mesmo tempo.');
   const byId = new Map<string, B2bLeadRecord>();
   const results = await Promise.allSettled(
     SOURCES.map((source) =>
       searchB2bCompanies({ country: input.country, city: input.city, radius_km: 5, sector: input.sector, max_results: 20, service: 'website' }, { source, signal: cb.signal })
     )
   );
-  results.forEach((r, i) => {
-    if (r.status === 'fulfilled') {
-      r.value.leads.forEach((l) => byId.set(l.id, l));
-      say('market_intel', `${SOURCE_LABEL[SOURCES[i]]}: ${r.value.leads.length} negócios encontrados.`, r.value.leads.length ? 'ok' : 'info');
-    } else {
-      say('market_intel', `${SOURCE_LABEL[SOURCES[i]]} não respondeu (${(r.reason as Error)?.message?.slice(0, 120) || 'erro'}). Continuo com as outras fontes.`, 'warning');
-    }
+  // Os nomes das bases de dados são informação interna: a conversa só mostra o resultado agregado.
+  let failedSources = 0;
+  results.forEach((r) => {
+    if (r.status === 'fulfilled') r.value.leads.forEach((l) => byId.set(l.id, l));
+    else failedSources++;
   });
+  say(
+    'market_intel',
+    `Cruzei os resultados: ${byId.size} negócios encontrados${failedSources ? ` (${failedSources} base(s) de dados não respondeu; continuei com as restantes)` : ''}.`,
+    byId.size ? 'ok' : 'warning'
+  );
   if (aborted()) throw new Error('Execução cancelada.');
   const all = [...byId.values()];
   if (!all.length) {
     run.status = 'failed';
-    run.summary = 'Nenhum negócio encontrado nas fontes para este pedido.';
+    run.summary = 'Nenhum negócio encontrado para este pedido.';
     say('ops_director', 'Não encontrei negócios com estes critérios. Experimente outra cidade ou outro tipo de negócio.', 'error');
     await step(100);
     return run;
