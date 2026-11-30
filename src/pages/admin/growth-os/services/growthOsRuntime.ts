@@ -6,6 +6,8 @@ import type {
   B2bSearchHistoryItem,
   B2bSearchInput,
   B2bSearchResponse,
+  CampaignOptionsInput,
+  CampaignRecord,
   CommerceConnector,
   CommerceProductRecord,
   CommerceStage,
@@ -4989,4 +4991,28 @@ export async function validateB2bLeadCnpj(leadId: string, cnpj: string): Promise
     body: { opportunity_id: leadId, cnpj },
   });
   return data.lead;
+}
+
+// =============================================================================
+// CAMPANHAS (Bloco D)
+// =============================================================================
+
+export async function generateCampaignFromOpportunity(
+  opportunityId: string,
+  options: CampaignOptionsInput
+): Promise<{ mission_id: string; code: string; steps: number; duration_ms: number }> {
+  return callGrowthOsApi('campaign_generate', { method: 'POST', body: { opportunity_id: opportunityId, options } });
+}
+
+export async function listCampaigns(): Promise<CampaignRecord[]> {
+  const data = await callGrowthOsApi<{ campaigns: CampaignRecord[] }>('campaign_list');
+  return data.campaigns;
+}
+
+export async function decideCampaign(
+  missionId: string,
+  decision: 'approved' | 'rejected',
+  notes?: string
+): Promise<{ code: string; decision: string; publication_state: string }> {
+  return callGrowthOsApi('campaign_decide', { method: 'POST', body: { mission_id: missionId, decision, notes } });
 }

@@ -9,6 +9,7 @@ import {
   updateCommerceProduct,
 } from '../services/growthOsRuntime';
 import { showToast } from '../../../../components/ui/Toast';
+import { GenerateCampaignForm } from './GenerateCampaignForm';
 
 const TEMPLATE_CSV = [
   'name;platform;product_url;model;currency;sale_price;commission_pct;supplier;supplier_cost;shipping_cost;shipping_days;destination;category;affiliation_status;demand_signal;competition_level;rating;evidence_note',
@@ -221,6 +222,7 @@ export const CommerceProductsPanel: React.FC = () => {
             <ProductDetail product={selected} stages={stages} busy={busy}
               onStage={(stage, evidence) => act(() => updateCommerceProduct(selected.id, { stage, sale_evidence: evidence }), 'Estado atualizado.')}
               onPlanning={() => act(() => sendProductToPlanning(selected), 'Encaminhado para planeamento comercial e criativo (veja em Tarefas & Aprovações).')}
+              onCampaignGenerated={() => void refresh()}
             />
           )}
         </div>
@@ -235,7 +237,8 @@ const ProductDetail: React.FC<{
   busy: boolean;
   onStage: (s: CommerceStage, evidence?: string) => void;
   onPlanning: () => void;
-}> = ({ product, stages, busy, onStage, onPlanning }) => {
+  onCampaignGenerated: () => void;
+}> = ({ product, stages, busy, onStage, onPlanning, onCampaignGenerated }) => {
   const s = product.raw_signals;
   const econ = s.scoring?.economics;
   const [evidence, setEvidence] = useState('');
@@ -283,6 +286,7 @@ const ProductDetail: React.FC<{
           </button>
         </div>
       </div>
+      <GenerateCampaignForm opportunityId={product.id} kind="product" existingCodes={s.campaign_codes || []} onGenerated={onCampaignGenerated} />
       <button type="button" disabled={busy || Boolean(s.planning_mission_code)} onClick={onPlanning}
         className="inline-flex items-center gap-1.5 rounded-lg bg-umbu-primary px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50">
         {busy ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />}

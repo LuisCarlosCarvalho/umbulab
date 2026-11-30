@@ -20,6 +20,7 @@ import {
   FieldLabelWithHelp,
   formatFriendlyRiskGate,
 } from '../components/GrowthOsHelpSystem';
+import { CampaignsPanel } from '../components/CampaignsPanel';
 
 export const AbCampaignsView: React.FC = () => {
   const state = useGrowthOsRuntime();
@@ -98,6 +99,9 @@ export const AbCampaignsView: React.FC = () => {
 
   return (
     <div className="space-y-6">
+      {/* Campanhas reais geradas a partir de oportunidades (Supabase) */}
+      <CampaignsPanel />
+
       {/* Cabeçalho com Botão Principal "Iniciar Nova Campanha A/B" */}
       <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-umbu-cardLight dark:bg-umbu-cardDark p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="space-y-1.5">

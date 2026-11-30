@@ -44,6 +44,14 @@ import {
   type ScoringWeights,
 } from './_growth_os/commerceProducts.js';
 import { CnpjError, lookupCnpj, type CnpjRecord } from './_growth_os/brasilApi.js';
+import {
+  AD_CONNECTORS,
+  buildLeadCampaign,
+  buildProductCampaign,
+  buildVoiceSummary,
+  validateOptions as validateCampaignOptions,
+  type CampaignOptions,
+} from './_growth_os/campaignEngine.js';
 import { assertSupabaseTarget, checkServerSupabaseEnvironment } from './_utils/environmentGuard.js';
 
 /**
@@ -1714,6 +1722,206 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         .single();
       if (error) return res.status(500).json({ ok: false, error: `PRODUCT_UPDATE_FAILED: ${error.message}` });
       return res.status(200).json({ ok: true, product: data });
+    }
+
+    // -------------------------------------------------------------------------
+    // CAMPANHAS (Bloco D) — oportunidade real → cadeia de especialistas → aprovação humana
+    // Persistência: ai_missions (content_creation) + ai_tasks + ai_task_runs + ai_approvals. Nada é publicado.
+    // -------------------------------------------------------------------------
+    if (action === 'campaign_generate' && req.method === 'POST') {
+      const supabase = getServiceSupabase();
+      if (!supabase) return res.status(503).json({ ok: false, error: 'Supabase service_role não configurado.' });
+      const { data: ctrl } = await supabase.from('ai_system_controls').select('pause_new_executions').eq('control_key', 'global').maybeSingle();
+      if (ctrl?.pause_new_executions) {
+        return res.status(423).json({ ok: false, error: 'KILL_SWITCH_ACTIVE: geração de campanhas pausada pelo Controlo de Emergência Global.' });
+      }
+      const { data: opp } = await supabase
+        .from('ai_opportunities')
+        .select('id, title, raw_signals')
+        .eq('id', String(body.opportunity_id || ''))
+        .maybeSingle();
+      const kind = opp?.raw_signals?.kind;
+      if (!opp || (kind !== 'b2b_company' && kind !== 'commerce_product')) {
+        return res.status(404).json({ ok: false, error: 'Oportunidade não encontrada (lead da prospeção ou produto importado).' });
+      }
+      let options: CampaignOptions;
+      try {
+        options = validateCampaignOptions({ market: opp.raw_signals.country || opp.raw_signals.destination, ...(body.options || {}) });
+      } catch (err) {
+        return res.status(400).json({ ok: false, error: (err as Error).message });
+      }
+      const t0 = Date.now();
+      const pkg = kind === 'b2b_company' ? buildLeadCampaign(opp.raw_signals, options) : buildProductCampaign(opp.raw_signals, options);
+      // ops_director: coordenação e escolha dos especialistas (registada como primeira etapa)
+      pkg.steps.unshift({
+        agent_key: 'ops_director',
+        task_key: 'coordination',
+        title: 'Coordenação: plano e especialistas',
+        input_summary: `Oportunidade ${opp.title} (${kind === 'b2b_company' ? 'empresa da prospeção' : 'produto importado'})`,
+        output: {
+          plan: pkg.steps.map((s) => s.agent_key),
+          skipped: ['market_intel', 'b2b_prospector', 'affiliate_ecom'].filter((a) => !pkg.steps.some((s) => s.agent_key === a)),
+          reason: 'Só são chamados os especialistas necessários para transformar esta oportunidade num pacote de campanha.',
+          external_actions: 'Nenhuma: sem envio de mensagens, sem publicação, sem despesa.',
+        },
+        sources_used: ['oportunidade guardada no Supabase'],
+        duration_ms: 0,
+      });
+
+      const year = new Date().getFullYear();
+      const { count } = await supabase.from('ai_missions').select('id', { count: 'exact', head: true }).like('code', `CMP-${year}-%`);
+      const code = `CMP-${year}-${String((count || 0) + 1).padStart(3, '0')}`;
+      const nowIso = new Date().toISOString();
+      const quality = pkg.steps.find((s) => s.agent_key === 'quality_auditor')?.output as { passed?: boolean } | undefined;
+      const { data: mission, error: mErr } = await supabase
+        .from('ai_missions')
+        .insert({
+          code,
+          title: pkg.title,
+          objective: `Transformar a oportunidade "${opp.title}" num pacote de campanha (${options.channels.join(', ')}) com objetivo ${options.objective}.`,
+          status: 'waiting_approval',
+          mission_type: 'content_creation',
+          assigned_agents: pkg.steps.map((s) => s.agent_key),
+          budget_cap_cents: 0,
+          spent_amount_cents: 0,
+          currency_code: options.currency,
+          progress_percent: 100,
+          created_by: auth.userId || null,
+          started_at: nowIso,
+          result_summary: `Pacote gerado por ${pkg.steps.length} especialistas; qualidade ${quality?.passed ? 'OK' : 'com pontos a corrigir'}; a aguardar aprovação humana (sem publicação).`,
+          metadata: {
+            kind: 'campaign',
+            campaign_kind: pkg.kind,
+            opportunity_id: opp.id,
+            opportunity_title: opp.title,
+            options,
+            campaign_slug: pkg.campaign_slug,
+            generation: 'rules_factual_v1',
+            generation_note: 'Gerado por regras a partir dos dados reais da oportunidade (sem IA paga). Factos desconhecidos ficam "a confirmar".',
+            publication_state: 'draft_pending_approval',
+            connectors: AD_CONNECTORS,
+            results: { impressions: null, clicks: null, leads: null, sales: null, note: 'Sem resultados: campanha não publicada.' },
+          },
+        })
+        .select('id, code')
+        .single();
+      if (mErr || !mission) return res.status(500).json({ ok: false, error: `CAMPAIGN_PERSIST_FAILED: ${mErr?.message}` });
+
+      for (const [i, step] of pkg.steps.entries()) {
+        const { data: task, error: tErr } = await supabase
+          .from('ai_tasks')
+          .insert({
+            mission_id: mission.id,
+            task_key: `${String(i + 1).padStart(2, '0')}_${step.task_key}`,
+            title: step.title,
+            description: step.input_summary,
+            assigned_agent: step.agent_key,
+            status: 'completed',
+            priority: 'medium',
+            execution_mode: 'sandbox_test_adapter',
+            input_payload: { input_summary: step.input_summary, sources_used: step.sources_used, generation: 'rules_factual_v1' },
+            output_payload: step.output,
+          })
+          .select('id')
+          .single();
+        if (tErr || !task) return res.status(500).json({ ok: false, error: `CAMPAIGN_TASK_PERSIST_FAILED: ${tErr?.message}` });
+        await supabase.from('ai_task_runs').insert({
+          task_id: task.id,
+          agent_key: step.agent_key,
+          provider: 'umbulab_rules',
+          model: 'campaign-engine-v1 (regras, sem IA)',
+          estimated_cost_cents: 0,
+          duration_ms: Math.max(0, step.duration_ms),
+          status: 'success',
+        });
+      }
+      const { error: aErr } = await supabase.from('ai_approvals').insert({
+        entity_type: 'mission',
+        entity_id: mission.id,
+        requested_by_agent: 'ops_director',
+        action_summary: `Aprovar pacote de campanha ${code} (não publica nem envia nada)`,
+        proposed_payload: { campaign_code: code, channels: options.channels, planned_ad_budget_cents: options.monthly_budget_cents, currency: options.currency },
+        risk_level: options.monthly_budget_cents > 0 ? 'high' : 'medium',
+        status: 'pending',
+      });
+      if (aErr) return res.status(500).json({ ok: false, error: `CAMPAIGN_APPROVAL_PERSIST_FAILED: ${aErr.message}` });
+
+      const prevCodes = (opp.raw_signals.campaign_codes || []) as string[];
+      await supabase
+        .from('ai_opportunities')
+        .update({ raw_signals: { ...opp.raw_signals, campaign_codes: [...prevCodes, code].slice(-10) }, updated_at: nowIso })
+        .eq('id', opp.id);
+
+      return res.status(200).json({ ok: true, mission_id: mission.id, code, steps: pkg.steps.length, duration_ms: Date.now() - t0 });
+    }
+
+    if (action === 'campaign_list') {
+      const supabase = getServiceSupabase();
+      if (!supabase) return res.status(503).json({ ok: false, error: 'Supabase service_role não configurado.' });
+      const { data: missions, error } = await supabase
+        .from('ai_missions')
+        .select('id, code, title, objective, status, assigned_agents, currency_code, result_summary, metadata, created_at, updated_at, completed_at')
+        .eq('metadata->>kind', 'campaign')
+        .order('created_at', { ascending: false })
+        .limit(100);
+      if (error) return res.status(500).json({ ok: false, error: `CAMPAIGNS_QUERY_FAILED: ${error.message}` });
+      const ids = (missions || []).map((m: { id: string }) => m.id);
+      const [{ data: tasks }, { data: approvals }] = await Promise.all([
+        ids.length ? supabase.from('ai_tasks').select('id, mission_id, task_key, title, description, assigned_agent, status, input_payload, output_payload, created_at').in('mission_id', ids).order('task_key') : Promise.resolve({ data: [] }),
+        ids.length ? supabase.from('ai_approvals').select('id, entity_id, status, action_summary, risk_level, decision_notes, decided_at, created_at').in('entity_id', ids) : Promise.resolve({ data: [] }),
+      ]);
+      const campaigns = (missions || []).map((m: Record<string, any>) => {
+        const steps = ((tasks || []) as Array<Record<string, any>>).filter((t) => t.mission_id === m.id);
+        const approval = ((approvals || []) as Array<Record<string, any>>).find((a) => a.entity_id === m.id) || null;
+        return {
+          ...m,
+          steps,
+          approval,
+          voice_summary: buildVoiceSummary(
+            {
+              title: m.title,
+              steps: steps.map((s) => ({ agent_key: s.assigned_agent, task_key: s.task_key, title: s.title, input_summary: '', output: s.output_payload || {}, sources_used: [], duration_ms: 0 })),
+              options: m.metadata.options,
+            },
+            approval?.status === 'approved' ? 'approved' : approval?.status === 'rejected' ? 'rejected' : 'pending'
+          ),
+        };
+      });
+      return res.status(200).json({ ok: true, campaigns, connectors: AD_CONNECTORS });
+    }
+
+    if (action === 'campaign_decide' && req.method === 'POST') {
+      const supabase = getServiceSupabase();
+      if (!supabase) return res.status(503).json({ ok: false, error: 'Supabase service_role não configurado.' });
+      const decision = body.decision === 'approved' ? 'approved' : body.decision === 'rejected' ? 'rejected' : null;
+      if (!decision) return res.status(400).json({ ok: false, error: 'decision deve ser approved ou rejected.' });
+      const { data: m } = await supabase.from('ai_missions').select('id, code, metadata').eq('id', String(body.mission_id || '')).maybeSingle();
+      if (!m || m.metadata?.kind !== 'campaign') return res.status(404).json({ ok: false, error: 'Campanha não encontrada.' });
+      const nowIso = new Date().toISOString();
+      const notes = String(body.notes || '').slice(0, 1000) || null;
+      const { error: aErr } = await supabase
+        .from('ai_approvals')
+        .update({ status: decision, decided_by: auth.userId || null, decided_at: nowIso, decision_notes: notes })
+        .eq('entity_id', m.id)
+        .eq('status', 'pending');
+      if (aErr) return res.status(500).json({ ok: false, error: `APPROVAL_UPDATE_FAILED: ${aErr.message}` });
+      const { error: mErr } = await supabase
+        .from('ai_missions')
+        .update({
+          status: decision === 'approved' ? 'completed' : 'draft',
+          approved_by: decision === 'approved' ? auth.userId || null : null,
+          approved_at: decision === 'approved' ? nowIso : null,
+          completed_at: decision === 'approved' ? nowIso : null,
+          metadata: {
+            ...m.metadata,
+            publication_state: decision === 'approved' ? 'approved_not_published' : 'rejected',
+            decision: { decision, notes, by: auth.email || auth.userId, at: nowIso, external_actions: 'nenhuma' },
+          },
+          updated_at: nowIso,
+        })
+        .eq('id', m.id);
+      if (mErr) return res.status(500).json({ ok: false, error: `CAMPAIGN_UPDATE_FAILED: ${mErr.message}` });
+      return res.status(200).json({ ok: true, code: m.code, decision, publication_state: decision === 'approved' ? 'approved_not_published' : 'rejected' });
     }
 
     if (action === 'hydrate_state') {

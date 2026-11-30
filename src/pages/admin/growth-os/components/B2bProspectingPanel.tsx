@@ -28,6 +28,7 @@ import {
   validateB2bLeadCnpj,
 } from '../services/growthOsRuntime';
 import { showToast } from '../../../../components/ui/Toast';
+import { GenerateCampaignForm } from './GenerateCampaignForm';
 
 const SERVICE_OPTIONS = [
   { key: 'website', label: 'Criação de website' },
@@ -474,6 +475,7 @@ export const B2bProspectingPanel: React.FC = () => {
               onPrepare={() =>
                 runAction(selected.id, () => prepareB2bOutreachDraft(selected.id), 'Rascunho de abordagem preparado. Aguarda a sua aprovação.')
               }
+              onCampaignGenerated={() => void refresh()}
               onValidateCnpj={(cnpj) =>
                 runAction(selected.id, () => validateB2bLeadCnpj(selected.id, cnpj), 'CNPJ validado na BrasilAPI e guardado no lead.')
               }
@@ -505,7 +507,8 @@ const LeadDetail: React.FC<{
   onPrepare: () => void;
   onReview: (d: 'approved' | 'rejected') => void;
   onValidateCnpj: (cnpj: string) => void;
-}> = ({ lead, busy, draftText, onDraftChange, onDiagnostic, onPrepare, onReview, onValidateCnpj }) => {
+  onCampaignGenerated: () => void;
+}> = ({ lead, busy, draftText, onDraftChange, onDiagnostic, onPrepare, onReview, onValidateCnpj, onCampaignGenerated }) => {
   const s = lead.raw_signals;
   const [cnpjInput, setCnpjInput] = useState(s.cnpj_validation?.cnpj || '');
   return (
@@ -599,6 +602,8 @@ const LeadDetail: React.FC<{
           {s.outreach ? 'Refazer rascunho' : 'Preparar abordagem'}
         </button>
       </div>
+
+      <GenerateCampaignForm opportunityId={lead.id} kind="lead" existingCodes={s.campaign_codes || []} onGenerated={onCampaignGenerated} />
 
       {s.diagnostic_summary && (
         <p className="rounded-lg bg-sky-50 dark:bg-sky-950/30 p-2 text-xs text-sky-900 dark:text-sky-100">

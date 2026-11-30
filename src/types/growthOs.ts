@@ -806,6 +806,7 @@ export interface B2bLeadSignals {
   website_kind?: 'own' | 'social_only' | 'aggregator' | 'not_identified';
   social?: string | null;
   opportunity_tags?: string[];
+  campaign_codes?: string[];
   cnpj_validation?: {
     cnpj: string;
     razao_social: string | null;
@@ -953,6 +954,7 @@ export interface CommerceProductSignals {
     computed_at: string;
   };
   planning_mission_code?: string;
+  campaign_codes?: string[];
   sale_evidence?: { text: string; recorded_by: string; recorded_at: string };
 }
 
@@ -972,4 +974,60 @@ export interface CommerceConnector {
   model: string;
   status: 'awaiting_connection';
   requirement: string;
+}
+
+// =============================================================================
+// CAMPANHAS (Bloco D) — pacotes persistidos em ai_missions/ai_tasks/ai_approvals
+// =============================================================================
+
+export type CampaignChannelKey = 'meta_facebook' | 'meta_instagram' | 'google_search' | 'email' | 'whatsapp';
+
+export interface CampaignOptionsInput {
+  channels: CampaignChannelKey[];
+  objective: 'leads' | 'sales' | 'traffic' | 'awareness';
+  monthly_budget_cents: number;
+  landing_url?: string;
+  image_urls?: string[];
+  market?: 'PT' | 'BR';
+}
+
+export interface CampaignStepRecord {
+  id: string;
+  mission_id: string;
+  task_key: string;
+  title: string;
+  description: string;
+  assigned_agent: string;
+  status: string;
+  input_payload: { input_summary?: string; sources_used?: string[]; generation?: string };
+  output_payload: Record<string, any> | null;
+}
+
+export interface CampaignRecord {
+  id: string;
+  code: string;
+  title: string;
+  objective: string;
+  status: string;
+  assigned_agents: string[];
+  currency_code: string;
+  result_summary: string | null;
+  created_at: string;
+  updated_at: string;
+  metadata: {
+    kind: 'campaign';
+    campaign_kind: 'lead' | 'product';
+    opportunity_id: string;
+    opportunity_title: string;
+    options: { market: 'PT' | 'BR'; channels: CampaignChannelKey[]; objective: string; monthly_budget_cents: number; currency: string; landing_url: string; image_urls: string[] };
+    generation: string;
+    generation_note: string;
+    publication_state: 'draft_pending_approval' | 'approved_not_published' | 'rejected';
+    connectors: Array<{ key: string; label: string; channels: string[]; status: string; requirement: string }>;
+    results: { impressions: number | null; clicks: number | null; leads: number | null; sales: number | null; note: string };
+    decision?: { decision: string; notes: string | null; by: string; at: string };
+  };
+  steps: CampaignStepRecord[];
+  approval: { id: string; status: 'pending' | 'approved' | 'rejected' | 'cancelled'; action_summary: string; risk_level: string; decision_notes: string | null; decided_at: string | null } | null;
+  voice_summary: string;
 }
