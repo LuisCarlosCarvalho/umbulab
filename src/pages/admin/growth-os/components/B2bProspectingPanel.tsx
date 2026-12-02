@@ -136,11 +136,14 @@ export const B2bProspectingPanel: React.FC = () => {
           .slice(0, form.max_results);
         return { ...prev, leads: leadsMerged, timing: { ...prev.timing, total_ms: Math.max(prev.timing.total_ms, r.timing.total_ms) } };
       });
+    const failures: string[] = [];
+    let succeeded = 0;
     try {
       await Promise.all(
-        chosen.map(async (src) => {
+        chosen.map(async (src, idx) => {
           try {
             const r = await searchB2bCompanies(form, { signal: controller.signal, forceRefresh, source: src });
+            succeeded++;
             merge(r);
             setSourceStatus((st) => ({
               ...st,
@@ -149,11 +152,18 @@ export const B2bProspectingPanel: React.FC = () => {
                 detail: `${r.leads.length} empresas • ${r.cache === 'none' ? `${(r.timing.total_ms / 1000).toFixed(1)} s${r.timing.overpass_endpoint ? ` (${r.timing.overpass_endpoint})` : ''}` : `em cache (${r.timing.total_ms} ms)`}`,
               },
             }));
-          } catch {
+          } catch (err) {
+            // Detalhe técnico guardado para diagnóstico; os nomes das bases de dados não são mostrados.
+            const raw = err instanceof Error ? err.message : String(err);
+            console.error(`[B2B] base ${idx + 1} (${src}) falhou:`, raw);
+            failures.push(`Base ${idx + 1}: ${raw.replace(/overpass[^\s:)]*|openstreetmap|overture|foursquare|nominatim|duckdb|hugging ?face|HF_TOKEN/gi, '…').slice(0, 220)}`);
             setSourceStatus((st) => ({ ...st, [src]: { state: 'error', detail: 'sem resposta' } }));
           }
         })
       );
+      if (!succeeded && !controller.signal.aborted) {
+        setCurrentError(`A pesquisa não obteve resposta de nenhuma base de dados. Tente de novo dentro de alguns minutos. Detalhe técnico: ${failures.join(' | ')}`);
+      }
       await refresh();
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);

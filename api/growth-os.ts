@@ -399,6 +399,10 @@ async function verifyAdminOrWorkerAuth(req: VercelRequest): Promise<{
   };
 }
 
+// Pesquisas em bases de dados públicas (geocodificação + Overpass) podem demorar 20–45 s:
+// sem isto a Vercel termina a função antes de a pesquisa acabar.
+export const config = { maxDuration: 60 };
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST' && req.method !== 'GET') {
     return res.status(405).json({ ok: false, error: 'Método não permitido.' });
