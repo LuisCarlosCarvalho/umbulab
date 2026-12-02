@@ -857,6 +857,24 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       });
     }
 
+    // Controlo de Emergência (kill-switch): fonte autoritativa é public.ai_system_controls.
+    // Só um administrador humano pode ligar/desligar (o worker não).
+    if (action === 'set_emergency_pause' && req.method === 'POST') {
+      if (auth.actorType !== 'admin') return res.status(403).json({ ok: false, error: 'Só um administrador pode alterar o Controlo de Emergência.' });
+      const supabase = getServiceSupabase();
+      if (!supabase) return res.status(503).json({ ok: false, error: 'Supabase service_role não configurado.' });
+      if (typeof body.pause !== 'boolean') return res.status(400).json({ ok: false, error: 'pause deve ser true ou false.' });
+      const reason = body.pause ? String(body.reason || 'Pausa manual acionada pelo Administrador.').slice(0, 300) : null;
+      const { data, error } = await supabase
+        .from('ai_system_controls')
+        .update({ pause_new_executions: body.pause, emergency_reason: reason, updated_by: auth.userId || null, updated_at: new Date().toISOString() })
+        .eq('control_key', 'global')
+        .select('pause_new_executions, emergency_reason, updated_at')
+        .single();
+      if (error || !data) return res.status(500).json({ ok: false, error: `EMERGENCY_UPDATE_FAILED: ${error?.message || 'linha global inexistente'}` });
+      return res.status(200).json({ ok: true, system_controls: data });
+    }
+
     if (action === 'reset_circuit_breaker') {
       const providerKey = body.provider_key ? String(body.provider_key) : undefined;
       resetProviderCircuitBreaker(providerKey);

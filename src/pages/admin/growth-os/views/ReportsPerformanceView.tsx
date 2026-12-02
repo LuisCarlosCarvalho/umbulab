@@ -73,15 +73,19 @@ export const ReportsPerformanceView: React.FC = () => {
       ? Math.round(filteredRuns.reduce((acc, r) => acc + r.latency_ms, 0) / filteredRuns.length)
       : 0;
 
-  const handleToggleEmergencyPause = () => {
+  const handleToggleEmergencyPause = async () => {
     const nextPause = !isGlobalPaused;
-    toggleGlobalEmergencyPause(nextPause, emergencyReason);
-    showToast(
-      nextPause
-        ? 'Pausa de Emergência Ativada: Nenhuma nova tarefa ou missão será iniciada.'
-        : 'Sistema Reativado: Os agentes voltaram ao funcionamento normal.',
-      nextPause ? 'error' : 'success'
-    );
+    try {
+      await toggleGlobalEmergencyPause(nextPause, emergencyReason);
+      showToast(
+        nextPause
+          ? 'Pausa de Emergência Ativada: Nenhuma nova tarefa ou missão será iniciada.'
+          : 'Sistema Reativado: Os agentes voltaram ao funcionamento normal.',
+        nextPause ? 'error' : 'success'
+      );
+    } catch (err) {
+      showToast(`Não foi possível alterar o Controlo de Emergência: ${err instanceof Error ? err.message : String(err)}`, 'error');
+    }
   };
 
   const handleConfirmCancelMissions = () => {
@@ -334,7 +338,7 @@ export const ReportsPerformanceView: React.FC = () => {
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <button
               type="button"
-              onClick={handleToggleEmergencyPause}
+              onClick={() => void handleToggleEmergencyPause()}
               className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-extrabold text-white shadow-sm transition-colors ${
                 isGlobalPaused
                   ? 'bg-emerald-600 hover:bg-emerald-700'

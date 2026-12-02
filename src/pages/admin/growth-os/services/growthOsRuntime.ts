@@ -3744,15 +3744,23 @@ export function reverseOperationalCashflowEntry(entryId: string): OperationalCas
 // 7. CONTROLO DE EMERGÊNCIA (KILL-SWITCHES) E CONVERSÃO DE OPORTUNIDADES
 // =============================================================================
 
-export function toggleGlobalEmergencyPause(pause: boolean, reason?: string): void {
-  const now = new Date().toISOString();
+/**
+ * Liga/desliga o Controlo de Emergência no Supabase (fonte autoritativa usada pelo servidor).
+ * Antes só mudava o estado local do browser: o painel mostrava "reativado" mas o servidor
+ * continuava a recusar execuções com KILL_SWITCH_ACTIVE.
+ */
+export async function toggleGlobalEmergencyPause(pause: boolean, reason?: string): Promise<void> {
+  const data = await callGrowthOsApi<{ system_controls: { pause_new_executions: boolean; emergency_reason: string | null; updated_at: string } }>(
+    'set_emergency_pause',
+    { method: 'POST', body: { pause, reason } }
+  );
   saveState({
     ...currentState,
     system_controls: {
       ...currentState.system_controls,
-      pause_new_executions: pause,
-      emergency_reason: pause ? reason || 'Pausa manual acionada pelo Administrador.' : null,
-      updated_at: now,
+      pause_new_executions: data.system_controls.pause_new_executions,
+      emergency_reason: data.system_controls.emergency_reason,
+      updated_at: data.system_controls.updated_at,
     },
   });
 }
