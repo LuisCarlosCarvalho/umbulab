@@ -5,6 +5,8 @@ import type { B2bLeadRecord, CommerceProductRecord } from '../../../../types/gro
 import { listB2bLeadBase, listCommerceProducts } from '../services/growthOsRuntime';
 import {
   createProject,
+  decideProjectStrategy,
+  generateProjectStrategy,
   disconnectMeta,
   getMetaStatus,
   listProjects,
@@ -33,6 +35,7 @@ const AGENT_NAMES: Record<string, string> = {
 const FOLDERS = [
   { key: 'briefing', label: 'Briefing' },
   { key: 'plano', label: 'Plano' },
+  { key: 'estrategia', label: 'Estratégia' },
   { key: 'pecas', label: 'Peças' },
   { key: 'campanhas', label: 'Campanhas' },
   { key: 'custos', label: 'Custos' },
@@ -202,6 +205,128 @@ const NewProjectForm: React.FC<{ onCreated: (id: string) => void }> = ({ onCreat
   );
 };
 
+
+const FIELD_LABELS: Record<string, string> = {
+  grande_ideia: 'Grande ideia', promessa: 'Promessa', mecanismo_unico: 'Mecanismo único', publico: 'Público', dores: 'Dores', objecoes: 'Objeções e respostas',
+  oferta: 'Oferta', mensagens_chave: 'Mensagens-chave', provas_necessarias: 'Provas a recolher', mercado: 'Mercado', tipos_de_concorrentes: 'Tipos de concorrentes',
+  como_os_concorrentes_vendem: 'Como os concorrentes vendem', lacunas_e_oportunidades: 'Lacunas e oportunidades', riscos: 'Riscos', o_que_pesquisar_a_seguir: 'Pesquisar a seguir',
+  aprovado_para_o_admin: 'Pronto para aprovação', pontos_fortes: 'Pontos fortes', correcoes_necessarias: 'Correções necessárias', factos_a_confirmar: 'Factos a confirmar',
+  riscos_legais: 'Riscos legais', quem: 'Quem', situacao_atual: 'Situação atual', desejo: 'Desejo', nome: 'Nome', entregaveis: 'Entregáveis', preco: 'Preço',
+  bonus_ou_garantia: 'Bónus ou garantia', objecao: 'Objeção', resposta: 'Resposta',
+};
+
+const Value: React.FC<{ v: unknown }> = ({ v }) => {
+  if (v === null || v === undefined || v === '') return <span className="text-zinc-400">—</span>;
+  if (typeof v === 'boolean') return <span>{v ? 'Sim' : 'Não'}</span>;
+  if (typeof v === 'string' || typeof v === 'number') return <span>{String(v)}</span>;
+  if (Array.isArray(v))
+    return (
+      <ul className="list-disc pl-5 space-y-0.5">
+        {v.map((x, i) => (
+          <li key={i}><Value v={x} /></li>
+        ))}
+      </ul>
+    );
+  return (
+    <dl className="space-y-0.5">
+      {Object.entries(v as Record<string, unknown>).map(([k, x]) => (
+        <div key={k}><dt className="inline font-semibold">{FIELD_LABELS[k] || k}: </dt><dd className="inline"><Value v={x} /></dd></div>
+      ))}
+    </dl>
+  );
+};
+
+const DocSection: React.FC<{ title: string; agent: string; data: Record<string, unknown> }> = ({ title, agent, data }) => (
+  <section className="rounded-xl border border-zinc-200 dark:border-zinc-800 p-3 space-y-2">
+    <p className="text-sm font-extrabold text-zinc-900 dark:text-white">{title} <span className="font-normal text-zinc-500">• {AGENT_NAMES[agent]}</span></p>
+    {Object.entries(data).map(([k, v]) => (
+      <div key={k} className="text-sm">
+        <p className="text-xs font-bold uppercase tracking-wide text-zinc-500">{FIELD_LABELS[k] || k}</p>
+        <div className="text-zinc-800 dark:text-zinc-200"><Value v={v} /></div>
+      </div>
+    ))}
+  </section>
+);
+
+/** Pasta Estratégia: 3 especialistas com IA real escrevem e revêem o documento base; o admin aprova. */
+const StrategyFolder: React.FC<{ project: ProjectRecord; onChanged: () => void }> = ({ project, onChanged }) => {
+  const [busy, setBusy] = useState(false);
+  const [notes, setNotes] = useState('');
+  const st = project.metadata.strategy;
+  const cur = project.currency_code;
+  const ready = Boolean(project.metadata.briefing.completed_at);
+
+  const generate = async () => {
+    setBusy(true);
+    try {
+      const r = await generateProjectStrategy(project.id);
+      showToast(`Documento base ${r.code} escrito por 3 especialistas. Custo real: ${money(r.cost_cents, cur)}.`, 'success');
+      onChanged();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const decide = async (d: 'approved' | 'rejected') => {
+    setBusy(true);
+    try {
+      await decideProjectStrategy(project.id, d, notes);
+      showToast(d === 'approved' ? 'Aprovado. Passa a orientar todas as peças deste projeto.' : 'Rejeitado. Pode gerar uma nova versão.', 'success');
+      onChanged();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-zinc-600 dark:text-zinc-400">
+        Como funciona: a Inteligência de Mercado lê o mercado a partir do briefing; o Estrategista Comercial escreve o documento base (grande ideia, promessa,
+        mecanismo, público, dores, objeções, oferta) lendo esse trabalho; o Auditor de Qualidade revê antes de si. Usa IA real (Gemini) e o custo de cada
+        etapa conta para o teto do projeto.
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" disabled={busy || !ready} onClick={() => void generate()} className="inline-flex items-center gap-1.5 rounded-xl bg-umbu-primary px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
+          {busy ? <Loader2 size={15} className="animate-spin" /> : <ArrowRight size={15} />} {st ? 'Gerar nova versão' : 'Gerar documento base com IA'}
+        </button>
+        {!ready && <span className="text-xs text-amber-700">Responda primeiro ao briefing.</span>}
+        {busy && <span className="text-xs text-zinc-500">Os 3 especialistas estão a trabalhar (cerca de 20–60 s)…</span>}
+      </div>
+      {st && (
+        <>
+          <p className="text-xs text-zinc-500">
+            {st.code} • {new Date(st.doc.generated_at).toLocaleString('pt-PT')} • custo real {money(st.doc.cost_cents, cur)} (arredondado para cima ao cêntimo) •{' '}
+            <strong>{st.status === 'approved' ? 'Aprovado' : st.status === 'rejected' ? 'Rejeitado' : 'À espera da sua aprovação'}</strong>
+          </p>
+          <DocSection title="1. Leitura de mercado" agent="market_intel" data={st.doc.market} />
+          <DocSection title="2. Documento base da estratégia" agent="commercial_analyst" data={st.doc.strategy} />
+          <DocSection title="3. Revisão" agent="quality_auditor" data={st.doc.review} />
+          {st.status === 'pending_approval' && (
+            <div className="flex flex-wrap items-center gap-2">
+              <input className={inputCls + ' max-w-md'} placeholder="Nota (opcional)" value={notes} onChange={(e) => setNotes(e.target.value)} aria-label="Nota da decisão" />
+              <button type="button" disabled={busy} onClick={() => void decide('approved')} className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50"><CheckCircle2 size={15} /> Aprovar</button>
+              <button type="button" disabled={busy} onClick={() => void decide('rejected')} className="rounded-xl border border-red-400 px-4 py-2 text-sm font-bold text-red-700 dark:text-red-300 disabled:opacity-50">Rejeitar</button>
+            </div>
+          )}
+          {(project.metadata.knowledge || []).length > 0 && (
+            <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/30 p-3 text-sm">
+              <p className="font-bold text-emerald-900 dark:text-emerald-200">Memória do projeto (o que aprovou e todos os agentes passam a seguir)</p>
+              <ul className="list-disc pl-5">
+                {(project.metadata.knowledge || []).map((k, i) => (
+                  <li key={i}>{k.text}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+};
+
 const ProjectDetail: React.FC<{ project: ProjectRecord; onChanged: () => void }> = ({ project, onChanged }) => {
   const m = project.metadata;
   const [folder, setFolder] = useState<FolderKey>(m.briefing.completed_at ? 'plano' : 'briefing');
@@ -309,6 +434,8 @@ const ProjectDetail: React.FC<{ project: ProjectRecord; onChanged: () => void }>
           <p className="text-sm text-zinc-600 dark:text-zinc-400">O plano aparece depois de responder ao briefing.</p>
         )
       )}
+
+      {folder === 'estrategia' && <StrategyFolder project={project} onChanged={onChanged} />}
 
       {folder === 'pecas' && (
         project.pieces.length ? (

@@ -36,6 +36,8 @@ export interface ProjectRecord {
       summary: string;
     };
     budget: { ai_cap_cents: number | null; ad_budget_cents: number | null; currency: string };
+    strategy?: { mission_id: string; code: string; status: 'pending_approval' | 'approved' | 'rejected'; doc: StrategyDoc; notes?: string | null };
+    knowledge?: Array<{ text: string; source: string; approved_at: string }>;
   };
   campaigns: Array<{ id: string; code: string; title: string; status: string; publication_state?: string; approval: { status: string } | null; created_at: string }>;
   pieces: Array<{ task_id: string; mission_code: string; title: string; agent: string; cost_cents: number; generator: string; created_at: string }>;
@@ -79,4 +81,24 @@ export async function startMetaConnection(): Promise<string> {
 
 export async function disconnectMeta(): Promise<void> {
   await callGrowthOsApi('meta_disconnect', { method: 'POST', body: {} });
+}
+
+export interface StrategyDoc {
+  market: Record<string, unknown>;
+  strategy: Record<string, unknown>;
+  review: Record<string, unknown>;
+  generated_at: string;
+  mission_code: string;
+  cost_cents: number;
+}
+
+export async function generateProjectStrategy(projectId: string) {
+  return callGrowthOsApi<{ code: string; cost_cents: number; spent_cents: number; doc: StrategyDoc; conversation: Array<{ agent: string; title: string; cost_cents: number; model: string }> }>(
+    'project_strategy_generate',
+    { method: 'POST', body: { project_id: projectId } }
+  );
+}
+
+export async function decideProjectStrategy(projectId: string, decision: 'approved' | 'rejected', notes?: string) {
+  return callGrowthOsApi<{ decision: string; knowledge_items: number }>('project_strategy_decide', { method: 'POST', body: { project_id: projectId, decision, notes } });
 }

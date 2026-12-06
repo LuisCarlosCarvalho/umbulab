@@ -54,6 +54,7 @@ import {
 } from './_growth_os/campaignEngine.js';
 import { buildLeadDiagnosticReport, extractTechnicalEvidence, reportToSummary } from './_growth_os/leadDiagnostic.js';
 import { BRIEFING_QUESTIONS, buildProjectPlan, checkProjectBudget, type BriefingKey } from './_growth_os/projects.js';
+import { marketStep, parseModelJson, reviewStep, strategyStep, usdMicrosToCents } from './_growth_os/strategyEngine.js';
 import { buildMetaAuthUrl, completeMetaOAuth, metaAppConfigured, publicMetaSummary, signOAuthState, verifyOAuthState, type MetaConnection } from './_growth_os/metaConnect.js';
 import { assertSupabaseTarget, checkServerSupabaseEnvironment } from './_utils/environmentGuard.js';
 
@@ -1087,6 +1088,212 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const budget = { ...(proj.metadata?.budget || {}), ai_cap_cents: ai, ad_budget_cents: ad };
       await supabase.from('ai_missions').update({ budget_cap_cents: ai ?? 0, metadata: { ...proj.metadata, budget }, updated_at: new Date().toISOString() }).eq('id', proj.id);
       return res.status(200).json({ ok: true, budget });
+    }
+
+    // Documento base da estratégia: 3 especialistas em cadeia com IA real (Gemini), cada um lê o anterior.
+    if (action === 'project_strategy_generate' && req.method === 'POST') {
+      const supabase = getServiceSupabase();
+      if (!supabase) return res.status(503).json({ ok: false, error: 'Supabase service_role não configurado.' });
+      const { data: ctrl } = await supabase.from('ai_system_controls').select('pause_new_executions').eq('control_key', 'global').maybeSingle();
+      if (ctrl?.pause_new_executions) return res.status(423).json({ ok: false, error: 'KILL_SWITCH_ACTIVE: execuções pausadas pelo Controlo de Emergência Global.' });
+      const { data: proj } = await supabase.from('ai_missions').select('id, code, title, currency_code, metadata').eq('id', String(body.project_id || '')).maybeSingle();
+      if (!proj || proj.metadata?.kind !== 'project') return res.status(404).json({ ok: false, error: 'Projeto não encontrado.' });
+      if (!proj.metadata?.briefing?.completed_at) return res.status(409).json({ ok: false, error: 'Responda primeiro ao briefing do Diretor.' });
+      const currency = String(proj.currency_code || 'EUR');
+      const cap = proj.metadata?.budget?.ai_cap_cents ?? null;
+      const ESTIMATED_CHAIN_CENTS = 3; // 3 chamadas Gemini Flash; o custo real é registado a seguir
+      let spent = await projectSpentCents(supabase, proj.id);
+      const blocked = checkProjectBudget(spent, cap, ESTIMATED_CHAIN_CENTS);
+      if (blocked) return res.status(402).json({ ok: false, error: blocked });
+
+      // Chave: cofre cifrado do servidor (se existir) ou variável GROWTH_OS_GEMINI_API_KEY.
+      let sharedApiKey: string | null = null;
+      const { data: secretRow } = await supabase.from('ai_integration_secrets').select('encrypted_secret_payload').eq('provider_key', 'google_gemini').maybeSingle();
+      if (secretRow?.encrypted_secret_payload) {
+        try {
+          sharedApiKey = decryptIntegrationSecret(secretRow.encrypted_secret_payload);
+        } catch {
+          sharedApiKey = null;
+        }
+      }
+
+      const subjectFacts: string[] = [];
+      if (proj.metadata?.subject?.opportunity_id) {
+        const { data: opp } = await supabase.from('ai_opportunities').select('title, raw_signals').eq('id', proj.metadata.subject.opportunity_id).maybeSingle();
+        const s = (opp?.raw_signals || {}) as Record<string, any>;
+        if (s.kind === 'b2b_company') {
+          subjectFacts.push(`Empresa: ${s.name} (${s.category || 'setor a confirmar'}), ${s.city || ''} ${s.country || ''}`.trim());
+          subjectFacts.push(`Presença web: ${s.website_kind === 'own' ? `site próprio ${s.website}` : s.website ? `só ${s.website} (não é site próprio)` : 'sem website identificado'}`);
+          if (s.diagnostic_report?.headline) subjectFacts.push(`Diagnóstico: ${s.diagnostic_report.headline}`);
+          for (const f of (s.diagnostic_report?.findings || []).slice(0, 5)) subjectFacts.push(`Constatação: ${f.text}`);
+        } else if (s.kind === 'commerce_product') {
+          subjectFacts.push(`Produto: ${opp?.title}`);
+          if (s.price != null) subjectFacts.push(`Preço: ${s.price} ${s.currency || ''}`);
+          if (s.scoring?.economics?.margin_pct != null) subjectFacts.push(`Margem estimada: ${s.scoring.economics.margin_pct}%`);
+        }
+      }
+      const ctx = {
+        project_name: String(proj.title),
+        market: (currency === 'BRL' ? 'BR' : 'PT') as 'PT' | 'BR',
+        briefing: (proj.metadata.briefing.questions || []).map((q: { question: string; answer: string }) => ({ question: q.question, answer: q.answer })),
+        subject_facts: subjectFacts,
+        approved_knowledge: ((proj.metadata?.knowledge || []) as Array<{ text: string }>).map((k) => k.text).slice(-10),
+      };
+
+      const nowIso = new Date().toISOString();
+      const year = new Date().getFullYear();
+      const { count } = await supabase.from('ai_missions').select('id', { count: 'exact', head: true }).like('code', `EST-${year}-%`);
+      const code = `EST-${year}-${String((count || 0) + 1).padStart(3, '0')}`;
+      const { data: mission, error: mErr } = await supabase
+        .from('ai_missions')
+        .insert({
+          code,
+          title: `Documento base da estratégia — ${proj.title}`,
+          objective: 'Leitura de mercado, documento base da estratégia e revisão de qualidade, com IA real e custo registado.',
+          status: 'running',
+          mission_type: 'content_creation',
+          assigned_agents: ['market_intel', 'commercial_analyst', 'quality_auditor'],
+          budget_cap_cents: ESTIMATED_CHAIN_CENTS,
+          spent_amount_cents: 0,
+          currency_code: currency,
+          progress_percent: 0,
+          created_by: auth.userId || null,
+          started_at: nowIso,
+          metadata: { kind: 'project_strategy', project_id: proj.id },
+        })
+        .select('id, code')
+        .single();
+      if (mErr || !mission) return res.status(500).json({ ok: false, error: `STRATEGY_MISSION_FAILED: ${mErr?.message}` });
+
+      const outputs: Record<string, Record<string, unknown>> = {};
+      const conversation: Array<{ agent: string; title: string; summary: string; cost_cents: number; model: string }> = [];
+      let totalCents = 0;
+      const runStep = async (spec: ReturnType<typeof marketStep>, order: number) => {
+        // Regra de gastos antes de cada peça
+        const stop = checkProjectBudget(spent + totalCents, cap, 1);
+        if (stop) throw Object.assign(new Error(stop), { status: 402 });
+        const exec = await executeAgentPrompt({
+          agent_key: spec.agent_key,
+          skill_key: spec.skill_key,
+          preferred_provider: 'google_gemini',
+          preferred_model: 'gemini-3.5-flash-lite', // modelo económico atual (gemini-2.5-flash já não serve chaves novas)
+          complexity: 'medium',
+          required_capabilities: ['structured_json'],
+          budget_limit_cents: 5,
+          estimated_max_cost_cents: 2,
+          fallback_policy: 'forbidden',
+          system_prompt: spec.system_prompt,
+          user_prompt: spec.user_prompt,
+          temperature: 0.4,
+          max_tokens: spec.max_tokens,
+          shared_api_key: sharedApiKey,
+        });
+        if (exec.execution_mode !== 'live_api') {
+          throw Object.assign(new Error(exec.execution_mode === 'blocked' ? `IA bloqueada: ${exec.error_message || exec.error_code}` : 'IA em modo de testes (sem chave Gemini válida no servidor): o documento não foi gerado.'), { status: 503 });
+        }
+        const parsed = parseModelJson(exec.output_text);
+        if (!parsed) throw Object.assign(new Error(`${spec.title}: a IA não devolveu JSON válido.`), { status: 502 });
+        const cents = usdMicrosToCents(exec.raw_cost_usd_micros, currency);
+        totalCents += cents;
+        const { data: task } = await supabase
+          .from('ai_tasks')
+          .insert({
+            mission_id: mission.id,
+            task_key: `${String(order).padStart(2, '0')}_${spec.skill_key}`,
+            title: spec.title,
+            description: spec.title,
+            assigned_agent: spec.agent_key,
+            status: 'completed',
+            priority: 'medium',
+            execution_mode: 'live_api',
+            input_payload: { skill_key: spec.skill_key, reads_previous: order > 1 },
+            output_payload: parsed,
+          })
+          .select('id')
+          .single();
+        if (task) {
+          await supabase.from('ai_task_runs').insert({
+            task_id: task.id,
+            agent_key: spec.agent_key,
+            provider: 'google_gemini',
+            model: exec.executed_model,
+            prompt_tokens: exec.prompt_tokens,
+            completion_tokens: exec.completion_tokens,
+            total_tokens: exec.prompt_tokens + exec.completion_tokens,
+            estimated_cost_cents: cents,
+            duration_ms: exec.latency_ms,
+            status: 'success',
+          });
+        }
+        outputs[spec.agent_key] = parsed;
+        conversation.push({ agent: spec.agent_key, title: spec.title, summary: '', cost_cents: cents, model: exec.executed_model });
+        return parsed;
+      };
+
+      try {
+        const market = await runStep(marketStep(ctx), 1);
+        const strategy = await runStep(strategyStep(ctx, market), 2);
+        const review = await runStep(reviewStep(ctx, strategy), 3);
+        const strategyDoc = { market, strategy, review, generated_at: new Date().toISOString(), mission_code: mission.code, cost_cents: totalCents };
+        await supabase
+          .from('ai_missions')
+          .update({ status: 'waiting_approval', progress_percent: 100, spent_amount_cents: totalCents, result_summary: `Documento base gerado por 3 especialistas (custo ${(totalCents / 100).toFixed(2)} ${currency}); a aguardar aprovação.`, updated_at: new Date().toISOString() })
+          .eq('id', mission.id);
+        await supabase.from('ai_approvals').insert({
+          entity_type: 'mission',
+          entity_id: mission.id,
+          status: 'pending',
+          action_summary: `Aprovar o documento base da estratégia de "${proj.title}" (${mission.code}).`,
+          risk_level: 'medium',
+          requested_by_agent: 'ops_director',
+        });
+        await supabase
+          .from('ai_missions')
+          .update({ metadata: { ...proj.metadata, strategy: { mission_id: mission.id, code: mission.code, status: 'pending_approval', doc: strategyDoc } }, progress_percent: 40, updated_at: new Date().toISOString() })
+          .eq('id', proj.id);
+        spent += totalCents;
+        return res.status(200).json({ ok: true, code: mission.code, cost_cents: totalCents, spent_cents: spent, conversation, doc: strategyDoc });
+      } catch (err) {
+        await supabase.from('ai_missions').update({ status: 'failed', spent_amount_cents: totalCents, result_summary: (err as Error).message.slice(0, 300), updated_at: new Date().toISOString() }).eq('id', mission.id);
+        return res.status((err as { status?: number }).status || 500).json({ ok: false, error: (err as Error).message, cost_cents: totalCents });
+      }
+    }
+
+    // Aprovação humana do documento base: aprovado → passa a ser conhecimento do projeto ("super cérebro").
+    if (action === 'project_strategy_decide' && req.method === 'POST') {
+      const supabase = getServiceSupabase();
+      if (!supabase) return res.status(503).json({ ok: false, error: 'Supabase service_role não configurado.' });
+      const decision = body.decision === 'approved' ? 'approved' : body.decision === 'rejected' ? 'rejected' : null;
+      if (!decision) return res.status(400).json({ ok: false, error: 'decision deve ser approved ou rejected.' });
+      const { data: proj } = await supabase.from('ai_missions').select('id, metadata').eq('id', String(body.project_id || '')).maybeSingle();
+      const strat = proj?.metadata?.strategy;
+      if (!proj || !strat) return res.status(404).json({ ok: false, error: 'Documento base não encontrado.' });
+      const nowIso = new Date().toISOString();
+      const notes = String(body.notes || '').slice(0, 1000) || null;
+      await supabase.from('ai_approvals').update({ status: decision, decided_by: auth.userId || null, decided_at: nowIso, decision_notes: notes }).eq('entity_id', strat.mission_id).eq('status', 'pending');
+      await supabase.from('ai_missions').update({ status: decision === 'approved' ? 'completed' : 'draft', completed_at: decision === 'approved' ? nowIso : null, updated_at: nowIso }).eq('id', strat.mission_id);
+      const s = (strat.doc?.strategy || {}) as Record<string, any>;
+      const knowledge = [...((proj.metadata.knowledge || []) as Array<Record<string, unknown>>)];
+      if (decision === 'approved') {
+        for (const [label, value] of [
+          ['Grande ideia', s.grande_ideia],
+          ['Promessa', s.promessa],
+          ['Mecanismo único', s.mecanismo_unico],
+          ['Público', s.publico?.quem],
+          ['Oferta', s.oferta?.nome],
+        ] as Array<[string, unknown]>) {
+          if (value) knowledge.push({ text: `${label}: ${String(value).slice(0, 300)}`, source: strat.code, approved_at: nowIso });
+        }
+      }
+      await supabase
+        .from('ai_missions')
+        .update({
+          metadata: { ...proj.metadata, strategy: { ...strat, status: decision === 'approved' ? 'approved' : 'rejected', decided_at: nowIso, notes }, knowledge },
+          progress_percent: decision === 'approved' ? 55 : 40,
+          updated_at: nowIso,
+        })
+        .eq('id', proj.id);
+      return res.status(200).json({ ok: true, decision, knowledge_items: knowledge.length });
     }
 
     if (action === 'project_list') {

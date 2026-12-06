@@ -27,19 +27,19 @@ export const GrowthOsStatusBanner: React.FC = () => {
   const steps = ['Define o objetivo ou escolhe um assistente', 'A equipa de IA prepara a proposta', 'Aguarda a sua aprovação antes de concluir'];
   return (
     <div role="region" aria-label="Como funciona o AI Growth OS"
-      className="flex flex-col lg:flex-row lg:items-center gap-3 rounded-2xl border border-zinc-200 bg-white/80 px-4 py-3 dark:border-zinc-800 dark:bg-zinc-900/60">
+      className="flex flex-col 2xl:flex-row 2xl:items-center gap-3 rounded-2xl border border-zinc-200 bg-white/80 px-4 py-3 dark:border-zinc-800 dark:bg-zinc-900/60">
       <p className="inline-flex shrink-0 items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-umbu-primary dark:text-umbu-neon">
         <ShieldCheck size={16} aria-hidden="true" /> Como funciona
       </p>
-      <ol className="grid flex-1 grid-cols-1 sm:grid-cols-3 gap-2" aria-label="Como funciona">
+      <ol className="grid flex-1 grid-cols-1 md:grid-cols-3 gap-2" aria-label="Como funciona">
         {steps.map((step, idx) => (
-          <li key={step} className="flex items-center gap-2 text-sm font-semibold text-zinc-800 dark:text-zinc-200">
+          <li key={step} className="flex items-start gap-2 text-sm font-semibold leading-snug text-zinc-800 dark:text-zinc-200">
             <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-umbu-primary text-xs font-bold text-white">{idx + 1}</span>
             {step}
           </li>
         ))}
       </ol>
-      <p className="text-[11px] text-zinc-500 lg:max-w-[16rem]">Nenhuma despesa, envio ou publicação externa acontece sozinha.</p>
+      <p className="text-[11px] text-zinc-500 2xl:max-w-[16rem]">Nenhuma despesa, envio ou publicação externa acontece sozinha.</p>
     </div>
   );
 };
