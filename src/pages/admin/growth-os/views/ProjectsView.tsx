@@ -405,6 +405,20 @@ const StrategyFolder: React.FC<{ project: ProjectRecord; onChanged: () => void }
         </button>
       </div>
 
+      {/* Decisão */}
+      {strat.status === 'pending_approval' && (
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-amber-300 bg-amber-50 p-3 dark:border-amber-800 dark:bg-amber-950/60">
+          <p className="mr-auto text-sm font-bold text-amber-900 dark:text-amber-200">Aprova este documento base?</p>
+          <input className={`${inputCls} max-w-xs`} placeholder="Nota (opcional)" value={notes} onChange={(e) => setNotes(e.target.value)} aria-label="Nota da decisão" />
+          <button type="button" disabled={busy} onClick={() => void decide('approved')} className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
+            <CheckCircle2 size={15} /> Aprovar
+          </button>
+          <button type="button" disabled={busy} onClick={() => void decide('rejected')} className="rounded-xl border border-red-400 bg-white px-4 py-2 text-sm font-bold text-red-700 dark:bg-transparent dark:text-red-300 disabled:opacity-50">
+            Rejeitar
+          </button>
+        </div>
+      )}
+
       {/* Grande ideia em destaque */}
       <div className="rounded-2xl bg-gradient-to-br from-zinc-950 to-emerald-950 p-5 text-white">
         <p className="text-[11px] font-bold uppercase tracking-widest text-umbu-neon">Grande ideia</p>
@@ -476,19 +490,6 @@ const StrategyFolder: React.FC<{ project: ProjectRecord; onChanged: () => void }
         </div>
       </details>
 
-      {/* Decisão */}
-      {strat.status === 'pending_approval' && (
-        <div className="sticky bottom-3 flex flex-wrap items-center gap-2 rounded-2xl border border-amber-300 bg-amber-50/95 p-3 shadow-lg backdrop-blur dark:border-amber-800 dark:bg-amber-950/80">
-          <p className="mr-auto text-sm font-bold text-amber-900 dark:text-amber-200">Aprova este documento base?</p>
-          <input className={`${inputCls} max-w-xs`} placeholder="Nota (opcional)" value={notes} onChange={(e) => setNotes(e.target.value)} aria-label="Nota da decisão" />
-          <button type="button" disabled={busy} onClick={() => void decide('approved')} className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
-            <CheckCircle2 size={15} /> Aprovar
-          </button>
-          <button type="button" disabled={busy} onClick={() => void decide('rejected')} className="rounded-xl border border-red-400 bg-white px-4 py-2 text-sm font-bold text-red-700 dark:bg-transparent dark:text-red-300 disabled:opacity-50">
-            Rejeitar
-          </button>
-        </div>
-      )}
 
       {(project.metadata.knowledge || []).length > 0 && (
         <Field label="Memória do projeto — o que aprovou e os agentes passam a seguir" className="bg-emerald-50/60 dark:bg-emerald-950/20">
@@ -716,6 +717,43 @@ const ProjectDetail: React.FC<{ project: ProjectRecord; onChanged: () => void }>
   );
 };
 
+
+/** Resumo do projeto selecionado (coluna esquerda): próxima ação, gastos e memória. */
+const ProjectSummary: React.FC<{ project: ProjectRecord }> = ({ project }) => {
+  const st = stepState(project);
+  const m = project.metadata;
+  const next =
+    st.briefing !== 'done'
+      ? 'Responder às 3 perguntas do briefing'
+      : st.estrategia === 'attention'
+        ? 'Aprovar ou rejeitar o documento base'
+        : st.estrategia !== 'done'
+          ? 'Gerar o documento base da estratégia'
+          : st.campanhas === 'attention'
+            ? 'Aprovar a campanha pendente'
+            : 'Produzir as peças a partir da estratégia aprovada';
+  const done = Object.values(st).filter((x) => x === 'done').length;
+  return (
+    <div className={`${card} p-4 space-y-3`}>
+      <div>
+        <p className="text-xs font-bold uppercase tracking-wider text-zinc-500">Próxima ação</p>
+        <p className="text-sm font-semibold text-zinc-900 dark:text-white">{next}</p>
+      </div>
+      <div>
+        <div className="flex justify-between text-xs text-zinc-500"><span>Etapas concluídas</span><span>{done}/6</span></div>
+        <div className="mt-1 h-1.5 rounded-full bg-zinc-100 dark:bg-zinc-800"><div className="h-1.5 rounded-full bg-umbu-primary" style={{ width: `${Math.round((done / 6) * 100)}%` }} /></div>
+      </div>
+      <dl className="grid grid-cols-2 gap-2 text-xs">
+        <div className="rounded-lg bg-zinc-50 dark:bg-zinc-800/50 p-2"><dt className="text-zinc-500">Peças</dt><dd className="text-base font-extrabold">{project.pieces.length}</dd></div>
+        <div className="rounded-lg bg-zinc-50 dark:bg-zinc-800/50 p-2"><dt className="text-zinc-500">Campanhas</dt><dd className="text-base font-extrabold">{project.campaigns.length}</dd></div>
+      </dl>
+      {(m.knowledge || []).length > 0 && (
+        <p className="text-xs text-emerald-700 dark:text-emerald-300">{(m.knowledge || []).length} decisões guardadas na memória do projeto</p>
+      )}
+    </div>
+  );
+};
+
 /* -------------------------------------------------------------------------- */
 /* Vista principal                                                             */
 /* -------------------------------------------------------------------------- */
@@ -746,8 +784,8 @@ const ProjectsView: React.FC = () => {
   const selected = useMemo(() => projects.find((p) => p.id === selectedId) || null, [projects, selectedId]);
 
   return (
-    <div className="grid grid-cols-1 xl:grid-cols-[18rem_minmax(0,1fr)] gap-5">
-      <aside className="space-y-3">
+    <div className="grid grid-cols-1 xl:grid-cols-[18rem_minmax(0,1fr)] gap-5 items-start">
+      <aside className="space-y-3 xl:sticky xl:top-24">
         {creating ? (
           <NewProjectForm
             onCancel={() => setCreating(false)}
@@ -796,6 +834,8 @@ const ProjectsView: React.FC = () => {
             {!loading && !projects.length && <li className="px-2 py-2 text-sm text-zinc-500">Ainda não há projetos.</li>}
           </ul>
         </div>
+
+        {selected && <ProjectSummary project={selected} />}
 
         <SocialConnectionChip />
 
