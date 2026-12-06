@@ -1,0 +1,126 @@
+/**
+ * Ligação oficial à Meta (Facebook + Instagram) por OAuth.
+ *
+ * - O admin carrega em "Ligar Instagram/Facebook", faz login na janela da Meta e autoriza.
+ *   Nunca pedimos utilizador/senha: só recebemos um "code" que trocamos por tokens no servidor.
+ * - Os tokens (utilizador de longa duração + tokens das Páginas) ficam cifrados em
+ *   ai_integration_secrets (provider_key 'meta_ads'); o browser só vê nomes de páginas/contas.
+ * - Publicar ou criar campanhas continua a exigir a aprovação do admin (fluxo de aprovação existente).
+ *
+ * Configuração (variáveis de ambiente do servidor): META_APP_ID, META_APP_SECRET,
+ * opcional META_REDIRECT_URI (por defeito: <origem>/api/growth-os?action=meta_oauth_callback).
+ */
+import crypto from 'node:crypto';
+
+const GRAPH = 'https://graph.facebook.com/v20.0';
+
+export const META_SCOPES = [
+  'pages_show_list',
+  'pages_read_engagement',
+  'pages_manage_posts',
+  'instagram_basic',
+  'instagram_content_publish',
+  'business_management',
+  'ads_read',
+  'ads_management',
+];
+
+export function metaAppConfigured(): boolean {
+  return Boolean(process.env.META_APP_ID && process.env.META_APP_SECRET);
+}
+
+function stateKey(): Buffer {
+  const raw = process.env.GROWTH_OS_MASTER_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+  if (!raw) throw new Error('Chave do servidor em falta para assinar o pedido de ligação.');
+  return crypto.createHash('sha256').update(`meta-oauth-state:${raw}`).digest();
+}
+
+/** "state" assinado (HMAC) com o utilizador e validade de 10 minutos: protege contra CSRF no regresso da Meta. */
+export function signOAuthState(userId: string, returnTo: string): string {
+  const payload = Buffer.from(JSON.stringify({ u: userId, r: returnTo, e: Date.now() + 10 * 60 * 1000, n: crypto.randomBytes(8).toString('hex') })).toString('base64url');
+  const sig = crypto.createHmac('sha256', stateKey()).update(payload).digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+export function verifyOAuthState(state: string): { userId: string; returnTo: string } {
+  const [payload, sig] = String(state || '').split('.');
+  if (!payload || !sig) throw new Error('Pedido de ligação inválido.');
+  const expected = crypto.createHmac('sha256', stateKey()).update(payload).digest('base64url');
+  if (sig.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) throw new Error('Assinatura do pedido de ligação inválida.');
+  const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as { u: string; r: string; e: number };
+  if (Date.now() > data.e) throw new Error('O pedido de ligação expirou. Tente de novo.');
+  return { userId: data.u, returnTo: data.r };
+}
+
+export function buildMetaAuthUrl(state: string, redirectUri: string): string {
+  const u = new URL('https://www.facebook.com/v20.0/dialog/oauth');
+  u.searchParams.set('client_id', String(process.env.META_APP_ID));
+  u.searchParams.set('redirect_uri', redirectUri);
+  u.searchParams.set('state', state);
+  u.searchParams.set('response_type', 'code');
+  u.searchParams.set('scope', META_SCOPES.join(','));
+  return u.toString();
+}
+
+async function graph<T>(path: string, params: Record<string, string>): Promise<T> {
+  const u = new URL(GRAPH + path);
+  for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
+  const r = await fetch(u, { signal: AbortSignal.timeout(15000) });
+  const j = (await r.json()) as T & { error?: { message?: string } };
+  if (!r.ok || j.error) throw new Error(`Meta: ${j.error?.message || `HTTP ${r.status}`}`);
+  return j;
+}
+
+export interface MetaConnection {
+  connected_at: string;
+  user_token: string;
+  user_token_expires_at: string | null;
+  pages: Array<{ id: string; name: string; access_token: string; instagram: { id: string; username: string | null } | null }>;
+  ad_accounts: Array<{ id: string; name: string; currency: string | null }>;
+}
+
+/** Troca o "code" por tokens, obtém o token de longa duração, as Páginas, as contas Instagram e as contas de anúncios. */
+export async function completeMetaOAuth(code: string, redirectUri: string): Promise<MetaConnection> {
+  const appId = String(process.env.META_APP_ID);
+  const secret = String(process.env.META_APP_SECRET);
+  const short = await graph<{ access_token: string }>('/oauth/access_token', { client_id: appId, client_secret: secret, redirect_uri: redirectUri, code });
+  const long = await graph<{ access_token: string; expires_in?: number }>('/oauth/access_token', {
+    grant_type: 'fb_exchange_token',
+    client_id: appId,
+    client_secret: secret,
+    fb_exchange_token: short.access_token,
+  });
+  const pages = await graph<{ data: Array<{ id: string; name: string; access_token: string; instagram_business_account?: { id: string; username?: string } }> }>('/me/accounts', {
+    fields: 'id,name,access_token,instagram_business_account{id,username}',
+    access_token: long.access_token,
+  });
+  let adAccounts: MetaConnection['ad_accounts'] = [];
+  try {
+    const ads = await graph<{ data: Array<{ id: string; name: string; currency?: string }> }>('/me/adaccounts', { fields: 'id,name,currency', access_token: long.access_token });
+    adAccounts = ads.data.map((a) => ({ id: a.id, name: a.name, currency: a.currency || null }));
+  } catch {
+    adAccounts = []; // sem permissão de anúncios: a ligação de publicação orgânica continua válida
+  }
+  return {
+    connected_at: new Date().toISOString(),
+    user_token: long.access_token,
+    user_token_expires_at: long.expires_in ? new Date(Date.now() + long.expires_in * 1000).toISOString() : null,
+    pages: pages.data.map((p) => ({
+      id: p.id,
+      name: p.name,
+      access_token: p.access_token,
+      instagram: p.instagram_business_account ? { id: p.instagram_business_account.id, username: p.instagram_business_account.username || null } : null,
+    })),
+    ad_accounts: adAccounts,
+  };
+}
+
+/** Resumo sem tokens, para mostrar no painel. */
+export function publicMetaSummary(c: MetaConnection) {
+  return {
+    connected_at: c.connected_at,
+    expires_at: c.user_token_expires_at,
+    pages: c.pages.map((p) => ({ id: p.id, name: p.name, instagram: p.instagram })),
+    ad_accounts: c.ad_accounts,
+  };
+}

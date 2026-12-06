@@ -5029,9 +5029,10 @@ export async function validateB2bLeadCnpj(leadId: string, cnpj: string): Promise
 
 export async function generateCampaignFromOpportunity(
   opportunityId: string,
-  options: CampaignOptionsInput
+  options: CampaignOptionsInput,
+  projectId?: string | null
 ): Promise<{ mission_id: string; code: string; steps: number; duration_ms: number }> {
-  return callGrowthOsApi('campaign_generate', { method: 'POST', body: { opportunity_id: opportunityId, options } });
+  return callGrowthOsApi('campaign_generate', { method: 'POST', body: { opportunity_id: opportunityId, options, project_id: projectId || undefined } });
 }
 
 export async function listCampaigns(): Promise<CampaignRecord[]> {

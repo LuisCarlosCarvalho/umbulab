@@ -53,7 +53,35 @@ import {
   type CampaignOptions,
 } from './_growth_os/campaignEngine.js';
 import { buildLeadDiagnosticReport, extractTechnicalEvidence, reportToSummary } from './_growth_os/leadDiagnostic.js';
+import { BRIEFING_QUESTIONS, buildProjectPlan, checkProjectBudget, type BriefingKey } from './_growth_os/projects.js';
+import { buildMetaAuthUrl, completeMetaOAuth, metaAppConfigured, publicMetaSummary, signOAuthState, verifyOAuthState, type MetaConnection } from './_growth_os/metaConnect.js';
 import { assertSupabaseTarget, checkServerSupabaseEnvironment } from './_utils/environmentGuard.js';
+
+/** URL de regresso da Meta: META_REDIRECT_URI, ou a origem deste pedido (local: http, Vercel: https). */
+function metaRedirectUri(req: VercelRequest): string {
+  if (process.env.META_REDIRECT_URI) return process.env.META_REDIRECT_URI;
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || 'localhost:5173');
+  const proto = String(req.headers['x-forwarded-proto'] || (/^(localhost|127\.0\.0\.1)/.test(host) ? 'http' : 'https'));
+  return `${proto}://${host}/api/growth-os?action=meta_oauth_callback`;
+}
+
+/** Missões que pertencem a um projeto: o próprio projeto e as campanhas ligadas (metadata.project_id). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function projectMissionIds(supabase: any, projectId: string): Promise<string[]> {
+  const { data } = await supabase.from('ai_missions').select('id').eq('metadata->>project_id', projectId);
+  return [projectId, ...((data || []) as Array<{ id: string }>).map((m) => m.id)];
+}
+
+/** Custo real gasto num projeto = soma do custo registado em cada execução de agente (ai_task_runs). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function projectSpentCents(supabase: any, projectId: string): Promise<number> {
+  const missionIds = await projectMissionIds(supabase, projectId);
+  const { data: tasks } = await supabase.from('ai_tasks').select('id').in('mission_id', missionIds);
+  const taskIds = ((tasks || []) as Array<{ id: string }>).map((t) => t.id);
+  if (!taskIds.length) return 0;
+  const { data: runs } = await supabase.from('ai_task_runs').select('estimated_cost_cents').in('task_id', taskIds);
+  return ((runs || []) as Array<{ estimated_cost_cents: number }>).reduce((s, r) => s + Number(r.estimated_cost_cents || 0), 0);
+}
 
 /**
  * Endpoint Consolidado do UmbuLab AI Growth OS (/api/growth-os)
@@ -839,6 +867,55 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(200).json({ ok: true, diagnostics });
   }
 
+  // Regresso da janela oficial da Meta (redirecionamento do browser, sem cabeçalho de sessão):
+  // a autenticidade vem do "state" assinado no servidor, válido 10 minutos.
+  if (action === 'meta_oauth_callback' && req.method === 'GET') {
+    const back = (status: string, detail?: string) => {
+      const target = `/admin?tab=growth_os&section=projects&meta=${status}${detail ? `&meta_detail=${encodeURIComponent(detail.slice(0, 160))}` : ''}`;
+      res.statusCode = 302;
+      res.setHeader('Location', target);
+      return res.end();
+    };
+    try {
+      if (req.query.error) return back('cancelled', String(req.query.error_description || req.query.error));
+      const { userId } = verifyOAuthState(String(req.query.state || ''));
+      if (!metaAppConfigured()) return back('not_configured');
+      const supabase = getServiceSupabase();
+      if (!supabase) return back('error', 'Supabase service_role não configurado.');
+      const conn = await completeMetaOAuth(String(req.query.code || ''), metaRedirectUri(req));
+      const now = new Date().toISOString();
+      // Garante a linha do catálogo (o cofre referencia ai_integrations.provider_key).
+      await supabase.from('ai_integrations').upsert(
+        { provider_key: 'meta_ads', display_name: 'Meta (Instagram & Facebook)', category: 'ads_social', status: 'not_configured', auth_mode: 'oauth2', env_var_name: 'META_APP_ID', currency_code: 'EUR' },
+        { onConflict: 'provider_key', ignoreDuplicates: true }
+      );
+      const { error: sErr } = await supabase.from('ai_integration_secrets').upsert({
+        provider_key: 'meta_ads',
+        encrypted_secret_payload: encryptIntegrationSecret(JSON.stringify(conn)),
+        updated_by: userId || null,
+        updated_at: now,
+      });
+      if (sErr) return back('error', sErr.message);
+      const summary = publicMetaSummary(conn);
+      await supabase
+        .from('ai_integrations')
+        .update({
+          status: 'connected',
+          has_saved_secret: true,
+          is_active: true,
+          key_hint: `${summary.pages.length} página(s), ${summary.pages.filter((p) => p.instagram).length} Instagram`,
+          last_tested_at: now,
+          last_test_status: 'success',
+          last_test_message: `Ligado por OAuth: ${summary.pages.map((p) => p.name + (p.instagram?.username ? ` (@${p.instagram.username})` : '')).join(', ') || 'sem páginas'}`,
+          updated_at: now,
+        })
+        .eq('provider_key', 'meta_ads');
+      return back('connected');
+    } catch (err) {
+      return back('error', (err as Error).message);
+    }
+  }
+
   const auth = await verifyAdminOrWorkerAuth(req);
   if (!auth.authorized) {
     return res.status(403).json({ ok: false, error: auth.error || 'Não autorizado.' });
@@ -855,6 +932,224 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         circuit_breaker: getProviderCircuitBreakerStatus('google_gemini'),
         timestamp: new Date().toISOString(),
       });
+    }
+
+    // -----------------------------------------------------------------------
+    // Redes sociais: ligação oficial à Meta (OAuth). Só admin humano.
+    // -----------------------------------------------------------------------
+    if (action === 'meta_oauth_start' && req.method === 'POST') {
+      if (auth.actorType !== 'admin') return res.status(403).json({ ok: false, error: 'Só um administrador pode ligar as redes sociais.' });
+      if (!metaAppConfigured()) {
+        return res.status(503).json({
+          ok: false,
+          code: 'META_APP_NOT_CONFIGURED',
+          error: 'A app Meta ainda não está configurada no servidor (META_APP_ID e META_APP_SECRET). Depois de as colocar nas variáveis de ambiente, volte a carregar em "Ligar".',
+        });
+      }
+      const redirectUri = metaRedirectUri(req);
+      return res.status(200).json({ ok: true, url: buildMetaAuthUrl(signOAuthState(auth.userId || 'admin', 'projects'), redirectUri), redirect_uri: redirectUri });
+    }
+
+    if (action === 'meta_status') {
+      const supabase = getServiceSupabase();
+      if (!supabase) return res.status(503).json({ ok: false, error: 'Supabase service_role não configurado.' });
+      const { data: secret } = await supabase.from('ai_integration_secrets').select('encrypted_secret_payload, updated_at').eq('provider_key', 'meta_ads').maybeSingle();
+      let summary: ReturnType<typeof publicMetaSummary> | null = null;
+      if (secret?.encrypted_secret_payload) {
+        try {
+          summary = publicMetaSummary(JSON.parse(decryptIntegrationSecret(secret.encrypted_secret_payload)) as MetaConnection);
+        } catch {
+          summary = null; // segredo antigo (chave simples) ou ilegível: tratado como não ligado por OAuth
+        }
+      }
+      return res.status(200).json({ ok: true, app_configured: metaAppConfigured(), redirect_uri: metaRedirectUri(req), connection: summary });
+    }
+
+    if (action === 'meta_disconnect' && req.method === 'POST') {
+      if (auth.actorType !== 'admin') return res.status(403).json({ ok: false, error: 'Só um administrador pode desligar as redes sociais.' });
+      const supabase = getServiceSupabase();
+      if (!supabase) return res.status(503).json({ ok: false, error: 'Supabase service_role não configurado.' });
+      await supabase.from('ai_integration_secrets').delete().eq('provider_key', 'meta_ads');
+      await supabase
+        .from('ai_integrations')
+        .update({ status: 'not_configured', has_saved_secret: false, is_active: false, key_hint: null, last_test_message: 'Ligação Meta removida pelo administrador.', updated_at: new Date().toISOString() })
+        .eq('provider_key', 'meta_ads');
+      return res.status(200).json({ ok: true });
+    }
+
+    // -----------------------------------------------------------------------
+    // Projetos: briefing (3 perguntas) → plano → peças/campanhas → custos.
+    // -----------------------------------------------------------------------
+    if (action === 'project_create' && req.method === 'POST') {
+      const supabase = getServiceSupabase();
+      if (!supabase) return res.status(503).json({ ok: false, error: 'Supabase service_role não configurado.' });
+      const { data: ctrl } = await supabase.from('ai_system_controls').select('pause_new_executions').eq('control_key', 'global').maybeSingle();
+      if (ctrl?.pause_new_executions) return res.status(423).json({ ok: false, error: 'KILL_SWITCH_ACTIVE: novos projetos pausados pelo Controlo de Emergência Global.' });
+      const name = String(body.name || '').trim().slice(0, 120);
+      if (name.length < 2) return res.status(400).json({ ok: false, error: 'Dê um nome ao projeto.' });
+      const currency = ['EUR', 'BRL', 'USD'].includes(String(body.currency)) ? String(body.currency) : 'EUR';
+      const capRaw = body.ai_cap_cents === null || body.ai_cap_cents === undefined || body.ai_cap_cents === '' ? NaN : Number(body.ai_cap_cents);
+      const aiCap = Number.isFinite(capRaw) && capRaw >= 0 ? Math.round(capRaw) : null;
+      let subject: { type: 'own' | 'lead' | 'product'; opportunity_id: string | null; title: string | null } = { type: 'own', opportunity_id: null, title: null };
+      if (body.opportunity_id) {
+        const { data: opp } = await supabase.from('ai_opportunities').select('id, title, raw_signals').eq('id', String(body.opportunity_id)).maybeSingle();
+        if (!opp) return res.status(404).json({ ok: false, error: 'Oportunidade não encontrada.' });
+        subject = { type: opp.raw_signals?.kind === 'commerce_product' ? 'product' : 'lead', opportunity_id: opp.id, title: opp.title };
+      }
+      const year = new Date().getFullYear();
+      const { count } = await supabase.from('ai_missions').select('id', { count: 'exact', head: true }).like('code', `PRJ-${year}-%`);
+      const code = `PRJ-${year}-${String((count || 0) + 1).padStart(3, '0')}`;
+      const nowIso = new Date().toISOString();
+      const { data: created, error } = await supabase
+        .from('ai_missions')
+        .insert({
+          code,
+          title: name,
+          objective: `Projeto ${name}: briefing, estratégia, peças, campanhas e aprovação, coordenados pelo Diretor de Operações.`,
+          status: 'draft',
+          mission_type: 'custom_request',
+          assigned_agents: ['ops_director'],
+          budget_cap_cents: aiCap ?? 0,
+          spent_amount_cents: 0,
+          currency_code: currency,
+          progress_percent: 0,
+          created_by: auth.userId || null,
+          started_at: nowIso,
+          result_summary: 'A aguardar as respostas ao briefing.',
+          metadata: {
+            kind: 'project',
+            subject,
+            briefing: { questions: BRIEFING_QUESTIONS.map((q) => ({ ...q, answer: '' })), completed_at: null },
+            plan: null,
+            budget: { ai_cap_cents: aiCap, ad_budget_cents: null, currency },
+          },
+        })
+        .select('id, code')
+        .single();
+      if (error || !created) return res.status(500).json({ ok: false, error: `PROJECT_CREATE_FAILED: ${error?.message}` });
+      if (subject.opportunity_id) {
+        const { data: opp } = await supabase.from('ai_opportunities').select('raw_signals').eq('id', subject.opportunity_id).single();
+        await supabase.from('ai_opportunities').update({ raw_signals: { ...(opp?.raw_signals || {}), project_id: created.id }, updated_at: nowIso }).eq('id', subject.opportunity_id);
+      }
+      return res.status(200).json({ ok: true, project_id: created.id, code: created.code });
+    }
+
+    if (action === 'project_briefing' && req.method === 'POST') {
+      const supabase = getServiceSupabase();
+      if (!supabase) return res.status(503).json({ ok: false, error: 'Supabase service_role não configurado.' });
+      const { data: proj } = await supabase.from('ai_missions').select('id, metadata').eq('id', String(body.project_id || '')).maybeSingle();
+      if (!proj || proj.metadata?.kind !== 'project') return res.status(404).json({ ok: false, error: 'Projeto não encontrado.' });
+      const raw = (body.answers || {}) as Record<string, unknown>;
+      const answers = Object.fromEntries(BRIEFING_QUESTIONS.map((q) => [q.key, String(raw[q.key] || '').trim().slice(0, 1200)])) as Record<BriefingKey, string>;
+      const missing = BRIEFING_QUESTIONS.filter((q) => answers[q.key].length < 3).map((q) => q.question);
+      if (missing.length) return res.status(400).json({ ok: false, error: `Responda às 3 perguntas. Em falta: ${missing.join(' | ')}` });
+      const { data: integ } = await supabase.from('ai_integrations').select('provider_key, status').in('provider_key', ['google_gemini', 'meta_ads']);
+      const statusOf = (k: string) => (integ || []).find((i: { provider_key: string }) => i.provider_key === k)?.status;
+      const plan = buildProjectPlan(answers, {
+        ai_enabled: statusOf('google_gemini') === 'connected',
+        meta_connected: statusOf('meta_ads') === 'connected',
+        has_subject: Boolean(proj.metadata?.subject?.opportunity_id),
+      });
+      const budget = { ...(proj.metadata?.budget || {}) };
+      if (budget.ai_cap_cents == null && plan.ai_budget_cents != null) budget.ai_cap_cents = plan.ai_budget_cents;
+      if (plan.ad_budget_cents != null) budget.ad_budget_cents = plan.ad_budget_cents;
+      const nowIso = new Date().toISOString();
+      const { error } = await supabase
+        .from('ai_missions')
+        .update({
+          status: 'running',
+          progress_percent: 15,
+          assigned_agents: [...new Set(plan.steps.map((s) => s.agent_key))],
+          budget_cap_cents: budget.ai_cap_cents ?? 0,
+          result_summary: plan.summary,
+          updated_at: nowIso,
+          metadata: {
+            ...proj.metadata,
+            briefing: { questions: BRIEFING_QUESTIONS.map((q) => ({ ...q, answer: answers[q.key] })), completed_at: nowIso, answered_by: auth.email || auth.userId || 'admin' },
+            plan,
+            budget,
+          },
+        })
+        .eq('id', proj.id);
+      if (error) return res.status(500).json({ ok: false, error: `PROJECT_UPDATE_FAILED: ${error.message}` });
+      return res.status(200).json({ ok: true, plan, budget });
+    }
+
+    if (action === 'project_set_budget' && req.method === 'POST') {
+      const supabase = getServiceSupabase();
+      if (!supabase) return res.status(503).json({ ok: false, error: 'Supabase service_role não configurado.' });
+      const { data: proj } = await supabase.from('ai_missions').select('id, metadata').eq('id', String(body.project_id || '')).maybeSingle();
+      if (!proj || proj.metadata?.kind !== 'project') return res.status(404).json({ ok: false, error: 'Projeto não encontrado.' });
+      const toCents = (v: unknown) => (v === null || v === '' || v === undefined ? null : Number.isFinite(Number(v)) && Number(v) >= 0 ? Math.round(Number(v)) : NaN);
+      const ai = toCents(body.ai_cap_cents);
+      const ad = toCents(body.ad_budget_cents);
+      if (Number.isNaN(ai) || Number.isNaN(ad)) return res.status(400).json({ ok: false, error: 'Valores de orçamento inválidos.' });
+      const budget = { ...(proj.metadata?.budget || {}), ai_cap_cents: ai, ad_budget_cents: ad };
+      await supabase.from('ai_missions').update({ budget_cap_cents: ai ?? 0, metadata: { ...proj.metadata, budget }, updated_at: new Date().toISOString() }).eq('id', proj.id);
+      return res.status(200).json({ ok: true, budget });
+    }
+
+    if (action === 'project_list') {
+      const supabase = getServiceSupabase();
+      if (!supabase) return res.status(503).json({ ok: false, error: 'Supabase service_role não configurado.' });
+      const { data: projects, error } = await supabase
+        .from('ai_missions')
+        .select('id, code, title, status, progress_percent, currency_code, result_summary, metadata, created_at, updated_at')
+        .eq('metadata->>kind', 'project')
+        .order('created_at', { ascending: false })
+        .limit(50);
+      if (error) return res.status(500).json({ ok: false, error: `PROJECTS_QUERY_FAILED: ${error.message}` });
+      const ids = (projects || []).map((p: { id: string }) => p.id);
+      const { data: linked } = ids.length
+        ? await supabase.from('ai_missions').select('id, code, title, status, metadata, created_at').in('metadata->>project_id', ids)
+        : { data: [] };
+      const linkedIds = (linked || []).map((m: { id: string }) => m.id);
+      const { data: tasks } = linkedIds.length
+        ? await supabase.from('ai_tasks').select('id, mission_id, title, assigned_agent, output_payload').in('mission_id', linkedIds).order('task_key')
+        : { data: [] };
+      const taskIds = (tasks || []).map((t: { id: string }) => t.id);
+      const { data: runs } = taskIds.length
+        ? await supabase.from('ai_task_runs').select('task_id, provider, model, estimated_cost_cents, created_at').in('task_id', taskIds)
+        : { data: [] };
+      const { data: approvals } = linkedIds.length
+        ? await supabase.from('ai_approvals').select('entity_id, status, decided_at').in('entity_id', linkedIds)
+        : { data: [] };
+      const out = (projects || []).map((p: Record<string, any>) => {
+        const mine = (linked || []).filter((m: Record<string, any>) => m.metadata?.project_id === p.id);
+        const pieces = (tasks || [])
+          .filter((t: Record<string, any>) => mine.some((m: Record<string, any>) => m.id === t.mission_id))
+          .map((t: Record<string, any>) => {
+            const run = (runs || []).find((r: Record<string, any>) => r.task_id === t.id) as Record<string, any> | undefined;
+            const mission = mine.find((m: Record<string, any>) => m.id === t.mission_id) as Record<string, any>;
+            return {
+              task_id: t.id,
+              mission_code: mission?.code,
+              title: t.title,
+              agent: t.assigned_agent,
+              cost_cents: Number(run?.estimated_cost_cents || 0),
+              generator: run ? `${run.provider} · ${run.model}` : '—',
+              created_at: run?.created_at || mission?.created_at,
+            };
+          });
+        const spent = pieces.reduce((s: number, x: { cost_cents: number }) => s + x.cost_cents, 0);
+        return {
+          ...p,
+          campaigns: mine
+            .filter((m: Record<string, any>) => m.metadata?.kind === 'campaign')
+            .map((m: Record<string, any>) => ({
+              id: m.id,
+              code: m.code,
+              title: m.title,
+              status: m.status,
+              publication_state: m.metadata?.publication_state,
+              approval: (approvals || []).find((a: Record<string, any>) => a.entity_id === m.id) || null,
+              created_at: m.created_at,
+            })),
+          pieces,
+          spent_cents: spent,
+        };
+      });
+      return res.status(200).json({ ok: true, projects: out });
     }
 
     // Controlo de Emergência (kill-switch): fonte autoritativa é public.ai_system_controls.
@@ -1825,6 +2120,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       } catch (err) {
         return res.status(400).json({ ok: false, error: (err as Error).message });
       }
+      // Projeto (opcional): a campanha fica na pasta do projeto e respeita o orçamento de IA dele.
+      let projectId: string | null = null;
+      if (body.project_id) {
+        const { data: proj } = await supabase.from('ai_missions').select('id, metadata').eq('id', String(body.project_id)).maybeSingle();
+        if (!proj || proj.metadata?.kind !== 'project') return res.status(404).json({ ok: false, error: 'Projeto não encontrado.' });
+        const spent = await projectSpentCents(supabase, proj.id);
+        const blocked = checkProjectBudget(spent, proj.metadata?.budget?.ai_cap_cents ?? null, 0);
+        if (blocked) return res.status(402).json({ ok: false, error: blocked });
+        projectId = proj.id;
+      }
       const t0 = Date.now();
       const pkg = kind === 'b2b_company' ? buildLeadCampaign(opp.raw_signals, options) : buildProductCampaign(opp.raw_signals, options);
       // ops_director: coordenação e escolha dos especialistas (registada como primeira etapa)
@@ -1866,6 +2171,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           result_summary: `Pacote gerado por ${pkg.steps.length} especialistas; qualidade ${quality?.passed ? 'OK' : 'com pontos a corrigir'}; a aguardar aprovação humana (sem publicação).`,
           metadata: {
             kind: 'campaign',
+            project_id: projectId,
             campaign_kind: pkg.kind,
             opportunity_id: opp.id,
             opportunity_title: opp.title,

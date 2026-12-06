@@ -10,6 +10,7 @@ import {
   BarChart2,
   Sliders,
   Rocket,
+  FolderKanban,
 } from 'lucide-react';
 import { GrowthOsSection, GrowthOsSectionMeta } from '../../../../types/growthOs';
 
@@ -21,6 +22,7 @@ interface GrowthOsSubNavProps {
 
 const SECTION_ICONS: Record<GrowthOsSection, React.ElementType> = {
   autopilot: Rocket,
+  projects: FolderKanban,
   overview: LayoutGrid,
   agents: Bot,
   opportunities: Radar,

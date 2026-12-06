@@ -29,8 +29,9 @@ export const GenerateCampaignForm: React.FC<{
   kind: 'lead' | 'product';
   defaultChannels?: CampaignChannelKey[];
   existingCodes?: string[];
+  projectId?: string | null;
   onGenerated?: (code: string) => void;
-}> = ({ opportunityId, kind, defaultChannels, existingCodes = [], onGenerated }) => {
+}> = ({ opportunityId, kind, defaultChannels, existingCodes = [], projectId, onGenerated }) => {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [opts, setOpts] = useState<CampaignOptionsInput>({
@@ -75,7 +76,7 @@ export const GenerateCampaignForm: React.FC<{
       const r = await generateCampaignFromOpportunity(opportunityId, {
         ...opts,
         image_urls: imagesText.split(/\s+/).map((s) => s.trim()).filter(Boolean),
-      });
+      }, projectId);
       showToast(`Campanha ${r.code} gerada por ${r.steps} especialistas e guardada. Aguarda a sua aprovação em "Campanhas A/B".`, 'success');
       setOpen(false);
       onGenerated?.(r.code);

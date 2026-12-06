@@ -1,0 +1,82 @@
+/** Cliente das ações de Projetos e da ligação Meta (api/growth-os.ts). */
+import { callGrowthOsApi } from './growthOsRuntime';
+
+export interface ProjectPlanStep {
+  order: number;
+  agent_key: string;
+  title: string;
+  deliverable: string;
+  folder: 'briefing' | 'estrategia' | 'pecas' | 'campanhas' | 'aprovacoes' | 'custos';
+  estimated_cost_cents: number;
+  generation: 'rules' | 'ai';
+  requires: string | null;
+  status: 'done' | 'ready' | 'waiting_connection' | 'waiting_approval';
+}
+
+export interface ProjectRecord {
+  id: string;
+  code: string;
+  title: string;
+  status: string;
+  progress_percent: number;
+  currency_code: 'EUR' | 'BRL' | 'USD';
+  result_summary: string | null;
+  created_at: string;
+  metadata: {
+    kind: 'project';
+    subject: { type: 'own' | 'lead' | 'product'; opportunity_id: string | null; title: string | null };
+    briefing: { questions: Array<{ key: string; question: string; hint: string; answer: string }>; completed_at: string | null };
+    plan: null | {
+      channels: string[];
+      objective: string;
+      ad_budget_cents: number | null;
+      ai_budget_cents: number | null;
+      ai_enabled: boolean;
+      steps: ProjectPlanStep[];
+      summary: string;
+    };
+    budget: { ai_cap_cents: number | null; ad_budget_cents: number | null; currency: string };
+  };
+  campaigns: Array<{ id: string; code: string; title: string; status: string; publication_state?: string; approval: { status: string } | null; created_at: string }>;
+  pieces: Array<{ task_id: string; mission_code: string; title: string; agent: string; cost_cents: number; generator: string; created_at: string }>;
+  spent_cents: number;
+}
+
+export interface MetaStatus {
+  app_configured: boolean;
+  redirect_uri: string;
+  connection: null | {
+    connected_at: string;
+    expires_at: string | null;
+    pages: Array<{ id: string; name: string; instagram: { id: string; username: string | null } | null }>;
+    ad_accounts: Array<{ id: string; name: string; currency: string | null }>;
+  };
+}
+
+export async function listProjects(): Promise<ProjectRecord[]> {
+  return (await callGrowthOsApi<{ projects: ProjectRecord[] }>('project_list')).projects;
+}
+
+export async function createProject(input: { name: string; currency: string; ai_cap_cents: number | null; opportunity_id?: string | null }) {
+  return callGrowthOsApi<{ project_id: string; code: string }>('project_create', { method: 'POST', body: input });
+}
+
+export async function submitBriefing(projectId: string, answers: Record<string, string>) {
+  return callGrowthOsApi<{ plan: NonNullable<ProjectRecord['metadata']['plan']> }>('project_briefing', { method: 'POST', body: { project_id: projectId, answers } });
+}
+
+export async function setProjectBudget(projectId: string, aiCapCents: number | null, adBudgetCents: number | null) {
+  return callGrowthOsApi('project_set_budget', { method: 'POST', body: { project_id: projectId, ai_cap_cents: aiCapCents, ad_budget_cents: adBudgetCents } });
+}
+
+export async function getMetaStatus(): Promise<MetaStatus> {
+  return callGrowthOsApi<MetaStatus>('meta_status');
+}
+
+export async function startMetaConnection(): Promise<string> {
+  return (await callGrowthOsApi<{ url: string }>('meta_oauth_start', { method: 'POST', body: {} })).url;
+}
+
+export async function disconnectMeta(): Promise<void> {
+  await callGrowthOsApi('meta_disconnect', { method: 'POST', body: {} });
+}

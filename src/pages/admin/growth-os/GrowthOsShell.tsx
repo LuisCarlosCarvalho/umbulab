@@ -21,6 +21,7 @@ import { showToast } from '../../../components/ui/Toast';
 const OverviewView = lazy(() => import('./views/OverviewView'));
 const AgentsTeamView = lazy(() => import('./views/AgentsTeamView'));
 const AutopilotView = lazy(() => import('./views/AutopilotView'));
+const ProjectsView = lazy(() => import('./views/ProjectsView'));
 const OpportunityRadarView = lazy(() => import('./views/OpportunityRadarView'));
 const AbCampaignsView = lazy(() => import('./views/AbCampaignsView'));
 const CreativeStudioView = lazy(() => import('./views/CreativeStudioView'));
@@ -253,6 +254,7 @@ export const GrowthOsShell: React.FC<GrowthOsShellProps> = ({
             />
           )}
           {activeSection === 'autopilot' && <AutopilotView />}
+          {activeSection === 'projects' && <ProjectsView />}
           {activeSection === 'agents' && <AgentsTeamView />}
           {activeSection === 'opportunities' && (
             <OpportunityRadarView onNavigateSection={handleSelectSection} />

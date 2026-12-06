@@ -22,6 +22,13 @@ export const GROWTH_OS_SECTIONS_META: GrowthOsSectionMeta[] = [
     step_number: 0,
   },
   {
+    key: 'projects',
+    short_label: 'Projetos',
+    title: 'Projetos',
+    description: 'Cada cliente ou produto com briefing, plano da equipa, peças, campanhas, custos e redes sociais ligadas.',
+    step_number: 0,
+  },
+  {
     key: 'overview',
     short_label: 'Visão Geral',
     title: 'Visão Geral AI Growth OS',
