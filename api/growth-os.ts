@@ -1169,32 +1169,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const conversation: Array<{ agent: string; title: string; summary: string; cost_cents: number; model: string }> = [];
       let totalCents = 0;
       const runStep = async (spec: ReturnType<typeof marketStep>, order: number) => {
-        // Regra de gastos antes de cada peça
-        const stop = checkProjectBudget(spent + totalCents, cap, 1);
-        if (stop) throw Object.assign(new Error(stop), { status: 402 });
-        const exec = await executeAgentPrompt({
-          agent_key: spec.agent_key,
-          skill_key: spec.skill_key,
-          preferred_provider: 'google_gemini',
-          preferred_model: 'gemini-3.5-flash-lite', // modelo económico atual (gemini-2.5-flash já não serve chaves novas)
-          complexity: 'medium',
-          required_capabilities: ['structured_json'],
-          budget_limit_cents: 5,
-          estimated_max_cost_cents: 2,
-          fallback_policy: 'forbidden',
-          system_prompt: spec.system_prompt,
-          user_prompt: spec.user_prompt,
-          temperature: 0.4,
-          max_tokens: spec.max_tokens,
-          shared_api_key: sharedApiKey,
-        });
-        if (exec.execution_mode !== 'live_api') {
-          throw Object.assign(new Error(exec.execution_mode === 'blocked' ? `IA bloqueada: ${exec.error_message || exec.error_code}` : 'IA em modo de testes (sem chave Gemini válida no servidor): o documento não foi gerado.'), { status: 503 });
-        }
-        const parsed = parseModelJson(exec.output_text);
-        if (!parsed) throw Object.assign(new Error(`${spec.title}: a IA não devolveu JSON válido.`), { status: 502 });
-        const cents = usdMicrosToCents(exec.raw_cost_usd_micros, currency);
-        totalCents += cents;
+        // A tarefa é criada antes da chamada: cada tentativa (incluindo falhadas) fica com o seu custo registado.
         const { data: task } = await supabase
           .from('ai_tasks')
           .insert({
@@ -1203,28 +1178,67 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             title: spec.title,
             description: spec.title,
             assigned_agent: spec.agent_key,
-            status: 'completed',
+            status: 'running',
             priority: 'medium',
             execution_mode: 'live_api',
             input_payload: { skill_key: spec.skill_key, reads_previous: order > 1 },
-            output_payload: parsed,
           })
           .select('id')
           .single();
-        if (task) {
-          await supabase.from('ai_task_runs').insert({
-            task_id: task.id,
+        let stepCents = 0;
+        let parsed: Record<string, unknown> | null = null;
+        let model = '';
+        for (let attempt = 1; attempt <= 2 && !parsed; attempt++) {
+          // Regra de gastos antes de cada chamada
+          const stop = checkProjectBudget(spent + totalCents, cap, 1);
+          if (stop) throw Object.assign(new Error(stop), { status: 402 });
+          const exec = await executeAgentPrompt({
             agent_key: spec.agent_key,
-            provider: 'google_gemini',
-            model: exec.executed_model,
-            prompt_tokens: exec.prompt_tokens,
-            completion_tokens: exec.completion_tokens,
-            total_tokens: exec.prompt_tokens + exec.completion_tokens,
-            estimated_cost_cents: cents,
-            duration_ms: exec.latency_ms,
-            status: 'success',
+            skill_key: spec.skill_key,
+            preferred_provider: 'google_gemini',
+            preferred_model: 'gemini-3.5-flash-lite', // modelo económico atual (gemini-2.5-flash já não serve chaves novas)
+            complexity: 'medium',
+            required_capabilities: ['structured_json'],
+            budget_limit_cents: 5,
+            estimated_max_cost_cents: 2,
+            fallback_policy: 'forbidden',
+            system_prompt: spec.system_prompt,
+            user_prompt: attempt === 1 ? spec.user_prompt : `${spec.user_prompt}\n\nIMPORTANTE: a resposta anterior não era JSON válido. Devolve só o objeto JSON pedido, completo e bem fechado.`,
+            temperature: attempt === 1 ? 0.4 : 0.2,
+            max_tokens: spec.max_tokens,
+            shared_api_key: sharedApiKey,
+            response_json: true,
           });
+          if (exec.execution_mode !== 'live_api') {
+            throw Object.assign(new Error(exec.execution_mode === 'blocked' ? `IA bloqueada: ${exec.error_message || exec.error_code}` : 'IA em modo de testes (sem chave Gemini válida no servidor): o documento não foi gerado.'), { status: 503 });
+          }
+          const cents = usdMicrosToCents(exec.raw_cost_usd_micros, currency);
+          totalCents += cents;
+          stepCents += cents;
+          model = exec.executed_model;
+          parsed = parseModelJson(exec.output_text);
+          if (task) {
+            await supabase.from('ai_task_runs').insert({
+              task_id: task.id,
+              agent_key: spec.agent_key,
+              provider: 'google_gemini',
+              model: exec.executed_model,
+              prompt_tokens: exec.prompt_tokens,
+              completion_tokens: exec.completion_tokens,
+              total_tokens: exec.prompt_tokens + exec.completion_tokens,
+              estimated_cost_cents: cents,
+              duration_ms: exec.latency_ms,
+              status: parsed ? 'success' : 'failure',
+              error_message: parsed ? null : `Tentativa ${attempt}: resposta sem JSON válido`,
+            });
+          }
         }
+        if (task) {
+          await supabase.from('ai_tasks').update({ status: parsed ? 'completed' : 'failed', output_payload: parsed || {} }).eq('id', task.id);
+        }
+        if (!parsed) throw Object.assign(new Error(`${spec.title}: a IA não devolveu JSON válido em 2 tentativas.`), { status: 502 });
+        const cents = stepCents;
+        const exec = { executed_model: model };
         outputs[spec.agent_key] = parsed;
         conversation.push({ agent: spec.agent_key, title: spec.title, summary: '', cost_cents: cents, model: exec.executed_model });
         return parsed;
@@ -1235,6 +1249,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const strategy = await runStep(strategyStep(ctx, market), 2);
         const review = await runStep(reviewStep(ctx, strategy), 3);
         const strategyDoc = { market, strategy, review, generated_at: new Date().toISOString(), mission_code: mission.code, cost_cents: totalCents };
+        // A versão anterior ainda por decidir fica substituída (cancelada), para não acumular aprovações pendentes.
+        const previous = proj.metadata?.strategy;
+        if (previous?.mission_id && previous.status === 'pending_approval') {
+          await supabase.from('ai_approvals').update({ status: 'cancelled', decision_notes: `Substituída por ${mission.code}` }).eq('entity_id', previous.mission_id).eq('status', 'pending');
+          await supabase.from('ai_missions').update({ status: 'cancelled', updated_at: new Date().toISOString() }).eq('id', previous.mission_id);
+        }
         await supabase
           .from('ai_missions')
           .update({ status: 'waiting_approval', progress_percent: 100, spent_amount_cents: totalCents, result_summary: `Documento base gerado por 3 especialistas (custo ${(totalCents / 100).toFixed(2)} ${currency}); a aguardar aprovação.`, updated_at: new Date().toISOString() })

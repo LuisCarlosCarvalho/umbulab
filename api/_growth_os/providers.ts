@@ -55,6 +55,8 @@ export interface AgentLLMExecutionRequest {
   force_sandbox?: boolean;
   shared_api_key?: string | null;
   enable_grounding?: boolean;
+  /** Pede ao Gemini resposta em JSON (generationConfig.responseMimeType). */
+  response_json?: boolean;
   fetch_impl?: typeof fetch;
 }
 
@@ -371,6 +373,7 @@ async function invokeGeminiSingleAttempt(params: {
   temperature: number;
   maxTokens: number;
   enableGrounding: boolean;
+  responseJson?: boolean;
   fetchImpl: typeof fetch;
 }): Promise<SingleModelAttemptResult> {
   const circuit = getOrCreateCircuit('google_gemini', params.model);
@@ -401,6 +404,9 @@ async function invokeGeminiSingleAttempt(params: {
       maxOutputTokens: params.maxTokens,
     },
   };
+  if (params.responseJson && !params.enableGrounding) {
+    (requestBody.generationConfig as Record<string, unknown>).responseMimeType = 'application/json';
+  }
   if (params.enableGrounding) {
     requestBody.tools = [{ google_search: {} }];
   }
@@ -586,6 +592,7 @@ export async function executeAgentPrompt(
       temperature: req.temperature,
       maxTokens: safeMaxTokens,
       enableGrounding: Boolean(req.enable_grounding),
+      responseJson: Boolean(req.response_json),
       fetchImpl,
     });
 
@@ -648,6 +655,7 @@ export async function executeAgentPrompt(
         temperature: req.temperature,
         maxTokens: safeMaxTokens,
         enableGrounding: Boolean(req.enable_grounding),
+      responseJson: Boolean(req.response_json),
         fetchImpl,
       });
 

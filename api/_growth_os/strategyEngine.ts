@@ -88,12 +88,16 @@ export function parseModelJson(text: string): Record<string, unknown> | null {
   const start = cleaned.indexOf('{');
   const end = cleaned.lastIndexOf('}');
   if (start < 0 || end <= start) return null;
-  try {
-    const obj = JSON.parse(cleaned.slice(start, end + 1));
-    return obj && typeof obj === 'object' && !Array.isArray(obj) ? (obj as Record<string, unknown>) : null;
-  } catch {
-    return null;
+  const candidate = cleaned.slice(start, end + 1);
+  for (const text of [candidate, candidate.replace(/,\s*([}\]])/g, '$1')]) {
+    try {
+      const obj = JSON.parse(text);
+      if (obj && typeof obj === 'object' && !Array.isArray(obj)) return obj as Record<string, unknown>;
+    } catch {
+      /* tenta a versão sem vírgulas finais */
+    }
   }
+  return null;
 }
 
 /** Mesmas taxas de referência que o runtime usa (growthOsRuntime REFERENCE_FX_FROM_USD). */
