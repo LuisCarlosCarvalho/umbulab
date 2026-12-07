@@ -90,13 +90,20 @@ export interface MetaConnection {
 export async function completeMetaOAuth(code: string, redirectUri: string): Promise<MetaConnection> {
   const appId = String(process.env.META_APP_ID);
   const secret = String(process.env.META_APP_SECRET);
-  const short = await graph<{ access_token: string }>('/oauth/access_token', { client_id: appId, client_secret: secret, redirect_uri: redirectUri, code });
-  const long = await graph<{ access_token: string; expires_in?: number }>('/oauth/access_token', {
-    grant_type: 'fb_exchange_token',
-    client_id: appId,
-    client_secret: secret,
-    fb_exchange_token: short.access_token,
-  });
+  const short = await graph<{ access_token: string; expires_in?: number }>('/oauth/access_token', { client_id: appId, client_secret: secret, redirect_uri: redirectUri, code });
+  // Configurações com "token de usuário do sistema" já devolvem um token que não expira e não aceitam a troca
+  // por token de longa duração: nesse caso mantém-se o token recebido.
+  let long: { access_token: string; expires_in?: number } = short;
+  try {
+    long = await graph<{ access_token: string; expires_in?: number }>('/oauth/access_token', {
+      grant_type: 'fb_exchange_token',
+      client_id: appId,
+      client_secret: secret,
+      fb_exchange_token: short.access_token,
+    });
+  } catch {
+    long = short;
+  }
   const pages = await graph<{ data: Array<{ id: string; name: string; access_token: string; instagram_business_account?: { id: string; username?: string } }> }>('/me/accounts', {
     fields: 'id,name,access_token,instagram_business_account{id,username}',
     access_token: long.access_token,
