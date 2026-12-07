@@ -135,6 +135,19 @@ export const GEMINI_MODEL_CATALOG: Record<string, GeminiModelSpec> = {
     reference_pricing_note:
       'Tarifa oficial API paga Google Gemini ($0.30/1M input, $2.50/1M output incl. thinking). No Free Tier, não há cobrança por pedido dentro da quota.',
   },
+  'gemini-3.6-flash': {
+    model_name: 'gemini-3.6-flash',
+    provider_key: 'google_gemini',
+    tier: 'economic',
+    operational_status: 'validated_live',
+    supported_complexities: ['low', 'medium', 'high'],
+    capabilities: ['text_generation', 'classification', 'summarization', 'structured_json', 'data_organization', 'deep_reasoning'],
+    // Tarifa a partir de 2027-01-01 (até 2026-12-31 é metade): usada por defeito para nunca subestimar o custo.
+    pricing_usd_per_1m_input: 1.5,
+    pricing_usd_per_1m_output: 7.5,
+    reference_pricing_note:
+      'Google Gemini 3.6 Flash: $0.75/$3.75 por 1M até 2026-12-31 e $1.50/$7.50 a partir de 2027-01-01 (ai.google.dev/gemini-api/docs/pricing, consultado 2026-12-07). Usado como alternativa quando o 3.5 Flash-Lite está sobrecarregado.',
+  },
   'gemini-3.8-flash': {
     model_name: 'gemini-3.8-flash',
     provider_key: 'google_gemini',

@@ -69,7 +69,7 @@ export function calendarSpec(c: PiecesContext): PieceSpec {
     agent_key: 'marketing_seo',
     skill_key: 'content_calendar',
     title: 'Calendário de conteúdo (2 semanas)',
-    max_tokens: 3000,
+    max_tokens: 8000,
     system_prompt: `És o especialista de Marketing de Conteúdo e SEO local de uma agência digital. Escreves posts que param o scroll e levam à ação, sem clichés.\n${RULES(c.market)}`,
     user_prompt: `${ctxBlock(c)}\n\nTAREFA: cria 6 posts para 2 semanas (3 por semana) para Instagram e Facebook. Devolve JSON:\n{"posts":[{"dia":"Semana 1 — segunda","canal":"Instagram|Facebook","formato":"carrossel|imagem|reel (só guião, sem gerar vídeo)","gancho":"primeira linha","texto":"legenda completa até 900 caracteres","hashtags":["#..."],"cta":"chamada para ação"}]}`,
   };
@@ -80,7 +80,7 @@ export function adsSpec(c: PiecesContext, calendar: unknown): PieceSpec {
     agent_key: 'creative_director',
     skill_key: 'ab_ads',
     title: 'Anúncios A/B',
-    max_tokens: 2000,
+    max_tokens: 6000,
     system_prompt: `És o Diretor Criativo de uma agência digital. Escreves anúncios curtos e claros, com uma ideia por variante, respeitando os limites de cada canal.\n${RULES(c.market)}`,
     user_prompt: `${ctxBlock(c)}\n\nO COLEGA DE CONTEÚDO PREPAROU ESTE CALENDÁRIO (mantém o mesmo tom):\n${JSON.stringify(calendar).slice(0, 3000)}\n\nTAREFA: devolve JSON:\n{"meta":[{"variante":"A","angulo":"...","titulo":"máx ${CHANNEL_LIMITS.meta_headline} caracteres","texto_principal":"máx ${CHANNEL_LIMITS.meta_primary} caracteres","cta":"Saber mais|Enviar mensagem|Marcar"},{"variante":"B",...}],"google":[{"variante":"A","titulos":["máx ${CHANNEL_LIMITS.google_headline} car.","...","..."],"descricoes":["máx ${CHANNEL_LIMITS.google_description} car.","..."]},{"variante":"B",...}]}\nConta os caracteres: textos acima do limite são rejeitados.`,
   };
@@ -91,7 +91,7 @@ export function outreachSpec(c: PiecesContext): PieceSpec {
     agent_key: 'b2b_prospector',
     skill_key: 'outreach_message',
     title: 'Mensagem de abordagem',
-    max_tokens: 1500,
+    max_tokens: 4000,
     system_prompt: `És o Prospetor B2B de uma agência digital. Escreves mensagens curtas, pessoais e respeitosas para pequenos negócios, sem pressão.\n${RULES(c.market)}`,
     user_prompt: `${ctxBlock(c)}\n\nTAREFA: escreve a mensagem base de abordagem (o nome do negócio entra como {{negocio}} e a constatação do diagnóstico como {{constatacao}}). Inclui sempre uma forma simples de recusar contactos futuros. Devolve JSON:\n{"email":{"assunto":"...","corpo":"até 900 caracteres"},"whatsapp":"até 500 caracteres"}`,
   };
@@ -103,7 +103,7 @@ export function reviewSpec(c: PiecesContext, items: PieceItem[]): PieceSpec {
     agent_key: 'quality_auditor',
     skill_key: 'pieces_review',
     title: 'Revisão das peças',
-    max_tokens: 2500,
+    max_tokens: 6000,
     system_prompt: `És o Auditor de Qualidade de uma agência digital. Revês cada peça antes do cliente: coerência com a estratégia aprovada, promessas exageradas, factos inventados, RGPD/LGPD e regras de publicidade.\n${RULES(c.market)}`,
     user_prompt: `${ctxBlock(c)}\n\nPEÇAS A REVER:\n${JSON.stringify(compact).slice(0, 9000)}\n\nTAREFA: devolve JSON com uma entrada por peça:\n{"revisao":[{"id":"...","ok":true|false,"problemas":["..."]}]}`,
   };

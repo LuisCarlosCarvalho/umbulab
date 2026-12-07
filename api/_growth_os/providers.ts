@@ -530,7 +530,8 @@ export async function executeAgentPrompt(
   const providerKey = req.preferred_provider || 'google_gemini';
   const resolvedKey = resolveGrowthOsGeminiKey(req.shared_api_key);
   const toolsList = Array.isArray(req.allowed_tools) ? req.allowed_tools : [];
-  const safeMaxTokens = Math.min(4096, Math.max(128, Number(req.max_tokens || 1024)));
+  // Respostas JSON longas (peças, documento base) precisam de margem: os "thinking tokens" dos modelos Gemini 3.x contam no limite.
+  const safeMaxTokens = Math.min(req.response_json ? 8192 : 4096, Math.max(128, Number(req.max_tokens || 1024)));
   const fetchImpl = req.fetch_impl || fetch;
 
   // 1. Router inteligente (valida orçamento, complexidade, capacidades e política de fallback)

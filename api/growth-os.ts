@@ -125,6 +125,10 @@ async function runProjectJsonStep(
   const failTask = async () => {
     if (task) await supabase.from('ai_tasks').update({ status: 'failed' }).eq('id', task.id);
   };
+  // Modelo económico por defeito; se a Google o tiver sobrecarregado, a 2.ª tentativa usa o gemini-3.6-flash
+  // (mais caro: custo real registado e contado no teto do projeto).
+  let modelChoice = 'gemini-3.5-flash-lite';
+  let lastFailure: 'none' | 'json' | 'overload' = 'none';
   for (let attempt = 1; attempt <= 2 && !parsed; attempt++) {
     const stop = checkProjectBudget(opts.spent_before_cents() + cents, opts.cap_cents, 1);
     if (stop) {
@@ -135,7 +139,7 @@ async function runProjectJsonStep(
       agent_key: spec.agent_key,
       skill_key: spec.skill_key,
       preferred_provider: 'google_gemini',
-      preferred_model: 'gemini-3.5-flash-lite',
+      preferred_model: modelChoice,
       complexity: 'medium',
       required_capabilities: ['structured_json'],
       budget_limit_cents: 5,
@@ -143,8 +147,10 @@ async function runProjectJsonStep(
       fallback_policy: 'forbidden',
       system_prompt: spec.system_prompt,
       user_prompt:
-        attempt === 1 ? spec.user_prompt : `${spec.user_prompt}\n\nIMPORTANTE: a resposta anterior não era JSON válido. Devolve só o objeto JSON pedido, completo e bem fechado.`,
-      temperature: attempt === 1 ? 0.5 : 0.2,
+        lastFailure === 'json'
+          ? `${spec.user_prompt}\n\nIMPORTANTE: a resposta anterior não era JSON válido. Devolve só o objeto JSON pedido, completo e bem fechado.`
+          : spec.user_prompt,
+      temperature: lastFailure === 'json' ? 0.2 : 0.5,
       max_tokens: spec.max_tokens,
       shared_api_key: opts.shared_api_key,
       response_json: true,
@@ -154,7 +160,9 @@ async function runProjectJsonStep(
       const transient = /503|high demand|timeout|indispon/i.test(`${exec.error_message} ${exec.error_code}`);
       if (transient && attempt === 1) {
         resetProviderCircuitBreaker('google_gemini');
-        await new Promise((r) => setTimeout(r, 4000));
+        modelChoice = 'gemini-3.6-flash';
+        lastFailure = 'overload';
+        await new Promise((r) => setTimeout(r, 1500));
         continue;
       }
       await failTask();
@@ -173,6 +181,7 @@ async function runProjectJsonStep(
     cents += c;
     model = exec.executed_model;
     parsed = parseModelJson(exec.output_text);
+    if (!parsed) lastFailure = 'json';
     if (task) {
       await supabase.from('ai_task_runs').insert({
         task_id: task.id,
