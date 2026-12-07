@@ -945,7 +945,7 @@ const ProjectSummary: React.FC<{ project: ProjectRecord }> = ({ project }) => {
         <div className="mt-1 h-1.5 rounded-full bg-zinc-100 dark:bg-zinc-800"><div className="h-1.5 rounded-full bg-umbu-primary" style={{ width: `${Math.round((done / 6) * 100)}%` }} /></div>
       </div>
       <dl className="grid grid-cols-2 gap-2 text-xs">
-        <div className="rounded-lg bg-zinc-50 dark:bg-zinc-800/50 p-2"><dt className="text-zinc-500">Peças</dt><dd className="text-base font-extrabold">{project.pieces.length}</dd></div>
+        <div className="rounded-lg bg-zinc-50 dark:bg-zinc-800/50 p-2"><dt className="text-zinc-500">Peças</dt><dd className="text-base font-extrabold">{(project.piece_batches || [])[0]?.items.length ?? 0}</dd></div>
         <div className="rounded-lg bg-zinc-50 dark:bg-zinc-800/50 p-2"><dt className="text-zinc-500">Campanhas</dt><dd className="text-base font-extrabold">{project.campaigns.length}</dd></div>
       </dl>
       {(m.knowledge || []).length > 0 && (
