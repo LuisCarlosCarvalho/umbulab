@@ -21,6 +21,7 @@ import {
   createProject,
   decidePiece,
   generateProjectPieces,
+  publishPiece,
   decideProjectStrategy,
   generateProjectStrategy,
   disconnectMeta,
@@ -516,8 +517,18 @@ const PIECE_GROUPS: Array<{ type: PieceItem['type'][]; label: string; agent: str
   { type: ['email', 'whatsapp'], label: 'Mensagem de abordagem', agent: 'b2b_prospector' },
 ];
 
-const PieceCard: React.FC<{ piece: PieceItem; decision?: 'approved' | 'rejected'; busy: boolean; onDecide: (d: 'approved' | 'rejected') => void }> = ({ piece, decision, busy, onDecide }) => {
+const PieceCard: React.FC<{
+  piece: PieceItem;
+  decision?: 'approved' | 'rejected';
+  busy: boolean;
+  onDecide: (d: 'approved' | 'rejected') => void;
+  published?: Array<{ target: 'facebook' | 'instagram'; url: string | null; at: string }>;
+  canPublish?: boolean;
+  onPublish?: (target: 'facebook' | 'instagram', imageUrl?: string) => void;
+}> = ({ piece, decision, busy, onDecide, published = [], canPublish = false, onPublish }) => {
   const d = piece.details as Record<string, unknown>;
+  const [igImage, setIgImage] = useState('');
+  const [showIg, setShowIg] = useState(false);
   const issues = [...piece.limit_issues, ...(piece.audit && !piece.audit.ok ? piece.audit.issues : [])];
   const copy = async () => {
     const text = [d.titulo, d.gancho, piece.body, Array.isArray(d.hashtags) ? (d.hashtags as string[]).join(' ') : '', d.cta].filter(Boolean).join('\n\n');
@@ -602,6 +613,48 @@ const PieceCard: React.FC<{ piece: PieceItem; decision?: 'approved' | 'rejected'
           Copiar
         </button>
       </div>
+      {decision === 'approved' && piece.type === 'post' && (
+        <div className="mt-3 space-y-2 border-t border-zinc-100 pt-3 dark:border-zinc-800">
+          {published.map((p, i) => (
+            <p key={i} className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+              ✓ Publicado no {p.target === 'facebook' ? 'Facebook' : 'Instagram'} em {new Date(p.at).toLocaleString('pt-PT')}{' '}
+              {p.url && (
+                <a href={p.url} target="_blank" rel="noreferrer" className="underline">
+                  ver post
+                </a>
+              )}
+            </p>
+          ))}
+          {canPublish ? (
+            <>
+              <div className="flex flex-wrap gap-1.5">
+                <button type="button" disabled={busy} onClick={() => onPublish?.('facebook')} className="rounded-lg bg-[#1877F2] px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50">
+                  Publicar no Facebook
+                </button>
+                <button type="button" disabled={busy} onClick={() => setShowIg((v) => !v)} className="rounded-lg bg-gradient-to-r from-fuchsia-600 to-orange-500 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50">
+                  Publicar no Instagram
+                </button>
+              </div>
+              {showIg && (
+                <div className="flex flex-wrap gap-1.5">
+                  <input
+                    className="min-w-0 flex-1 rounded-lg border border-zinc-300 px-2 py-1.5 text-xs dark:border-zinc-700 dark:bg-zinc-900"
+                    placeholder="Link https da imagem (JPEG)"
+                    value={igImage}
+                    onChange={(e) => setIgImage(e.target.value)}
+                  />
+                  <button type="button" disabled={busy || !igImage.startsWith('https://')} onClick={() => onPublish?.('instagram', igImage)} className="rounded-lg bg-zinc-900 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50">
+                    Publicar
+                  </button>
+                </div>
+              )}
+              <p className="text-[11px] text-zinc-500">Publica de verdade na sua conta, depois de confirmar. O Instagram exige uma imagem por post.</p>
+            </>
+          ) : (
+            <p className="text-[11px] text-zinc-500">Ligue o Instagram/Facebook (coluna da esquerda) para publicar esta peça.</p>
+          )}
+        </div>
+      )}
     </div>
   );
 };
@@ -611,6 +664,34 @@ const PiecesFolder: React.FC<{ project: ProjectRecord; onChanged: () => void }> 
   const cur = project.currency_code;
   const approved = project.metadata.strategy?.status === 'approved';
   const batch = (project.piece_batches || [])[0];
+  const [metaConnected, setMetaConnected] = useState(false);
+  const [metaLabel, setMetaLabel] = useState('');
+
+  useEffect(() => {
+    void getMetaStatus()
+      .then((s) => {
+        setMetaConnected(Boolean(s.connection));
+        const p = s.connection?.pages[0];
+        setMetaLabel(p ? `${p.name}${p.instagram?.username ? ` / @${p.instagram.username}` : ''}` : '');
+      })
+      .catch(() => setMetaConnected(false));
+  }, []);
+
+  const publish = async (pieceId: string, target: 'facebook' | 'instagram', imageUrl?: string) => {
+    if (!batch) return;
+    const where = target === 'facebook' ? `na Página do Facebook (${metaLabel})` : `no Instagram (${metaLabel})`;
+    if (!window.confirm(`Publicar esta peça ${where}? A publicação é pública e imediata.`)) return;
+    setBusy(true);
+    try {
+      const r = await publishPiece(batch.id, pieceId, target, imageUrl);
+      showToast(`Publicado no ${target === 'facebook' ? 'Facebook' : 'Instagram'}.${r.url ? ' Link guardado na peça.' : ''}`, 'success');
+      onChanged();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const generate = async () => {
     setBusy(true);
@@ -687,7 +768,16 @@ const PiecesFolder: React.FC<{ project: ProjectRecord; onChanged: () => void }> 
             </h4>
             <div className="grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-3">
               {items.map((p) => (
-                <PieceCard key={p.id} piece={p} decision={batch.decisions[p.id]?.decision} busy={busy} onDecide={(d) => void decide(p.id, d)} />
+                <PieceCard
+                  key={p.id}
+                  piece={p}
+                  decision={batch.decisions[p.id]?.decision}
+                  busy={busy}
+                  onDecide={(d) => void decide(p.id, d)}
+                  published={batch.publications?.[p.id] || []}
+                  canPublish={metaConnected}
+                  onPublish={(t, img) => void publish(p.id, t, img)}
+                />
               ))}
             </div>
           </section>

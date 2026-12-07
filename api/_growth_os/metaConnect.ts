@@ -138,3 +138,45 @@ export function publicMetaSummary(c: MetaConnection) {
     ad_accounts: c.ad_accounts,
   };
 }
+
+/* ------------------------------------------------------------------------- */
+/* Publicação (só chamada depois de aprovação e clique explícito do admin)    */
+/* ------------------------------------------------------------------------- */
+
+async function graphPost<T>(path: string, params: Record<string, string>): Promise<T> {
+  const body = new URLSearchParams(params);
+  const r = await fetch(GRAPH + path, { method: 'POST', body, signal: AbortSignal.timeout(30000) });
+  const j = (await r.json()) as T & { error?: { message?: string } };
+  if (!r.ok || j.error) throw new Error(`Meta: ${j.error?.message || `HTTP ${r.status}`}`);
+  return j;
+}
+
+export async function publishToFacebookPage(conn: MetaConnection, pageId: string, message: string): Promise<{ id: string; url: string }> {
+  const page = conn.pages.find((p) => p.id === pageId) || conn.pages[0];
+  if (!page) throw new Error('Nenhuma Página do Facebook ligada.');
+  const r = await graphPost<{ id: string }>(`/${page.id}/feed`, { message, access_token: page.access_token });
+  return { id: r.id, url: `https://www.facebook.com/${r.id}` };
+}
+
+/** Instagram exige imagem pública (https, JPEG) por post: cria o contentor e publica-o. */
+export async function publishToInstagram(conn: MetaConnection, imageUrl: string, caption: string): Promise<{ id: string; url: string | null }> {
+  const page = conn.pages.find((p) => p.instagram);
+  if (!page?.instagram) throw new Error('Nenhuma conta de Instagram profissional ligada a uma Página.');
+  const igId = page.instagram.id;
+  const container = await graphPost<{ id: string }>(`/${igId}/media`, { image_url: imageUrl, caption, access_token: page.access_token });
+  // O contentor pode demorar alguns segundos a processar a imagem.
+  for (let i = 0; i < 10; i++) {
+    const st = await graph<{ status_code?: string }>(`/${container.id}`, { fields: 'status_code', access_token: page.access_token });
+    if (!st.status_code || st.status_code === 'FINISHED') break;
+    if (st.status_code === 'ERROR') throw new Error('Meta: a imagem não pôde ser processada (use um link https direto para um JPEG).');
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+  const pub = await graphPost<{ id: string }>(`/${igId}/media_publish`, { creation_id: container.id, access_token: page.access_token });
+  let url: string | null = null;
+  try {
+    url = (await graph<{ permalink?: string }>(`/${pub.id}`, { fields: 'permalink', access_token: page.access_token })).permalink || null;
+  } catch {
+    url = null;
+  }
+  return { id: pub.id, url };
+}

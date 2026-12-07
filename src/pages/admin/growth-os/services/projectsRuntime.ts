@@ -123,6 +123,7 @@ export interface PieceBatch {
   created_at: string;
   items: PieceItem[];
   decisions: Record<string, { decision: 'approved' | 'rejected'; at: string; by: string }>;
+  publications?: Record<string, Array<{ target: 'facebook' | 'instagram'; id: string; url: string | null; at: string }>>;
   total_cents: number;
   cost_by_agent: Record<string, number>;
 }
@@ -133,4 +134,12 @@ export async function generateProjectPieces(projectId: string) {
 
 export async function decidePiece(batchId: string, pieceId: string | '*', decision: 'approved' | 'rejected') {
   return callGrowthOsApi<{ decided: number; all_decided: boolean }>('project_piece_decide', { method: 'POST', body: { batch_id: batchId, piece_id: pieceId, decision } });
+}
+
+/** Publica uma peça aprovada na Página do Facebook ou no Instagram ligados. Só com confirmação explícita. */
+export async function publishPiece(batchId: string, pieceId: string, target: 'facebook' | 'instagram', imageUrl?: string) {
+  return callGrowthOsApi<{ target: string; post_id: string; url: string | null }>('project_piece_publish', {
+    method: 'POST',
+    body: { batch_id: batchId, piece_id: pieceId, target, image_url: imageUrl, confirm: true },
+  });
 }

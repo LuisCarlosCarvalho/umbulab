@@ -56,7 +56,7 @@ import { buildLeadDiagnosticReport, extractTechnicalEvidence, reportToSummary } 
 import { BRIEFING_QUESTIONS, buildProjectPlan, checkProjectBudget, type BriefingKey } from './_growth_os/projects.js';
 import { marketStep, parseModelJson, reviewStep, strategyStep, usdMicrosToCents } from './_growth_os/strategyEngine.js';
 import { adsSpec, applyReview, calendarSpec, normalizePieces, outreachSpec, reviewSpec as piecesReviewSpec } from './_growth_os/piecesEngine.js';
-import { buildMetaAuthUrl, completeMetaOAuth, metaAppConfigured, publicMetaSummary, signOAuthState, verifyOAuthState, type MetaConnection } from './_growth_os/metaConnect.js';
+import { buildMetaAuthUrl, completeMetaOAuth, metaAppConfigured, publicMetaSummary, publishToFacebookPage, publishToInstagram, signOAuthState, verifyOAuthState, type MetaConnection } from './_growth_os/metaConnect.js';
 import { assertSupabaseTarget, checkServerSupabaseEnvironment } from './_utils/environmentGuard.js';
 
 /** URL de regresso da Meta: META_REDIRECT_URI, ou a origem deste pedido (local: http, Vercel: https). */
@@ -1574,6 +1574,66 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(200).json({ ok: true, decided: pieceIds.length, all_decided: allDecided });
     }
 
+    // Publicação de uma peça APROVADA na Página/Instagram ligados. Só por pedido explícito de um admin humano
+    // (botão "Publicar" com confirmação); nunca automática. Fica registado o ID e o link do post.
+    if (action === 'project_piece_publish' && req.method === 'POST') {
+      if (auth.actorType !== 'admin') return res.status(403).json({ ok: false, error: 'Só um administrador pode publicar.' });
+      const supabase = getServiceSupabase();
+      if (!supabase) return res.status(503).json({ ok: false, error: 'Supabase service_role não configurado.' });
+      const { data: ctrl } = await supabase.from('ai_system_controls').select('pause_new_executions').eq('control_key', 'global').maybeSingle();
+      if (ctrl?.pause_new_executions) return res.status(423).json({ ok: false, error: 'KILL_SWITCH_ACTIVE: publicações pausadas pelo Controlo de Emergência Global.' });
+      if (body.confirm !== true) return res.status(400).json({ ok: false, error: 'Falta a confirmação explícita de publicação.' });
+      const target = body.target === 'instagram' ? 'instagram' : body.target === 'facebook' ? 'facebook' : null;
+      if (!target) return res.status(400).json({ ok: false, error: 'target deve ser facebook ou instagram.' });
+      const { data: batch } = await supabase.from('ai_missions').select('id, code, metadata').eq('id', String(body.batch_id || '')).maybeSingle();
+      if (!batch || batch.metadata?.kind !== 'project_pieces') return res.status(404).json({ ok: false, error: 'Lote de peças não encontrado.' });
+      const items = (batch.metadata.items || []) as Array<{ id: string; type: string; title: string; body: string; details: Record<string, unknown> }>;
+      const piece = items.find((p) => p.id === String(body.piece_id || ''));
+      if (!piece) return res.status(404).json({ ok: false, error: 'Peça não encontrada.' });
+      if (batch.metadata.decisions?.[piece.id]?.decision !== 'approved') return res.status(409).json({ ok: false, error: 'Só se publicam peças aprovadas.' });
+      if (piece.type !== 'post') return res.status(409).json({ ok: false, error: 'Só os posts do calendário se publicam aqui (anúncios entram como campanha, mensagens são enviadas por si).' });
+      const { data: secret } = await supabase.from('ai_integration_secrets').select('encrypted_secret_payload').eq('provider_key', 'meta_ads').maybeSingle();
+      if (!secret?.encrypted_secret_payload) return res.status(409).json({ ok: false, error: 'Instagram/Facebook não estão ligados.' });
+      let conn: MetaConnection;
+      try {
+        conn = JSON.parse(decryptIntegrationSecret(secret.encrypted_secret_payload)) as MetaConnection;
+      } catch {
+        return res.status(409).json({ ok: false, error: 'Ligação Meta ilegível: volte a ligar as contas.' });
+      }
+      const d = piece.details || {};
+      const hashtags = Array.isArray(d.hashtags) ? (d.hashtags as string[]).join(' ') : '';
+      const text = [typeof d.gancho === 'string' ? d.gancho : '', piece.body, typeof d.cta === 'string' ? d.cta : '', hashtags].filter(Boolean).join('\n\n').slice(0, 2200);
+      let result: { id: string; url: string | null };
+      try {
+        if (target === 'facebook') {
+          result = await publishToFacebookPage(conn, String(body.page_id || ''), text);
+        } else {
+          const imageUrl = String(body.image_url || '').trim();
+          if (!/^https:\/\/[^\s]+$/i.test(imageUrl)) return res.status(400).json({ ok: false, error: 'O Instagram exige um link https direto para a imagem (JPEG).' });
+          result = await publishToInstagram(conn, imageUrl, text);
+        }
+      } catch (err) {
+        return res.status(502).json({ ok: false, error: (err as Error).message });
+      }
+      const nowIso = new Date().toISOString();
+      const publications = { ...(batch.metadata.publications || {}) } as Record<string, unknown[]>;
+      publications[piece.id] = [...((publications[piece.id] as unknown[]) || []), { target, id: result.id, url: result.url, at: nowIso, by: auth.email || auth.userId || 'admin' }];
+      await supabase.from('ai_missions').update({ metadata: { ...batch.metadata, publications }, updated_at: nowIso }).eq('id', batch.id);
+      await supabase.from('ai_approvals').insert({
+        entity_type: 'publish_external',
+        entity_id: batch.id,
+        requested_by_agent: 'marketing_seo',
+        action_summary: `Publicado em ${target === 'facebook' ? 'Facebook' : 'Instagram'}: ${piece.title}`,
+        proposed_payload: { piece_id: piece.id, target, post_id: result.id, url: result.url },
+        risk_level: 'medium',
+        status: 'approved',
+        decided_by: auth.userId || null,
+        decided_at: nowIso,
+        decision_notes: 'Publicação confirmada pelo administrador no botão Publicar.',
+      });
+      return res.status(200).json({ ok: true, target, post_id: result.id, url: result.url });
+    }
+
     if (action === 'project_list') {
       const supabase = getServiceSupabase();
       if (!supabase) return res.status(503).json({ ok: false, error: 'Supabase service_role não configurado.' });
@@ -1633,7 +1693,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           piece_batches: mine
             .filter((m: Record<string, any>) => m.metadata?.kind === 'project_pieces' && Array.isArray(m.metadata?.items))
             .sort((a: Record<string, any>, b: Record<string, any>) => String(b.created_at).localeCompare(String(a.created_at)))
-            .map((m: Record<string, any>) => ({ id: m.id, code: m.code, status: m.status, created_at: m.created_at, items: m.metadata.items, decisions: m.metadata.decisions || {}, total_cents: m.metadata.total_cents || 0, cost_by_agent: m.metadata.cost_by_agent || {} })),
+            .map((m: Record<string, any>) => ({ id: m.id, code: m.code, status: m.status, created_at: m.created_at, items: m.metadata.items, decisions: m.metadata.decisions || {}, publications: m.metadata.publications || {}, total_cents: m.metadata.total_cents || 0, cost_by_agent: m.metadata.cost_by_agent || {} })),
           pieces,
           spent_cents: spent,
         };
