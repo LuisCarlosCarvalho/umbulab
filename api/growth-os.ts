@@ -122,9 +122,15 @@ async function runProjectJsonStep(
   let cents = 0;
   let model = '';
   let parsed: Record<string, unknown> | null = null;
+  const failTask = async () => {
+    if (task) await supabase.from('ai_tasks').update({ status: 'failed' }).eq('id', task.id);
+  };
   for (let attempt = 1; attempt <= 2 && !parsed; attempt++) {
     const stop = checkProjectBudget(opts.spent_before_cents() + cents, opts.cap_cents, 1);
-    if (stop) throw Object.assign(new Error(stop), { status: 402 });
+    if (stop) {
+      await failTask();
+      throw Object.assign(new Error(stop), { status: 402 });
+    }
     const exec = await executeAgentPrompt({
       agent_key: spec.agent_key,
       skill_key: spec.skill_key,
@@ -151,6 +157,7 @@ async function runProjectJsonStep(
         await new Promise((r) => setTimeout(r, 4000));
         continue;
       }
+      await failTask();
       throw Object.assign(
         new Error(
           exec.execution_mode === 'blocked'
