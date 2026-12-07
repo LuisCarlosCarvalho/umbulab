@@ -63,8 +63,9 @@ import { assertSupabaseTarget, checkServerSupabaseEnvironment } from './_utils/e
 function metaRedirectUri(req: VercelRequest): string {
   if (process.env.META_REDIRECT_URI) return process.env.META_REDIRECT_URI;
   const host = String(req.headers['x-forwarded-host'] || req.headers.host || 'localhost:5173');
-  const proto = String(req.headers['x-forwarded-proto'] || (/^(localhost|127\.0\.0\.1)/.test(host) ? 'http' : 'https'));
-  return `${proto}://${host}/api/growth-os?action=meta_oauth_callback`;
+  const encrypted = Boolean((req as unknown as { socket?: { encrypted?: boolean } }).socket?.encrypted);
+  const proto = String(req.headers['x-forwarded-proto'] || (encrypted || !/^(localhost|127\.0\.0\.1)/.test(host) ? 'https' : 'http'));
+  return `${proto}://${host}/api/meta-callback`;
 }
 
 /** Missões que pertencem a um projeto: o próprio projeto e as campanhas ligadas (metadata.project_id). */

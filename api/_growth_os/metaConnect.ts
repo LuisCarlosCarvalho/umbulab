@@ -8,7 +8,7 @@
  * - Publicar ou criar campanhas continua a exigir a aprovação do admin (fluxo de aprovação existente).
  *
  * Configuração (variáveis de ambiente do servidor): META_APP_ID, META_APP_SECRET,
- * opcional META_REDIRECT_URI (por defeito: <origem>/api/growth-os?action=meta_oauth_callback).
+ * opcional META_REDIRECT_URI (por defeito: <origem>/api/meta-callback).
  */
 import crypto from 'node:crypto';
 
@@ -58,7 +58,14 @@ export function buildMetaAuthUrl(state: string, redirectUri: string): string {
   u.searchParams.set('redirect_uri', redirectUri);
   u.searchParams.set('state', state);
   u.searchParams.set('response_type', 'code');
-  u.searchParams.set('scope', META_SCOPES.join(','));
+  // Apps novas usam "Login do Facebook para empresas": as permissões vêm da configuração (config_id),
+  // não do parâmetro scope. Sem META_CONFIG_ID, mantém o pedido clássico por scope.
+  if (process.env.META_CONFIG_ID) {
+    u.searchParams.set('config_id', String(process.env.META_CONFIG_ID));
+    u.searchParams.set('override_default_response_type', 'true');
+  } else {
+    u.searchParams.set('scope', META_SCOPES.join(','));
+  }
   return u.toString();
 }
 

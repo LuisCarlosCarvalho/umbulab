@@ -32,8 +32,9 @@ export interface GeminiModelSpec {
   reference_pricing_note: string;
 }
 
-export const DEFAULT_ECONOMIC_MODEL = 'gemini-2.5-flash';
-export const DEFAULT_ADVANCED_CANDIDATE_MODEL = 'gemini-2.5-flash';
+// 2026-12-07: a Google deixou de servir gemini-2.5-flash a chaves novas (HTTP 404). Modelos atuais verificados com a chave da UmbuLab.
+export const DEFAULT_ECONOMIC_MODEL = 'gemini-3.5-flash-lite';
+export const DEFAULT_ADVANCED_CANDIDATE_MODEL = 'gemini-3.6-flash';
 
 export const GEMINI_MODEL_CATALOG: Record<string, GeminiModelSpec> = {
   'gemini-2.5-flash': {
