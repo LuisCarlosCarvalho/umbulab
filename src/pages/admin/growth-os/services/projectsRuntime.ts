@@ -40,6 +40,7 @@ export interface ProjectRecord {
     knowledge?: Array<{ text: string; source: string; approved_at: string }>;
   };
   campaigns: Array<{ id: string; code: string; title: string; status: string; publication_state?: string; approval: { status: string } | null; created_at: string }>;
+  piece_batches?: PieceBatch[];
   pieces: Array<{ task_id: string; mission_code: string; title: string; agent: string; cost_cents: number; generator: string; created_at: string }>;
   spent_cents: number;
 }
@@ -101,4 +102,35 @@ export async function generateProjectStrategy(projectId: string) {
 
 export async function decideProjectStrategy(projectId: string, decision: 'approved' | 'rejected', notes?: string) {
   return callGrowthOsApi<{ decision: string; knowledge_items: number }>('project_strategy_decide', { method: 'POST', body: { project_id: projectId, decision, notes } });
+}
+
+export interface PieceItem {
+  id: string;
+  type: 'post' | 'ad_meta' | 'ad_google' | 'email' | 'whatsapp';
+  agent_key: string;
+  channel: string;
+  title: string;
+  body: string;
+  details: Record<string, unknown>;
+  limit_issues: string[];
+  audit: { ok: boolean; issues: string[] } | null;
+}
+
+export interface PieceBatch {
+  id: string;
+  code: string;
+  status: string;
+  created_at: string;
+  items: PieceItem[];
+  decisions: Record<string, { decision: 'approved' | 'rejected'; at: string; by: string }>;
+  total_cents: number;
+  cost_by_agent: Record<string, number>;
+}
+
+export async function generateProjectPieces(projectId: string) {
+  return callGrowthOsApi<{ code: string; pieces: number; cost_cents: number }>('project_pieces_generate', { method: 'POST', body: { project_id: projectId } });
+}
+
+export async function decidePiece(batchId: string, pieceId: string | '*', decision: 'approved' | 'rejected') {
+  return callGrowthOsApi<{ decided: number; all_decided: boolean }>('project_piece_decide', { method: 'POST', body: { batch_id: batchId, piece_id: pieceId, decision } });
 }

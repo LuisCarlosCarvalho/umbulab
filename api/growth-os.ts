@@ -55,6 +55,7 @@ import {
 import { buildLeadDiagnosticReport, extractTechnicalEvidence, reportToSummary } from './_growth_os/leadDiagnostic.js';
 import { BRIEFING_QUESTIONS, buildProjectPlan, checkProjectBudget, type BriefingKey } from './_growth_os/projects.js';
 import { marketStep, parseModelJson, reviewStep, strategyStep, usdMicrosToCents } from './_growth_os/strategyEngine.js';
+import { adsSpec, applyReview, calendarSpec, normalizePieces, outreachSpec, reviewSpec as piecesReviewSpec } from './_growth_os/piecesEngine.js';
 import { buildMetaAuthUrl, completeMetaOAuth, metaAppConfigured, publicMetaSummary, signOAuthState, verifyOAuthState, type MetaConnection } from './_growth_os/metaConnect.js';
 import { assertSupabaseTarget, checkServerSupabaseEnvironment } from './_utils/environmentGuard.js';
 
@@ -82,6 +83,120 @@ async function projectSpentCents(supabase: any, projectId: string): Promise<numb
   if (!taskIds.length) return 0;
   const { data: runs } = await supabase.from('ai_task_runs').select('estimated_cost_cents').in('task_id', taskIds);
   return ((runs || []) as Array<{ estimated_cost_cents: number }>).reduce((s, r) => s + Number(r.estimated_cost_cents || 0), 0);
+}
+
+/**
+ * Uma etapa de agente com IA real e resposta JSON: cria a tarefa, faz até 2 tentativas
+ * (modo JSON do Gemini), regista o custo de cada tentativa em ai_task_runs e respeita o teto
+ * do projeto antes de cada chamada. Lança erro com .status em caso de bloqueio/falha.
+ */
+async function runProjectJsonStep(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabase: any,
+  opts: {
+    mission_id: string;
+    order: number;
+    spec: { agent_key: string; skill_key: string; title: string; system_prompt: string; user_prompt: string; max_tokens: number };
+    currency: string;
+    cap_cents: number | null;
+    spent_before_cents: () => number;
+    shared_api_key: string | null;
+  }
+): Promise<{ parsed: Record<string, unknown>; cents: number; model: string }> {
+  const { spec } = opts;
+  const { data: task } = await supabase
+    .from('ai_tasks')
+    .insert({
+      mission_id: opts.mission_id,
+      task_key: `${String(opts.order).padStart(2, '0')}_${spec.skill_key}`,
+      title: spec.title,
+      description: spec.title,
+      assigned_agent: spec.agent_key,
+      status: 'running',
+      priority: 'medium',
+      execution_mode: 'live_api',
+      input_payload: { skill_key: spec.skill_key, reads_previous: opts.order > 1 },
+    })
+    .select('id')
+    .single();
+  let cents = 0;
+  let model = '';
+  let parsed: Record<string, unknown> | null = null;
+  for (let attempt = 1; attempt <= 2 && !parsed; attempt++) {
+    const stop = checkProjectBudget(opts.spent_before_cents() + cents, opts.cap_cents, 1);
+    if (stop) throw Object.assign(new Error(stop), { status: 402 });
+    const exec = await executeAgentPrompt({
+      agent_key: spec.agent_key,
+      skill_key: spec.skill_key,
+      preferred_provider: 'google_gemini',
+      preferred_model: 'gemini-3.5-flash-lite',
+      complexity: 'medium',
+      required_capabilities: ['structured_json'],
+      budget_limit_cents: 5,
+      estimated_max_cost_cents: 2,
+      fallback_policy: 'forbidden',
+      system_prompt: spec.system_prompt,
+      user_prompt:
+        attempt === 1 ? spec.user_prompt : `${spec.user_prompt}\n\nIMPORTANTE: a resposta anterior não era JSON válido. Devolve só o objeto JSON pedido, completo e bem fechado.`,
+      temperature: attempt === 1 ? 0.5 : 0.2,
+      max_tokens: spec.max_tokens,
+      shared_api_key: opts.shared_api_key,
+      response_json: true,
+    });
+    if (exec.execution_mode !== 'live_api') {
+      // Sobrecarga momentânea da Google (HTTP 503/timeout): espera 4 s e tenta outra vez (sem custo, nada foi gerado).
+      const transient = /503|high demand|timeout|indispon/i.test(`${exec.error_message} ${exec.error_code}`);
+      if (transient && attempt === 1) {
+        resetProviderCircuitBreaker('google_gemini');
+        await new Promise((r) => setTimeout(r, 4000));
+        continue;
+      }
+      throw Object.assign(
+        new Error(
+          exec.execution_mode === 'blocked'
+            ? transient
+              ? 'A Google está com o serviço de IA sobrecarregado neste momento (HTTP 503). Nada foi cobrado; tente de novo dentro de alguns minutos.'
+              : `IA bloqueada: ${exec.error_message || exec.error_code}`
+            : 'IA em modo de testes (sem chave Gemini válida no servidor).'
+        ),
+        { status: 503 }
+      );
+    }
+    const c = usdMicrosToCents(exec.raw_cost_usd_micros, opts.currency);
+    cents += c;
+    model = exec.executed_model;
+    parsed = parseModelJson(exec.output_text);
+    if (task) {
+      await supabase.from('ai_task_runs').insert({
+        task_id: task.id,
+        agent_key: spec.agent_key,
+        provider: 'google_gemini',
+        model: exec.executed_model,
+        prompt_tokens: exec.prompt_tokens,
+        completion_tokens: exec.completion_tokens,
+        total_tokens: exec.prompt_tokens + exec.completion_tokens,
+        estimated_cost_cents: c,
+        duration_ms: exec.latency_ms,
+        status: parsed ? 'success' : 'failure',
+        error_message: parsed ? null : `Tentativa ${attempt}: resposta sem JSON válido`,
+      });
+    }
+  }
+  if (task) await supabase.from('ai_tasks').update({ status: parsed ? 'completed' : 'failed', output_payload: parsed || {} }).eq('id', task.id);
+  if (!parsed) throw Object.assign(new Error(`${spec.title}: a IA não devolveu JSON válido em 2 tentativas.`), { status: 502 });
+  return { parsed, cents, model };
+}
+
+/** Chave Gemini do cofre cifrado (se existir); senão o servidor usa GROWTH_OS_GEMINI_API_KEY. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function vaultGeminiKey(supabase: any): Promise<string | null> {
+  const { data } = await supabase.from('ai_integration_secrets').select('encrypted_secret_payload').eq('provider_key', 'google_gemini').maybeSingle();
+  if (!data?.encrypted_secret_payload) return null;
+  try {
+    return decryptIntegrationSecret(data.encrypted_secret_payload);
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -1316,6 +1431,132 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(200).json({ ok: true, decision, knowledge_items: knowledge.length });
     }
 
+    // Etapa 4: peças a partir do documento base APROVADO. Nada é publicado: cada peça aguarda aprovação.
+    if (action === 'project_pieces_generate' && req.method === 'POST') {
+      const supabase = getServiceSupabase();
+      if (!supabase) return res.status(503).json({ ok: false, error: 'Supabase service_role não configurado.' });
+      const { data: ctrl } = await supabase.from('ai_system_controls').select('pause_new_executions').eq('control_key', 'global').maybeSingle();
+      if (ctrl?.pause_new_executions) return res.status(423).json({ ok: false, error: 'KILL_SWITCH_ACTIVE: execuções pausadas pelo Controlo de Emergência Global.' });
+      const { data: proj } = await supabase.from('ai_missions').select('id, code, title, currency_code, metadata').eq('id', String(body.project_id || '')).maybeSingle();
+      if (!proj || proj.metadata?.kind !== 'project') return res.status(404).json({ ok: false, error: 'Projeto não encontrado.' });
+      if (proj.metadata?.strategy?.status !== 'approved') return res.status(409).json({ ok: false, error: 'Aprove primeiro o documento base da estratégia: as peças partem dele.' });
+      const currency = String(proj.currency_code || 'EUR');
+      const cap = proj.metadata?.budget?.ai_cap_cents ?? null;
+      const ESTIMATED_CENTS = 5; // 4 chamadas Gemini; custo real registado a seguir
+      const spentBefore = await projectSpentCents(supabase, proj.id);
+      const blocked = checkProjectBudget(spentBefore, cap, ESTIMATED_CENTS);
+      if (blocked) return res.status(402).json({ ok: false, error: blocked });
+
+      const ctx = {
+        project_name: String(proj.title),
+        market: (currency === 'BRL' ? 'BR' : 'PT') as 'PT' | 'BR',
+        briefing: (proj.metadata.briefing?.questions || []).map((q: { question: string; answer: string }) => ({ question: q.question, answer: q.answer })),
+        strategy: (proj.metadata.strategy?.doc?.strategy || {}) as Record<string, unknown>,
+        knowledge: ((proj.metadata.knowledge || []) as Array<{ text: string }>).map((k) => k.text).slice(-15),
+        channels: (proj.metadata.plan?.channels || []) as string[],
+      };
+      const sharedApiKey = await vaultGeminiKey(supabase);
+      const nowIso = new Date().toISOString();
+      const year = new Date().getFullYear();
+      const { count } = await supabase.from('ai_missions').select('id', { count: 'exact', head: true }).like('code', `PCS-${year}-%`);
+      const code = `PCS-${year}-${String((count || 0) + 1).padStart(3, '0')}`;
+      const { data: mission, error: mErr } = await supabase
+        .from('ai_missions')
+        .insert({
+          code,
+          title: `Peças — ${proj.title}`,
+          objective: 'Calendário de conteúdo, anúncios A/B e mensagem de abordagem a partir da estratégia aprovada, com revisão de qualidade.',
+          status: 'running',
+          mission_type: 'content_creation',
+          assigned_agents: ['marketing_seo', 'creative_director', 'b2b_prospector', 'quality_auditor'],
+          budget_cap_cents: ESTIMATED_CENTS,
+          spent_amount_cents: 0,
+          currency_code: currency,
+          progress_percent: 0,
+          created_by: auth.userId || null,
+          started_at: nowIso,
+          metadata: { kind: 'project_pieces', project_id: proj.id, strategy_code: proj.metadata.strategy?.code },
+        })
+        .select('id, code')
+        .single();
+      if (mErr || !mission) return res.status(500).json({ ok: false, error: `PIECES_MISSION_FAILED: ${mErr?.message}` });
+
+      let total = 0;
+      const step = (order: number, spec: Parameters<typeof runProjectJsonStep>[1]['spec']) =>
+        runProjectJsonStep(supabase, { mission_id: mission.id, order, spec, currency, cap_cents: cap, spent_before_cents: () => spentBefore + total, shared_api_key: sharedApiKey }).then((r) => {
+          total += r.cents;
+          return r;
+        });
+      try {
+        const calendar = await step(1, calendarSpec(ctx));
+        const ads = await step(2, adsSpec(ctx, calendar.parsed));
+        const outreach = await step(3, outreachSpec(ctx));
+        let items = normalizePieces(calendar.parsed, ads.parsed, outreach.parsed);
+        if (!items.length) throw Object.assign(new Error('A IA não produziu peças utilizáveis.'), { status: 502 });
+        const review = await step(4, piecesReviewSpec(ctx, items));
+        items = applyReview(items, review.parsed);
+        const perAgent: Record<string, number> = { marketing_seo: calendar.cents, creative_director: ads.cents, b2b_prospector: outreach.cents, quality_auditor: review.cents };
+        await supabase
+          .from('ai_missions')
+          .update({
+            status: 'waiting_approval',
+            progress_percent: 100,
+            spent_amount_cents: total,
+            result_summary: `${items.length} peças geradas e revistas (custo ${(total / 100).toFixed(2)} ${currency}); a aguardar aprovação peça a peça.`,
+            metadata: { kind: 'project_pieces', project_id: proj.id, strategy_code: proj.metadata.strategy?.code, items, decisions: {}, cost_by_agent: perAgent, total_cents: total, generated_at: new Date().toISOString() },
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', mission.id);
+        await supabase.from('ai_approvals').insert({
+          entity_type: 'mission',
+          entity_id: mission.id,
+          requested_by_agent: 'ops_director',
+          action_summary: `Aprovar peças de "${proj.title}" (${mission.code}). Aprovar não publica nem envia.`,
+          proposed_payload: { pieces: items.length, project_id: proj.id },
+          risk_level: 'medium',
+          status: 'pending',
+        });
+        return res.status(200).json({ ok: true, code: mission.code, pieces: items.length, cost_cents: total });
+      } catch (err) {
+        await supabase.from('ai_missions').update({ status: 'failed', spent_amount_cents: total, result_summary: (err as Error).message.slice(0, 300), updated_at: new Date().toISOString() }).eq('id', mission.id);
+        return res.status((err as { status?: number }).status || 500).json({ ok: false, error: (err as Error).message, cost_cents: total });
+      }
+    }
+
+    // Aprovação peça a peça (não publica nem envia). Peças aprovadas entram na memória do projeto.
+    if (action === 'project_piece_decide' && req.method === 'POST') {
+      const supabase = getServiceSupabase();
+      if (!supabase) return res.status(503).json({ ok: false, error: 'Supabase service_role não configurado.' });
+      const decision = body.decision === 'approved' ? 'approved' : body.decision === 'rejected' ? 'rejected' : null;
+      if (!decision) return res.status(400).json({ ok: false, error: 'decision deve ser approved ou rejected.' });
+      const { data: batch } = await supabase.from('ai_missions').select('id, code, metadata').eq('id', String(body.batch_id || '')).maybeSingle();
+      if (!batch || batch.metadata?.kind !== 'project_pieces') return res.status(404).json({ ok: false, error: 'Lote de peças não encontrado.' });
+      const items = (batch.metadata.items || []) as Array<{ id: string; title: string; body: string }>;
+      const pieceIds: string[] = body.piece_id === '*' ? items.map((p) => p.id) : [String(body.piece_id || '')];
+      if (!pieceIds.every((id) => items.some((p) => p.id === id))) return res.status(404).json({ ok: false, error: 'Peça não encontrada.' });
+      const nowIso = new Date().toISOString();
+      const decisions = { ...(batch.metadata.decisions || {}) } as Record<string, unknown>;
+      for (const id of pieceIds) decisions[id] = { decision, at: nowIso, by: auth.email || auth.userId || 'admin' };
+      const allDecided = items.every((p) => decisions[p.id]);
+      await supabase
+        .from('ai_missions')
+        .update({ metadata: { ...batch.metadata, decisions }, status: allDecided ? 'completed' : 'waiting_approval', completed_at: allDecided ? nowIso : null, updated_at: nowIso })
+        .eq('id', batch.id);
+      if (allDecided) await supabase.from('ai_approvals').update({ status: 'approved', decided_by: auth.userId || null, decided_at: nowIso, decision_notes: 'Decidido peça a peça' }).eq('entity_id', batch.id).eq('status', 'pending');
+      if (decision === 'approved') {
+        const { data: proj } = await supabase.from('ai_missions').select('id, metadata').eq('id', batch.metadata.project_id).maybeSingle();
+        if (proj) {
+          const knowledge = [...((proj.metadata.knowledge || []) as Array<Record<string, unknown>>)];
+          for (const id of pieceIds) {
+            const p = items.find((x) => x.id === id)!;
+            knowledge.push({ text: `Peça aprovada (${p.title}): ${String(p.body).slice(0, 200)}`, source: batch.code, approved_at: nowIso });
+          }
+          await supabase.from('ai_missions').update({ metadata: { ...proj.metadata, knowledge: knowledge.slice(-40) }, updated_at: nowIso }).eq('id', proj.id);
+        }
+      }
+      return res.status(200).json({ ok: true, decided: pieceIds.length, all_decided: allDecided });
+    }
+
     if (action === 'project_list') {
       const supabase = getServiceSupabase();
       if (!supabase) return res.status(503).json({ ok: false, error: 'Supabase service_role não configurado.' });
@@ -1372,6 +1613,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               approval: (approvals || []).find((a: Record<string, any>) => a.entity_id === m.id) || null,
               created_at: m.created_at,
             })),
+          piece_batches: mine
+            .filter((m: Record<string, any>) => m.metadata?.kind === 'project_pieces' && Array.isArray(m.metadata?.items))
+            .sort((a: Record<string, any>, b: Record<string, any>) => String(b.created_at).localeCompare(String(a.created_at)))
+            .map((m: Record<string, any>) => ({ id: m.id, code: m.code, status: m.status, created_at: m.created_at, items: m.metadata.items, decisions: m.metadata.decisions || {}, total_cents: m.metadata.total_cents || 0, cost_by_agent: m.metadata.cost_by_agent || {} })),
           pieces,
           spent_cents: spent,
         };

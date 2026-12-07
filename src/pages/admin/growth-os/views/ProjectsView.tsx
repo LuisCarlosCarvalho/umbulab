@@ -19,6 +19,8 @@ import type { B2bLeadRecord, CommerceProductRecord } from '../../../../types/gro
 import { listB2bLeadBase, listCommerceProducts } from '../services/growthOsRuntime';
 import {
   createProject,
+  decidePiece,
+  generateProjectPieces,
   decideProjectStrategy,
   generateProjectStrategy,
   disconnectMeta,
@@ -28,6 +30,7 @@ import {
   startMetaConnection,
   submitBriefing,
   type MetaStatus,
+  type PieceItem,
   type ProjectRecord,
 } from '../services/projectsRuntime';
 import { GenerateCampaignForm } from '../components/GenerateCampaignForm';
@@ -252,7 +255,11 @@ function stepState(p: ProjectRecord): Record<StepKey, 'done' | 'current' | 'atte
     briefing: briefed ? 'done' : 'current',
     plano: m.plan ? 'done' : 'todo',
     estrategia: strat === 'approved' ? 'done' : strat === 'pending_approval' ? 'attention' : briefed ? 'current' : 'todo',
-    pecas: p.pieces.length ? 'done' : strat === 'approved' ? 'current' : 'todo',
+    pecas: (() => {
+      const b = (p.piece_batches || [])[0];
+      if (!b) return strat === 'approved' ? 'current' : 'todo';
+      return b.items.some((it) => !b.decisions[it.id]) ? 'attention' : 'done';
+    })(),
     campanhas: p.campaigns.some((c) => c.publication_state === 'draft_pending_approval') ? 'attention' : p.campaigns.length ? 'done' : 'todo',
     custos: 'todo',
   };
@@ -501,6 +508,222 @@ const StrategyFolder: React.FC<{ project: ProjectRecord; onChanged: () => void }
 };
 
 /* -------------------------------------------------------------------------- */
+/* Peças: geradas a partir da estratégia aprovada, revistas e aprovadas uma a uma */
+/* -------------------------------------------------------------------------- */
+const PIECE_GROUPS: Array<{ type: PieceItem['type'][]; label: string; agent: string }> = [
+  { type: ['post'], label: 'Calendário de conteúdo', agent: 'marketing_seo' },
+  { type: ['ad_meta', 'ad_google'], label: 'Anúncios A/B', agent: 'creative_director' },
+  { type: ['email', 'whatsapp'], label: 'Mensagem de abordagem', agent: 'b2b_prospector' },
+];
+
+const PieceCard: React.FC<{ piece: PieceItem; decision?: 'approved' | 'rejected'; busy: boolean; onDecide: (d: 'approved' | 'rejected') => void }> = ({ piece, decision, busy, onDecide }) => {
+  const d = piece.details as Record<string, unknown>;
+  const issues = [...piece.limit_issues, ...(piece.audit && !piece.audit.ok ? piece.audit.issues : [])];
+  const copy = async () => {
+    const text = [d.titulo, d.gancho, piece.body, Array.isArray(d.hashtags) ? (d.hashtags as string[]).join(' ') : '', d.cta].filter(Boolean).join('\n\n');
+    try {
+      await navigator.clipboard.writeText(String(text));
+      showToast('Texto copiado.', 'success');
+    } catch {
+      showToast('Não foi possível copiar.', 'error');
+    }
+  };
+  return (
+    <div
+      className={`flex flex-col rounded-xl border p-4 ${
+        decision === 'approved'
+          ? 'border-emerald-300 bg-emerald-50/50 dark:border-emerald-900 dark:bg-emerald-950/20'
+          : decision === 'rejected'
+            ? 'border-zinc-200 opacity-60 dark:border-zinc-800'
+            : 'border-zinc-200 dark:border-zinc-800'
+      }`}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">{piece.channel}</p>
+          <p className="text-sm font-bold text-zinc-900 dark:text-white">{piece.title}</p>
+        </div>
+        {piece.audit && (
+          <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${issues.length ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300' : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'}`}>
+            {issues.length ? 'Rever' : 'Auditor OK'}
+          </span>
+        )}
+      </div>
+      <div className="mt-2 flex-1 space-y-2 text-sm text-zinc-800 dark:text-zinc-200">
+        {typeof d.titulo === 'string' && d.titulo && (
+          <p className="font-semibold">
+            {d.titulo} <span className="text-[11px] font-normal text-zinc-500">({String(d.titulo).length}/40)</span>
+          </p>
+        )}
+        {typeof d.gancho === 'string' && d.gancho && <p className="font-semibold">{d.gancho}</p>}
+        {piece.type === 'ad_google' ? (
+          <div className="space-y-1">
+            {((d.titulos as string[]) || []).map((t, i) => (
+              <p key={i} className="font-semibold text-sky-800 dark:text-sky-300">
+                {t} <span className="text-[11px] font-normal text-zinc-500">({t.length}/30)</span>
+              </p>
+            ))}
+            {((d.descricoes as string[]) || []).map((t, i) => (
+              <p key={i}>
+                {t} <span className="text-[11px] text-zinc-500">({t.length}/90)</span>
+              </p>
+            ))}
+          </div>
+        ) : (
+          <p className="whitespace-pre-line">
+            {piece.body}
+            {piece.type === 'ad_meta' && <span className="text-[11px] text-zinc-500"> ({piece.body.length}/125)</span>}
+          </p>
+        )}
+        {Array.isArray(d.hashtags) && (d.hashtags as string[]).length > 0 && <p className="text-xs text-sky-700 dark:text-sky-300">{(d.hashtags as string[]).join(' ')}</p>}
+        {typeof d.cta === 'string' && d.cta && <p className="text-xs font-semibold text-umbu-primary dark:text-umbu-neon">Chamada: {d.cta}</p>}
+      </div>
+      {issues.length > 0 && (
+        <ul className="mt-2 space-y-0.5 rounded-lg bg-amber-50 p-2 text-[11px] text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+          {issues.map((x, i) => (
+            <li key={i}>• {x}</li>
+          ))}
+        </ul>
+      )}
+      <div className="mt-3 flex flex-wrap items-center gap-1.5">
+        {decision ? (
+          <span className={`text-xs font-bold ${decision === 'approved' ? 'text-emerald-700 dark:text-emerald-300' : 'text-zinc-500'}`}>{decision === 'approved' ? '✓ Aprovada' : 'Rejeitada'}</span>
+        ) : (
+          <>
+            <button type="button" disabled={busy} onClick={() => onDecide('approved')} className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50">
+              Aprovar
+            </button>
+            <button type="button" disabled={busy} onClick={() => onDecide('rejected')} className="rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-bold text-zinc-700 dark:border-zinc-700 dark:text-zinc-300 disabled:opacity-50">
+              Rejeitar
+            </button>
+          </>
+        )}
+        <button type="button" onClick={() => void copy()} className="ml-auto rounded-lg px-2 py-1 text-xs font-semibold text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800">
+          Copiar
+        </button>
+      </div>
+    </div>
+  );
+};
+
+const PiecesFolder: React.FC<{ project: ProjectRecord; onChanged: () => void }> = ({ project, onChanged }) => {
+  const [busy, setBusy] = useState(false);
+  const cur = project.currency_code;
+  const approved = project.metadata.strategy?.status === 'approved';
+  const batch = (project.piece_batches || [])[0];
+
+  const generate = async () => {
+    setBusy(true);
+    try {
+      const r = await generateProjectPieces(project.id);
+      showToast(`${r.pieces} peças prontas (${r.code}). Custo real: ${money(r.cost_cents, cur)}.`, 'success');
+      onChanged();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const decide = async (pieceId: string | '*', d: 'approved' | 'rejected') => {
+    if (!batch) return;
+    setBusy(true);
+    try {
+      await decidePiece(batch.id, pieceId, d);
+      onChanged();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!batch) {
+    return (
+      <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-zinc-300 dark:border-zinc-700 p-8 text-center">
+        <Sparkles className="text-umbu-primary" />
+        <p className="max-w-lg text-sm text-zinc-600 dark:text-zinc-400">
+          A partir da estratégia aprovada, o Marketing e SEO cria o calendário de posts, a Direção Criativa escreve os anúncios A/B, o Prospetor B2B escreve a
+          mensagem de abordagem e o Auditor revê cada peça. Nada é publicado: aprova peça a peça.
+        </p>
+        <button type="button" disabled={busy || !approved} onClick={() => void generate()} className="inline-flex items-center gap-1.5 rounded-xl bg-umbu-primary px-5 py-2.5 text-sm font-bold text-white disabled:opacity-50">
+          {busy ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />} Gerar peças
+        </button>
+        {busy && <p className="text-xs text-zinc-500">4 especialistas a trabalhar (cerca de 20–40 s)…</p>}
+        {!approved && <p className="text-xs text-amber-700">Aprove primeiro o documento base na etapa Estratégia.</p>}
+      </div>
+    );
+  }
+
+  const pending = batch.items.filter((p) => !batch.decisions[p.id]).length;
+  const approvedCount = batch.items.filter((p) => batch.decisions[p.id]?.decision === 'approved').length;
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-zinc-500">
+          {batch.code} · {new Date(batch.created_at).toLocaleString('pt-PT')} · custo {money(batch.total_cents, cur)} · {approvedCount} aprovada(s), {pending} por decidir
+        </p>
+        <div className="flex gap-2">
+          {pending > 0 && (
+            <button type="button" disabled={busy} onClick={() => void decide('*', 'approved')} className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50">
+              <CheckCircle2 size={13} /> Aprovar todas
+            </button>
+          )}
+          <button type="button" disabled={busy || !approved} onClick={() => void generate()} className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 dark:border-zinc-700 px-3 py-1.5 text-xs font-bold disabled:opacity-50">
+            {busy ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />} Gerar novas peças
+          </button>
+        </div>
+      </div>
+
+      {PIECE_GROUPS.map((g) => {
+        const items = batch.items.filter((p) => g.type.includes(p.type));
+        if (!items.length) return null;
+        return (
+          <section key={g.label} className="space-y-2">
+            <h4 className="flex items-baseline gap-2 text-sm font-extrabold text-zinc-900 dark:text-white">
+              {g.label}
+              <span className="text-xs font-normal text-zinc-500">
+                {AGENT_NAMES[g.agent]} · {money(batch.cost_by_agent[g.agent] || 0, cur)}
+              </span>
+            </h4>
+            <div className="grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-3">
+              {items.map((p) => (
+                <PieceCard key={p.id} piece={p} decision={batch.decisions[p.id]?.decision} busy={busy} onDecide={(d) => void decide(p.id, d)} />
+              ))}
+            </div>
+          </section>
+        );
+      })}
+
+      <details className="rounded-xl border border-zinc-200 dark:border-zinc-800 p-4">
+        <summary className="cursor-pointer text-sm font-bold text-zinc-900 dark:text-white">Registo de trabalho dos agentes (custo de cada etapa)</summary>
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-xs text-zinc-500">
+                <th className="py-1 pr-2">Etapa</th>
+                <th className="pr-2">Especialista</th>
+                <th className="pr-2">Lote</th>
+                <th className="text-right">Custo</th>
+              </tr>
+            </thead>
+            <tbody>
+              {project.pieces.map((p) => (
+                <tr key={p.task_id} className="border-t border-zinc-100 dark:border-zinc-800">
+                  <td className="py-1.5 pr-2">{p.title}</td>
+                  <td className="pr-2">{AGENT_NAMES[p.agent] || p.agent}</td>
+                  <td className="pr-2 text-xs text-zinc-500">{p.mission_code}</td>
+                  <td className="text-right tabular-nums">{money(p.cost_cents, cur)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
+    </div>
+  );
+};
+
+/* -------------------------------------------------------------------------- */
 /* Detalhe do projeto                                                          */
 /* -------------------------------------------------------------------------- */
 const ProjectDetail: React.FC<{ project: ProjectRecord; onChanged: () => void }> = ({ project, onChanged }) => {
@@ -616,33 +839,7 @@ const ProjectDetail: React.FC<{ project: ProjectRecord; onChanged: () => void }>
 
       {step === 'estrategia' && <StrategyFolder project={project} onChanged={onChanged} />}
 
-      {step === 'pecas' &&
-        (project.pieces.length ? (
-          <div className="overflow-x-auto rounded-xl border border-zinc-200 dark:border-zinc-800">
-            <table className="w-full text-sm">
-              <thead className="bg-zinc-50 dark:bg-zinc-800/50">
-                <tr className="text-left text-xs text-zinc-500">
-                  <th className="px-3 py-2">Peça</th>
-                  <th className="px-3 py-2">Especialista</th>
-                  <th className="px-3 py-2">Origem</th>
-                  <th className="px-3 py-2 text-right">Custo</th>
-                </tr>
-              </thead>
-              <tbody>
-                {project.pieces.map((p) => (
-                  <tr key={p.task_id} className="border-t border-zinc-100 dark:border-zinc-800">
-                    <td className="px-3 py-2 font-semibold text-zinc-900 dark:text-white">{p.title}</td>
-                    <td className="px-3 py-2">{AGENT_NAMES[p.agent] || p.agent}</td>
-                    <td className="px-3 py-2 text-xs text-zinc-500">{p.mission_code}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{money(p.cost_cents, cur)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <p className="text-sm text-zinc-500">Ainda sem peças. Aparecem aqui, com o custo de cada uma, quando a equipa trabalhar neste projeto.</p>
-        ))}
+      {step === 'pecas' && <PiecesFolder project={project} onChanged={onChanged} />}
 
       {step === 'campanhas' && (
         <div className="space-y-3">
@@ -729,6 +926,10 @@ const ProjectSummary: React.FC<{ project: ProjectRecord }> = ({ project }) => {
         ? 'Aprovar ou rejeitar o documento base'
         : st.estrategia !== 'done'
           ? 'Gerar o documento base da estratégia'
+          : st.pecas === 'attention'
+            ? 'Aprovar as peças geradas'
+          : st.pecas === 'current'
+            ? 'Gerar as peças a partir da estratégia'
           : st.campanhas === 'attention'
             ? 'Aprovar a campanha pendente'
             : 'Produzir as peças a partir da estratégia aprovada';
