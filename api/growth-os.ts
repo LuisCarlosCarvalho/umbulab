@@ -1344,6 +1344,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         let stepCents = 0;
         let parsed: Record<string, unknown> | null = null;
         let model = '';
+        // Sobrecarga da Google (503) não gera custo: até 3 novas tentativas com espera crescente, alternando modelos.
+        const CHAIN_OVERLOAD_MODELS = ['gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.6-flash'];
+        const CHAIN_OVERLOAD_WAIT_MS = [1500, 4000, 7000];
+        let chainModel = 'gemini-3.5-flash-lite';
+        let chainOverloadRetries = 0;
         for (let attempt = 1; attempt <= 2 && !parsed; attempt++) {
           // Regra de gastos antes de cada chamada
           const stop = checkProjectBudget(spent + totalCents, cap, 1);
@@ -1352,7 +1357,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             agent_key: spec.agent_key,
             skill_key: spec.skill_key,
             preferred_provider: 'google_gemini',
-            preferred_model: 'gemini-3.5-flash-lite', // modelo económico atual (gemini-2.5-flash já não serve chaves novas)
+            preferred_model: chainModel, // modelo económico atual (gemini-2.5-flash já não serve chaves novas)
             complexity: 'medium',
             required_capabilities: ['structured_json'],
             budget_limit_cents: 5,
@@ -1366,6 +1371,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             response_json: true,
           });
           if (exec.execution_mode !== 'live_api') {
+            const transient = /503|high demand|overload|timeout|indispon/i.test(`${exec.error_message} ${exec.error_code}`);
+            if (exec.execution_mode === 'blocked' && transient && chainOverloadRetries < CHAIN_OVERLOAD_MODELS.length) {
+              resetProviderCircuitBreaker('google_gemini');
+              chainModel = CHAIN_OVERLOAD_MODELS[chainOverloadRetries];
+              await new Promise((r) => setTimeout(r, CHAIN_OVERLOAD_WAIT_MS[chainOverloadRetries]));
+              chainOverloadRetries++;
+              attempt--; // a sobrecarga não conta como tentativa (nada foi gerado nem cobrado)
+              continue;
+            }
+            if (exec.execution_mode === 'blocked' && transient) {
+              throw Object.assign(new Error('A Google continua sobrecarregada (HTTP 503) depois de 4 tentativas com 2 modelos. Nada foi cobrado; tente de novo dentro de alguns minutos.'), { status: 503 });
+            }
             throw Object.assign(new Error(exec.execution_mode === 'blocked' ? `IA bloqueada: ${exec.error_message || exec.error_code}` : 'IA em modo de testes (sem chave Gemini válida no servidor): o documento não foi gerado.'), { status: 503 });
           }
           const cents = usdMicrosToCents(exec.raw_cost_usd_micros, currency);
