@@ -1,9 +1,10 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 import { Link } from "../components/Link";
-import { Eye, AlertTriangle, ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { LazyImage } from "../components/ui/LazyImage";
+import { BrandPageHero, BrandNotice } from "../components/brand/BrandPageHero";
 
 interface PortfolioItem {
   id: string;
@@ -29,56 +30,15 @@ const categories = [
 
 export function PortfolioPage() {
   const navigate = useNavigate();
-  const scrollRef = useRef<HTMLDivElement>(null);
   const [portfolioItems, setPortfolioItems] = useState<PortfolioItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorStatus, setErrorStatus] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState("Todos");
-  const [scrollProgress, setScrollProgress] = useState(0);
-  const isHovered = useRef(false);
-
-  useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollLeft = 0;
-    }
-    setScrollProgress(0);
-  }, [selectedCategory]);
-
-  const handleScroll = () => {
-    if (scrollRef.current) {
-      const { scrollLeft, scrollWidth, clientWidth } = scrollRef.current;
-      const totalScroll = scrollWidth - clientWidth;
-      if (totalScroll > 0) {
-        setScrollProgress((scrollLeft / totalScroll) * 100);
-      }
-    }
-  };
 
   const filteredItems =
     selectedCategory === "Todos"
       ? portfolioItems
       : portfolioItems.filter((item) => item.category === selectedCategory);
-
-  // Auto-play interval
-  useEffect(() => {
-    if (filteredItems.length <= 1) return;
-
-    const interval = setInterval(() => {
-      if (scrollRef.current && !isHovered.current) {
-        const { scrollLeft, scrollWidth, clientWidth } = scrollRef.current;
-        // Tolerance of 15px for browser zoom or sub-pixel differences
-        const isAtEnd = scrollLeft + clientWidth >= scrollWidth - 15;
-        if (isAtEnd) {
-          scrollRef.current.scrollTo({ left: 0, behavior: 'smooth' });
-        } else {
-          const scrollAmount = window.innerWidth < 640 ? 320 : 420;
-          scrollRef.current.scrollTo({ left: scrollLeft + scrollAmount, behavior: 'smooth' });
-        }
-      }
-    }, 3500);
-
-    return () => clearInterval(interval);
-  }, [filteredItems]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -104,9 +64,8 @@ export function PortfolioPage() {
 
   const loadPortfolio = async (signal?: AbortSignal) => {
     try {
-      console.log(`[Portfolio] DEBUG: Iniciando fetch de portfolio... VITE_SUPABASE_URL ativo:`, !!import.meta.env.VITE_SUPABASE_URL);
       setLoading(true);
-      
+
       const { data, error } = await supabase
         .from("portfolio")
         .select("*")
@@ -115,10 +74,9 @@ export function PortfolioPage() {
         .order("created_at", { ascending: false });
 
       if (error) {
-        console.error("[Portfolio] DEBUG ERROR fetching items:", error);
+        console.error("[Portfolio] Erro ao carregar itens:", error);
         throw error;
       }
-      console.log(`[Portfolio] DEBUG: Fetch concluído com sucesso. Itens recebidos:`, data?.length);
       setPortfolioItems(data || []);
     } catch (error: any) {
       if (error.name === 'AbortError') return;
@@ -130,185 +88,131 @@ export function PortfolioPage() {
     }
   };
 
-  const scroll = (direction: 'left' | 'right') => {
-    if (scrollRef.current) {
-      const { scrollLeft } = scrollRef.current;
-      const scrollAmount = window.innerWidth < 640 ? 320 : 420;
-      const scrollTo = direction === 'left' 
-        ? scrollLeft - scrollAmount 
-        : scrollLeft + scrollAmount;
-      scrollRef.current.scrollTo({ left: scrollTo, behavior: 'smooth' });
-    }
-  };
-
   return (
-    <div className="min-h-screen py-20 px-4 sm:px-6 lg:px-8 bg-transparent dot-pattern">
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,_rgba(46,125,50,0.1),_transparent_50%)] pointer-events-none" />
+    <div className="font-tight bg-white text-[#0A1F44] overflow-hidden">
+      <BrandPageHero
+        labels={[
+          '(Portfolio)',
+          'Brasil ↔ Portugal',
+          <>Sites · Branding<br />Landing pages</>,
+          <>(Projetos reais<br />de clientes)</>,
+        ]}
+        title="Trabalho"
+        highlight="que fala por si."
+        subtitle="Conheça alguns dos projetos que desenvolvemos com excelência e dedicação."
+      />
 
-      <div className="max-w-7xl mx-auto relative z-10">
-        <div className="text-center mb-12 animate-in fade-in slide-in-from-top-4 duration-700">
-          <span className="text-xs font-extrabold uppercase tracking-widest text-green-400 bg-green-500/10 px-3 py-1.5 rounded-lg border border-green-500/20">
-            NOSSO TRABALHO
-          </span>
-          <h1 className="text-5xl font-black text-zinc-900 dark:text-white mt-6 mb-6 tracking-tight">Portfolio</h1>
-          <p className="text-xl text-zinc-600 dark:text-neutral-400 max-w-3xl mx-auto mb-12 leading-relaxed">
-            Conheça alguns dos projetos que desenvolvemos com excelência e dedicação.
-          </p>
-
-          <div className="flex flex-wrap justify-center gap-3">
-            {categories.map((category) => (
+      <section className="px-5 sm:px-7 pt-16 pb-24">
+        {/* Filtro por categoria */}
+        <div className="flex items-baseline justify-between gap-6 mb-5 text-[13px]">
+          <p>(01) Projetos</p>
+          {!loading && !errorStatus ? <p className="opacity-70">({filteredItems.length})</p> : null}
+        </div>
+        <div className="flex flex-wrap gap-2 border-t border-[#002776] pt-5 mb-14" role="tablist" aria-label="Categorias do portfólio">
+          {categories.map((category) => {
+            const active = selectedCategory === category;
+            return (
               <button
                 key={category}
+                type="button"
+                role="tab"
+                aria-selected={active}
                 onClick={() => setSelectedCategory(category)}
-                className={`px-6 py-2.5 rounded-xl font-semibold text-sm transition-all duration-300 ${
-                  selectedCategory === category
-                    ? "bg-green-700 text-zinc-900 dark:text-white shadow-lg shadow-green-700/25"
-                    : "bg-white dark:bg-[#121212] text-zinc-700 dark:text-neutral-300 hover:bg-neutral-800 border border-black/5 dark:border-white/5"
+                className={`px-4 py-2 text-sm font-medium border transition-colors ${
+                  active
+                    ? 'bg-[#002776] border-[#002776] text-white'
+                    : 'border-[#002776]/25 text-[#0A1F44] hover:border-[#002776] hover:bg-[#002776]/5'
                 }`}
               >
                 {category}
               </button>
-            ))}
-          </div>
+            );
+          })}
         </div>
 
         {errorStatus ? (
-          <div className="text-center py-20 bg-red-950/20 rounded-3xl border border-red-900/50 mt-12 mx-auto max-w-2xl">
-            <AlertTriangle className="mx-auto text-red-500 mb-4" size={48} />
-            <h3 className="text-xl font-bold text-zinc-900 dark:text-white mb-2">Erro de Conexão</h3>
-            <p className="text-zinc-600 dark:text-neutral-400 font-medium">Os dados demoraram muito para responder. Isso indica uma falha de rede ou no banco. Limpamos seu cache de sessão local.</p>
-            <button 
-              onClick={() => window.location.reload()}
-              className="mt-6 btn bg-red-700 hover:bg-red-800 text-zinc-900 dark:text-white font-bold transition-colors"
-            >
-              Tentar Novamente
-            </button>
-          </div>
+          <BrandNotice
+            title="Erro de ligação"
+            text="Os dados demoraram muito a responder. Pode ser uma falha de rede ou do servidor. Tente novamente daqui a pouco."
+            actionLabel="Tentar novamente"
+            onAction={() => window.location.reload()}
+          />
         ) : loading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mt-12">
-            {[...Array(6)].map((_, i) => (
-              <div key={i} className="bg-white dark:bg-[#121212] rounded-3xl overflow-hidden border border-black/5 dark:border-white/5 shadow-md animate-pulse">
-                <div className="aspect-[4/3] bg-neutral-850" />
-                <div className="p-6 space-y-4">
-                  <div className="h-6 bg-neutral-800 rounded w-3/4" />
-                  <div className="h-4 bg-neutral-800 rounded w-1/4" />
-                  <div className="h-10 bg-neutral-800 rounded w-full" />
-                </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-14">
+            {[...Array(4)].map((_, i) => (
+              <div key={i} className={`animate-pulse ${i % 2 === 1 ? 'md:mt-28' : ''}`}>
+                <div className="aspect-[4/3] bg-[#002776]/10" />
+                <div className="h-8 bg-[#002776]/10 w-2/3 mt-5" />
+                <div className="h-4 bg-[#002776]/10 w-1/3 mt-3" />
               </div>
             ))}
           </div>
         ) : filteredItems.length === 0 ? (
-          <div className="text-center py-12">
-            <p className="text-zinc-600 dark:text-neutral-400 text-lg">
-              {selectedCategory === "Todos"
+          <BrandNotice
+            title="Ainda nada por aqui"
+            text={
+              selectedCategory === "Todos"
                 ? "Nenhum projeto disponível no momento."
-                : `Nenhum projeto encontrado na categoria "${selectedCategory}".`}
-            </p>
-          </div>
+                : `Nenhum projeto encontrado na categoria "${selectedCategory}".`
+            }
+          />
         ) : (
-          <div className="relative mt-12 group/carousel">
-            {/* Left navigation arrow */}
-            <button
-              onClick={() => scroll('left')}
-              className="absolute left-4 top-1/2 -translate-y-1/2 z-30 bg-white dark:bg-[#121212]/90 border border-white/10 hover:border-green-500/30 text-zinc-900 dark:text-white hover:text-green-400 p-4 rounded-full shadow-2xl backdrop-blur-md opacity-0 group-hover/carousel:opacity-100 transition-opacity duration-300 active:scale-95 cursor-pointer"
-              aria-label="Anterior"
-            >
-              <ChevronLeft size={24} />
-            </button>
-
-            {/* Right navigation arrow */}
-            <button
-              onClick={() => scroll('right')}
-              className="absolute right-4 top-1/2 -translate-y-1/2 z-30 bg-white dark:bg-[#121212]/90 border border-white/10 hover:border-green-500/30 text-zinc-900 dark:text-white hover:text-green-400 p-4 rounded-full shadow-2xl backdrop-blur-md opacity-0 group-hover/carousel:opacity-100 transition-opacity duration-300 active:scale-95 cursor-pointer"
-              aria-label="Próximo"
-            >
-              <ChevronRight size={24} />
-            </button>
-
-            {/* Carousel flex container */}
-            <div
-              ref={scrollRef}
-              onScroll={handleScroll}
-              onMouseEnter={() => { isHovered.current = true; }}
-              onMouseLeave={() => { isHovered.current = false; }}
-              className="flex gap-8 overflow-x-auto py-12 px-4 scroll-smooth scrollbar-hide snap-x snap-mandatory"
-            >
-              {filteredItems.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex-shrink-0 w-[300px] sm:w-[380px] aspect-[3/4] relative rounded-[28px] overflow-hidden bg-transparent border border-black/5 dark:border-white/5 cursor-pointer shadow-xl snap-start transition-all duration-500 ease-out hover:scale-105 hover:-translate-y-4 hover:z-20 hover:border-green-500/40 hover:shadow-[0_20px_50px_rgba(46,125,50,0.3)] group"
-                  onClick={() => navigate(`/portfolio/${item.id}`)}
-                >
-                  {/* Background Image */}
-                  <div className="absolute inset-0 w-full h-full">
-                    <LazyImage
-                      src={item.image_url}
-                      alt={item.title}
-                      wrapperClassName="w-full h-full"
-                      className="w-full h-full object-cover transform group-hover:scale-110 transition-transform duration-[1.2s] ease-out opacity-80"
-                    />
-                  </div>
-
-                  {/* Gradient Overlay for Text Readability */}
-                  <div className="absolute inset-0 bg-gradient-to-t from-black via-black/30 to-transparent opacity-90 group-hover:opacity-100 transition-opacity duration-500" />
-
-                  {/* Card Content (Always visible/readable at the bottom) */}
-                  <div className="absolute inset-x-0 bottom-0 p-8 flex flex-col justify-end text-left z-10">
-                    <span className="inline-block px-3 py-1 bg-green-500/20 text-green-400 text-[10px] font-black uppercase tracking-[0.2em] rounded-md border border-green-500/20 mb-4 self-start">
-                      {item.category}
-                    </span>
-                    <h3 className="text-2xl sm:text-3xl font-black text-zinc-900 dark:text-white leading-tight tracking-tighter mb-2 group-hover:text-green-400 transition-colors duration-300">
-                      {item.title}
-                    </h3>
-                    <div className="h-0.5 w-12 bg-green-500 transform scale-x-0 group-hover:scale-x-100 origin-left transition-transform duration-500 delay-75" />
-                    
-                    {/* Collapsible description that slides up on hover */}
-                    <div className="max-h-0 opacity-0 overflow-hidden transition-all duration-500 ease-out group-hover:max-h-24 group-hover:opacity-100 group-hover:mt-4">
-                      <p className="text-zinc-700 dark:text-neutral-300 text-sm leading-relaxed max-w-xs">
-                        {item.description}
-                      </p>
-                    </div>
-
-                    <div className="inline-flex items-center gap-2 mt-4 text-xs font-extrabold uppercase tracking-widest text-zinc-600 dark:text-neutral-400 group-hover:text-zinc-900 dark:text-white transition-colors duration-300">
-                      Ver Projeto <ArrowRight size={16} className="text-green-400 group-hover:translate-x-1.5 transition-transform duration-300" />
-                    </div>
-                  </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-14">
+            {filteredItems.map((item, i) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => navigate(`/portfolio/${item.id}`)}
+                className={`group text-left flex flex-col gap-4 ${i % 2 === 1 ? 'md:mt-28' : ''}`}
+              >
+                <div className="relative overflow-hidden aspect-[4/3] bg-[#002776]/10">
+                  <LazyImage
+                    src={item.image_url}
+                    alt={item.title}
+                    wrapperClassName="w-full h-full"
+                    className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+                  />
+                  <span className="absolute left-0 top-0 bg-[#FFDF00] text-[#002776] text-[12px] font-semibold px-3 py-1.5">
+                    {item.category}
+                  </span>
                 </div>
-              ))}
-            </div>
-
-            {/* Scroll progress bar */}
-            {filteredItems.length > 0 && (
-              <div className="max-w-xs mx-auto mt-6 bg-neutral-900 h-[2px] rounded-full overflow-hidden border border-black/5 dark:border-white/5">
-                <div
-                  className="bg-gradient-to-r from-green-600 to-green-400 h-full transition-all duration-150"
-                  style={{ width: `${scrollProgress}%` }}
-                />
-              </div>
-            )}
+                <div className="grid grid-cols-[1fr_auto] gap-4 items-start border-t border-[#002776] pt-4">
+                  <div className="flex flex-col gap-2">
+                    <h2 className="font-display !font-normal !text-[#002776] text-[clamp(2rem,3.4vw,3rem)] leading-none tracking-[-0.01em] group-hover:!text-[#009C3B] transition-colors">
+                      {item.title}
+                    </h2>
+                    {item.description ? (
+                      <p className="text-[15px] leading-relaxed text-[#3A4A66] line-clamp-2 max-w-lg">{item.description}</p>
+                    ) : null}
+                  </div>
+                  <span className="inline-flex items-center gap-1 text-[13px] whitespace-nowrap pt-2">
+                    Ver projeto <ArrowRight size={14} className="transition-transform group-hover:translate-x-1" />
+                  </span>
+                </div>
+              </button>
+            ))}
           </div>
         )}
+      </section>
 
-        {/* CTA Section */}
-        <div className="mt-20 bg-gradient-to-r from-green-950/40 to-neutral-900/60 rounded-3xl p-12 text-center text-zinc-900 dark:text-white border border-black/5 dark:border-white/5 relative overflow-hidden group shadow-2xl">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,_rgba(46,125,50,0.1),_transparent_60%)]" />
-          <h2 className="text-3xl font-bold mb-4 relative z-10">
-            Pronto para Iniciar Seu Projeto?
-          </h2>
-          <p className="text-xl text-zinc-700 dark:text-neutral-300 mb-8 max-w-2xl mx-auto relative z-10">
-            Entre em contato conosco e transforme suas ideias em realidade digital.
-          </p>
-          <Link
-            href="/contact"
-            className="btn btn-primary relative z-10 shadow-lg justify-center"
-          >
-            Solicitar Orçamento
-            <ArrowRight size={18} />
-          </Link>
+      {/* CTA — amarelo */}
+      <section className="bg-[#FFDF00] text-[#002776] px-5 sm:px-7 pt-14 pb-14 flex flex-col gap-10">
+        <div className="flex items-baseline justify-between gap-6 text-[13px]">
+          <p>(02) Próximo projeto</p>
+          <p className="text-right">Pode ser o seu</p>
         </div>
-      </div>
+        <Link
+          href="/contact"
+          className="font-display text-[clamp(3.5rem,11vw,10rem)] leading-[0.88] tracking-[-0.04em] hover:opacity-80 transition-opacity"
+        >
+          Vamos começar
+          <br />
+          <em>o seu? →</em>
+        </Link>
+        <p className="border-t border-[#002776] pt-5 text-lg max-w-xl">
+          Fale connosco e transforme as suas ideias em realidade digital.
+        </p>
+      </section>
     </div>
   );
 }
-
-

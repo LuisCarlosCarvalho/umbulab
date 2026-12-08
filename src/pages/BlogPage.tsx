@@ -1,8 +1,12 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Calendar, ChevronLeft, ArrowRight, AlertTriangle } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { BlogPost } from '../types';
+import { BrandPageHero, BrandNotice } from '../components/brand/BrandPageHero';
+
+const formatDate = (value: string) =>
+  new Date(value).toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' });
 
 export function BlogPage() {
   const navigate = useNavigate();
@@ -13,7 +17,7 @@ export function BlogPage() {
 
   useEffect(() => {
     async function loadAllPosts() {
-      // Reduzi o timeout para 10s para não deixar o usuário esperando 30s
+      // Timeout de 10s para não deixar o visitante à espera
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 10000);
 
@@ -23,11 +27,11 @@ export function BlogPage() {
           .select('valor')
           .eq('chave', 'blog_settings')
           .single();
-        
+
         const active = settingsData?.valor && typeof settingsData.valor === 'object' && 'is_active' in settingsData.valor
           ? !!settingsData.valor.is_active
           : true;
-        
+
         setIsBlogActive(active);
 
         if (!active) {
@@ -58,112 +62,120 @@ export function BlogPage() {
     window.scrollTo(0, 0);
   }, []);
 
-  if (isBlogActive === false) {
-    return (
-      <div className="pt-32 pb-24 min-h-screen bg-transparent flex flex-col justify-center items-center text-center px-4 dot-pattern">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,_rgba(46,125,50,0.1),_transparent_50%)] pointer-events-none" />
-        <div className="max-w-md bg-white dark:bg-[#121212] p-10 rounded-3xl border border-black/5 dark:border-white/5 relative z-10 shadow-2xl">
-          <AlertTriangle className="mx-auto text-amber-500 mb-6" size={56} />
-          <h3 className="text-2xl font-bold text-zinc-900 dark:text-white mb-2">Blog Temporariamente Inativo</h3>
-          <p className="text-zinc-600 dark:text-neutral-400 mb-8">Esta funcionalidade está temporariamente indisponível. Volte mais tarde!</p>
-          <button 
-            onClick={() => navigate('/')}
-            className="btn btn-primary w-full justify-center"
-          >
-            Voltar para o Início
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  // Tela de Erro (Fail-safe)
-  if (errorStatus) {
-    return (
-      <div className="pt-32 pb-24 min-h-screen bg-transparent flex flex-col justify-center text-center px-4">
-        <AlertTriangle className="mx-auto text-red-500 mb-6" size={56} />
-        <h3 className="text-2xl font-bold text-zinc-900 dark:text-white mb-2">Ops! Algo deu errado.</h3>
-        <p className="text-zinc-600 dark:text-neutral-400 mb-8">Não conseguimos conectar ao servidor. Verifique sua internet.</p>
-        <button 
-          onClick={() => window.location.reload()}
-          className="btn btn-primary mx-auto"
-        >
-          Tentar Novamente
-        </button>
-      </div>
-    );
-  }
-
-  // Skeletons de Carregamento
-  if (loading) {
-    return (
-      <div className="pt-32 pb-24 min-h-screen bg-transparent px-4">
-        <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-10">
-          {[...Array(6)].map((_, i) => (
-            <div key={i} className="bg-white dark:bg-[#121212] rounded-[32px] h-96 animate-pulse border border-black/5 dark:border-white/5" />
-          ))}
-        </div>
-      </div>
-    );
-  }
+  const [featured, ...rest] = posts;
 
   return (
-    <div className="pt-32 pb-24 bg-transparent min-h-screen dot-pattern">
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,_rgba(46,125,50,0.1),_transparent_50%)] pointer-events-none" />
-      
-      <div className="max-w-7xl mx-auto px-4 relative z-10">
-        <header className="mb-16 text-center">
-          <span className="text-xs font-extrabold uppercase tracking-widest text-green-400 bg-green-500/10 px-3 py-1.5 rounded-lg border border-green-500/20">
-            CONHECIMENTO & INSIGHTS
-          </span>
-          <h1 className="text-5xl font-black text-zinc-900 dark:text-white mt-6 mb-6 tracking-tight">
-            Nosso <span className="text-green-400">Blog</span>
-          </h1>
-          <p className="text-xl text-zinc-600 dark:text-neutral-400 max-w-2xl mx-auto">
-            Insights sobre tecnologia, design e performance digital.
-          </p>
-        </header>
+    <div className="font-tight bg-white text-[#0A1F44] overflow-hidden">
+      <BrandPageHero
+        labels={['(Blog)', 'Brasil ↔ Portugal', <>Tecnologia · Design<br />Performance</>, <>(Conteúdos da<br />equipa UmbuLab)</>]}
+        title="Ideias que"
+        highlight="fazem crescer."
+        subtitle="Conteúdos sobre tecnologia, design e performance digital."
+      />
 
-        {posts.length === 0 ? (
-          <div className="text-center py-20 bg-white dark:bg-[#121212] rounded-3xl border border-black/5 dark:border-white/5 shadow-sm">
-            <p className="text-zinc-600 dark:text-neutral-400 font-medium">Nenhum artigo disponível no momento.</p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-10">
-            {posts.map((post) => (
-              <article 
-                key={post.id} 
-                className="group bg-white dark:bg-[#121212] rounded-[32px] overflow-hidden border border-black/5 dark:border-white/5 hover:border-green-600/35 hover:shadow-[0_0_30px_rgba(46,125,50,0.15)] transition-all duration-500 cursor-pointer flex flex-col"
-                onClick={() => navigate(`/blog/${post.slug}`)}
-              >
-                <div className="aspect-[16/10] overflow-hidden border-b border-black/5 dark:border-white/5 bg-neutral-900">
-                  <img 
-                    src={post.featured_image_url} 
-                    alt={post.title} 
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700 opacity-80"
-                  />
-                </div>
-                <div className="p-8 flex flex-col flex-1">
-                  <div className="flex items-center gap-2 text-green-400 text-xs font-bold uppercase mb-4">
-                    <Calendar size={14} />
-                    {new Date(post.published_at).toLocaleDateString('pt-BR')}
-                  </div>
-                  <h2 className="text-2xl font-bold text-zinc-900 dark:text-white mb-4 group-hover:text-green-400 transition-colors">
-                    {post.title}
-                  </h2>
-                  <p className="text-zinc-600 dark:text-neutral-400 text-sm line-clamp-3 mb-6">
-                    {post.excerpt}
-                  </p>
-                  <div className="mt-auto pt-4 flex items-center gap-2 font-bold text-zinc-900 dark:text-white group-hover:text-green-400 transition-colors">
-                    Ler artigo <ArrowRight size={16} className="text-green-400 animate-pulse" />
-                  </div>
-                </div>
-              </article>
+      <section className="px-5 sm:px-7 pt-16 pb-24">
+        {isBlogActive === false ? (
+          <BrandNotice
+            title="Blog temporariamente inativo"
+            text="Esta secção está temporariamente indisponível. Volte mais tarde!"
+            actionLabel="Voltar ao início"
+            onAction={() => navigate('/')}
+          />
+        ) : errorStatus ? (
+          <BrandNotice
+            title="Algo correu mal"
+            text="Não conseguimos ligar ao servidor. Verifique a sua ligação à internet."
+            actionLabel="Tentar novamente"
+            onAction={() => window.location.reload()}
+          />
+        ) : loading ? (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {[...Array(6)].map((_, i) => (
+              <div key={i} className="animate-pulse">
+                <div className="aspect-[16/10] bg-[#002776]/10" />
+                <div className="h-6 bg-[#002776]/10 w-3/4 mt-5" />
+                <div className="h-4 bg-[#002776]/10 w-1/2 mt-3" />
+              </div>
             ))}
           </div>
+        ) : posts.length === 0 ? (
+          <BrandNotice title="Ainda sem artigos" text="Nenhum artigo disponível no momento." />
+        ) : (
+          <>
+            {/* Destaque */}
+            <div className="flex items-baseline justify-between gap-6 mb-5 text-[13px]">
+              <p>(01) Mais recente</p>
+              <p className="opacity-70">({posts.length} artigos)</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate(`/blog/${featured.slug}`)}
+              className="group w-full text-left grid grid-cols-1 lg:grid-cols-2 gap-8 border-t border-[#002776] pt-6 mb-24"
+            >
+              <div className="overflow-hidden aspect-[16/10] bg-[#002776]/10">
+                {featured.featured_image_url ? (
+                  <img
+                    src={featured.featured_image_url}
+                    alt={featured.title}
+                    className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+                  />
+                ) : null}
+              </div>
+              <div className="flex flex-col gap-5">
+                <p className="text-[13px] text-[#009C3B] font-semibold">{formatDate(featured.published_at)}</p>
+                <h2 className="font-display !font-normal !text-[#002776] text-[clamp(2.4rem,4.6vw,4.4rem)] leading-[0.98] tracking-[-0.015em] group-hover:!text-[#009C3B] transition-colors">
+                  {featured.title}
+                </h2>
+                {featured.excerpt ? (
+                  <p className="text-lg leading-relaxed text-[#3A4A66] line-clamp-4">{featured.excerpt}</p>
+                ) : null}
+                <span className="mt-auto inline-flex items-center gap-2 self-start border-b border-current pb-1 text-[14px] font-semibold text-[#002776]">
+                  Ler artigo <ArrowRight size={14} className="transition-transform group-hover:translate-x-1" />
+                </span>
+              </div>
+            </button>
+
+            {rest.length > 0 && (
+              <>
+                <div className="flex items-baseline justify-between gap-6 mb-5 text-[13px]">
+                  <p>(02) Todos os artigos</p>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-12 border-t border-[#002776] pt-6">
+                  {rest.map((post) => (
+                    <button
+                      key={post.id}
+                      type="button"
+                      onClick={() => navigate(`/blog/${post.slug}`)}
+                      className="group text-left flex flex-col gap-4"
+                    >
+                      <div className="overflow-hidden aspect-[16/10] bg-[#002776]/10">
+                        {post.featured_image_url ? (
+                          <img
+                            src={post.featured_image_url}
+                            alt={post.title}
+                            loading="lazy"
+                            className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+                          />
+                        ) : null}
+                      </div>
+                      <p className="text-[13px] text-[#009C3B] font-semibold">{formatDate(post.published_at)}</p>
+                      <h3 className="font-display !font-normal !text-[#002776] text-3xl leading-tight tracking-normal group-hover:!text-[#009C3B] transition-colors">
+                        {post.title}
+                      </h3>
+                      {post.excerpt ? (
+                        <p className="text-[15px] leading-relaxed text-[#3A4A66] line-clamp-3">{post.excerpt}</p>
+                      ) : null}
+                      <span className="inline-flex items-center gap-1 text-[13px] text-[#002776]">
+                        Ler artigo <ArrowRight size={13} className="transition-transform group-hover:translate-x-1" />
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </>
         )}
-      </div>
+      </section>
     </div>
   );
 }
-
