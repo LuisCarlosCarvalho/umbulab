@@ -57,7 +57,7 @@ import { BRIEFING_QUESTIONS, buildProjectPlan, checkProjectBudget, type Briefing
 import { marketStep, parseModelJson, reviewStep, strategyStep, usdMicrosToCents } from './_growth_os/strategyEngine.js';
 import { adsSpec, applyReview, calendarSpec, normalizePieces, outreachSpec, reviewSpec as piecesReviewSpec } from './_growth_os/piecesEngine.js';
 import { buildMetaAuthUrl, completeMetaOAuth, metaAppConfigured, publicMetaSummary, publishToFacebookPage, publishToInstagram, signOAuthState, verifyOAuthState, type MetaConnection } from './_growth_os/metaConnect.js';
-import { artPromptSpec, envCloudflareCreds, finalImagePrompt, generateCloudflareImage, IMAGE_MODEL, MEDIA_BUCKET, parseCloudflareSecret, testCloudflareCreds, type CloudflareCreds } from './_growth_os/imageStudio.js';
+import { artPromptSpec, decodeImagePayload, sanitizeBrand, type BrandKit, envCloudflareCreds, finalImagePrompt, generateCloudflareImage, IMAGE_MODEL, MEDIA_BUCKET, parseCloudflareSecret, testCloudflareCreds, type CloudflareCreds } from './_growth_os/imageStudio.js';
 import { assertSupabaseTarget, checkServerSupabaseEnvironment } from './_utils/environmentGuard.js';
 
 /** URL de regresso da Meta: META_REDIRECT_URI, ou a origem deste pedido (local: http, Vercel: https). */
@@ -1606,8 +1606,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!piece) return res.status(404).json({ ok: false, error: 'Peça não encontrada.' });
       if (piece.type !== 'post') return res.status(409).json({ ok: false, error: 'Só os posts do calendário têm arte.' });
       if (batch.metadata.decisions?.[piece.id]?.decision !== 'approved') return res.status(409).json({ ok: false, error: 'Aprove o texto do post antes de criar a arte.' });
-      const existing = (batch.metadata.art?.[piece.id]?.versions || []) as unknown[];
-      if (existing.length >= 6) return res.status(409).json({ ok: false, error: 'Limite de 6 versões de arte por post. Escolha uma das existentes.' });
+      const existing = (batch.metadata.art?.[piece.id]?.versions || []) as Array<{ source?: string }>;
+      if (existing.filter((v) => !v.source || v.source === 'ai').length >= 6 || existing.length >= 12)
+        return res.status(409).json({ ok: false, error: 'Limite de 6 artes geradas por IA (12 versões no total) por post. Escolha uma das existentes.' });
       const { data: proj } = await supabase.from('ai_missions').select('id, title, currency_code, metadata').eq('id', batch.metadata.project_id).maybeSingle();
       if (!proj) return res.status(404).json({ ok: false, error: 'Projeto não encontrado.' });
       const currency = String(proj.currency_code || 'EUR');
@@ -1627,6 +1628,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             strategy: (proj.metadata?.strategy?.doc?.strategy || {}) as Record<string, unknown>,
             piece,
             feedback: typeof body.feedback === 'string' ? body.feedback : undefined,
+            brand: (proj.metadata?.brand || null) as BrandKit | null,
           }),
           currency,
           cap_cents: cap,
@@ -1661,6 +1663,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         prompt,
         description: typeof step.parsed.descricao_pt === 'string' ? step.parsed.descricao_pt.slice(0, 300) : '',
         model: IMAGE_MODEL,
+        source: 'ai',
         prompt_cost_cents: step.cents,
         at: nowIso,
         by: auth.email || auth.userId || 'admin',
@@ -1684,6 +1687,84 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const art = { ...batch.metadata.art, [pieceId]: { ...entry, chosen: idx } };
       await supabase.from('ai_missions').update({ metadata: { ...batch.metadata, art }, updated_at: new Date().toISOString() }).eq('id', batch.id);
       return res.status(200).json({ ok: true, chosen: idx });
+    }
+
+    // Identidade visual do projeto: logo (PNG/JPEG), cores e estilo. Usada na direção de arte e para aplicar a logo.
+    if (action === 'project_brand_save' && req.method === 'POST') {
+      const supabase = getServiceSupabase();
+      if (!supabase) return res.status(503).json({ ok: false, error: 'Supabase service_role não configurado.' });
+      const { data: proj } = await supabase.from('ai_missions').select('id, code, metadata').eq('id', String(body.project_id || '')).maybeSingle();
+      if (!proj || proj.metadata?.kind !== 'project') return res.status(404).json({ ok: false, error: 'Projeto não encontrado.' });
+      const brand = sanitizeBrand(body as Record<string, unknown>, proj.metadata?.brand as BrandKit | undefined);
+      if (body.remove_logo === true) {
+        brand.logo_url = null;
+        brand.logo_path = null;
+      }
+      if (typeof body.logo_base64 === 'string' && body.logo_base64) {
+        let img: ReturnType<typeof decodeImagePayload>;
+        try {
+          img = decodeImagePayload(body.logo_base64, 2 * 1024 * 1024);
+        } catch (err) {
+          return res.status((err as { status?: number }).status || 400).json({ ok: false, error: (err as Error).message });
+        }
+        const path = `brand/${proj.code}/logo-${Date.now()}.${img.ext}`;
+        const { error: upErr } = await supabase.storage.from(MEDIA_BUCKET).upload(path, img.buf, { contentType: img.mime, upsert: false });
+        if (upErr) return res.status(500).json({ ok: false, error: `Falha ao guardar a logo: ${upErr.message}` });
+        brand.logo_path = path;
+        brand.logo_url = supabase.storage.from(MEDIA_BUCKET).getPublicUrl(path).data.publicUrl as string;
+      }
+      brand.updated_at = new Date().toISOString();
+      await supabase.from('ai_missions').update({ metadata: { ...proj.metadata, brand }, updated_at: brand.updated_at }).eq('id', proj.id);
+      return res.status(200).json({ ok: true, brand });
+    }
+
+    // Arte enviada pelo admin: a sua própria imagem, ou a arte com a logo aplicada no navegador.
+    // Fica como nova versão do post (não publica nada).
+    if (action === 'project_piece_art_upload' && req.method === 'POST') {
+      const supabase = getServiceSupabase();
+      if (!supabase) return res.status(503).json({ ok: false, error: 'Supabase service_role não configurado.' });
+      const { data: batch } = await supabase.from('ai_missions').select('id, code, metadata').eq('id', String(body.batch_id || '')).maybeSingle();
+      if (!batch || batch.metadata?.kind !== 'project_pieces') return res.status(404).json({ ok: false, error: 'Lote de peças não encontrado.' });
+      const items = (batch.metadata.items || []) as Array<{ id: string; type: string }>;
+      const piece = items.find((p) => p.id === String(body.piece_id || ''));
+      if (!piece) return res.status(404).json({ ok: false, error: 'Peça não encontrada.' });
+      if (piece.type !== 'post') return res.status(409).json({ ok: false, error: 'Só os posts do calendário têm arte.' });
+      if (batch.metadata.decisions?.[piece.id]?.decision !== 'approved') return res.status(409).json({ ok: false, error: 'Aprove o texto do post antes de juntar a arte.' });
+      const source = body.source === 'logo' ? 'logo' : 'upload';
+      let img: ReturnType<typeof decodeImagePayload>;
+      try {
+        img = decodeImagePayload(String(body.image_base64 || ''), 3 * 1024 * 1024);
+      } catch (err) {
+        return res.status((err as { status?: number }).status || 400).json({ ok: false, error: (err as Error).message });
+      }
+      if (img.mime !== 'image/jpeg') return res.status(415).json({ ok: false, error: 'O Instagram só aceita JPEG: a imagem é convertida no navegador antes de enviar.' });
+      const { data: fresh } = await supabase.from('ai_missions').select('metadata').eq('id', batch.id).maybeSingle();
+      const meta = (fresh?.metadata || batch.metadata) as Record<string, any>;
+      const art = { ...(meta.art || {}) } as Record<string, { versions: Array<Record<string, unknown>>; chosen?: number | null }>;
+      const entry = art[piece.id] || { versions: [], chosen: null };
+      if (entry.versions.length >= 12) return res.status(409).json({ ok: false, error: 'Limite de 12 versões por post. Escolha uma das existentes.' });
+      const path = `pieces/${batch.code}/${piece.id}-${source}-${Date.now()}.jpg`;
+      const { error: upErr } = await supabase.storage.from(MEDIA_BUCKET).upload(path, img.buf, { contentType: 'image/jpeg', upsert: false });
+      if (upErr) return res.status(500).json({ ok: false, error: `Falha ao guardar a imagem: ${upErr.message}` });
+      const url = supabase.storage.from(MEDIA_BUCKET).getPublicUrl(path).data.publicUrl as string;
+      const nowIso = new Date().toISOString();
+      const baseIdx = Number.isInteger(body.base_index) ? Number(body.base_index) : null;
+      const version = {
+        url,
+        path,
+        prompt: '',
+        description: source === 'logo' ? `Versão ${(baseIdx ?? 0) + 1} com a logo da empresa.` : String(body.description || 'Imagem enviada pelo administrador.').slice(0, 200),
+        model: source === 'logo' ? 'logo_overlay' : 'admin_upload',
+        source,
+        prompt_cost_cents: 0,
+        at: nowIso,
+        by: auth.email || auth.userId || 'admin',
+      };
+      const versions = [...entry.versions, version];
+      // A versão nova fica logo escolhida: foi o admin que a enviou ou pediu.
+      art[piece.id] = { versions, chosen: versions.length - 1 };
+      await supabase.from('ai_missions').update({ metadata: { ...meta, art }, updated_at: nowIso }).eq('id', batch.id);
+      return res.status(200).json({ ok: true, url, versions: versions.length, chosen: versions.length - 1 });
     }
 
     // Publicação de uma peça APROVADA na Página/Instagram ligados. Só por pedido explícito de um admin humano

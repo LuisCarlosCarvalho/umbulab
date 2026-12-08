@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   ArrowRight,
@@ -8,11 +8,14 @@ import {
   Clock,
   ImageIcon,
   Link2,
+  Palette,
   Loader2,
   Plus,
   ShieldCheck,
   Sparkles,
+  Stamp,
   Unlink,
+  Upload,
   Wallet,
   X,
 } from 'lucide-react';
@@ -34,10 +37,14 @@ import {
   startMetaConnection,
   submitBriefing,
   type MetaStatus,
+  saveBrand,
+  uploadPieceArt,
+  type BrandKit,
   type PieceArt,
   type PieceItem,
   type ProjectRecord,
 } from '../services/projectsRuntime';
+import { composeWithLogo, fileToJpegDataUrl, logoFileToPngDataUrl } from '../services/imageTools';
 import { GenerateCampaignForm } from '../components/GenerateCampaignForm';
 import { showToast } from '../../../../components/ui/Toast';
 
@@ -521,61 +528,102 @@ const PIECE_GROUPS: Array<{ type: PieceItem['type'][]; label: string; agent: str
   { type: ['email', 'whatsapp'], label: 'Mensagem de abordagem', agent: 'b2b_prospector' },
 ];
 
-/** Arte do post: criar, ver em pré-visualização, pedir outra versão e escolher a que vai ser publicada. */
-const ArtPanel: React.FC<{ batchId: string; pieceId: string; art?: PieceArt; currency: string; disabled: boolean; onChanged: () => void }> = ({
+/** Arte do post: criar com IA, enviar a sua própria imagem, aplicar a logo, ver e escolher a que vai ser publicada. */
+const ArtPanel: React.FC<{ batchId: string; pieceId: string; art?: PieceArt; brand?: BrandKit; currency: string; disabled: boolean; onChanged: () => void }> = ({
   batchId,
   pieceId,
   art,
+  brand,
   currency,
   disabled,
   onChanged,
 }) => {
   const versions = art?.versions || [];
   const [view, setView] = useState<number>(art?.chosen ?? versions.length - 1);
-  const [working, setWorking] = useState(false);
+  const [working, setWorking] = useState<null | 'ai' | 'upload' | 'logo' | 'choose'>(null);
   const [feedback, setFeedback] = useState('');
+  const fileRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     setView(art?.chosen ?? (art?.versions.length || 0) - 1);
   }, [art?.chosen, art?.versions.length]);
+  const aiCount = versions.filter((x) => !x.source || x.source === 'ai').length;
+  const full = versions.length >= 12;
 
-  const create = async () => {
-    setWorking(true);
+  const run = async (kind: 'ai' | 'upload' | 'logo' | 'choose', fn: () => Promise<void>) => {
+    setWorking(kind);
     try {
+      await fn();
+      onChanged();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err), 'error');
+    } finally {
+      setWorking(null);
+    }
+  };
+  const create = () =>
+    run('ai', async () => {
       const r = await generatePieceArt(batchId, pieceId, feedback.trim() || undefined);
       setFeedback('');
       showToast(`Arte pronta. Custo da direção de arte: ${money(r.cost_cents, currency)} (imagem gratuita).`, 'success');
-      onChanged();
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : String(err), 'error');
-    } finally {
-      setWorking(false);
-    }
-  };
-  const choose = async (index: number | null) => {
-    setWorking(true);
-    try {
-      await choosePieceArt(batchId, pieceId, index);
-      onChanged();
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : String(err), 'error');
-    } finally {
-      setWorking(false);
-    }
-  };
+    });
+  const upload = (file: File) =>
+    run('upload', async () => {
+      const dataUrl = await fileToJpegDataUrl(file);
+      await uploadPieceArt(batchId, pieceId, dataUrl, 'upload');
+      showToast('A sua imagem foi guardada e escolhida para este post.', 'success');
+    });
+  const applyLogo = (index: number) =>
+    run('logo', async () => {
+      if (!brand?.logo_url) throw new Error('Carregue primeiro a logo em "Identidade visual da empresa".');
+      const dataUrl = await composeWithLogo(versions[index].url, brand.logo_url, brand.logo_position || 'bottom-right', brand.logo_scale || 0.18);
+      await uploadPieceArt(batchId, pieceId, dataUrl, 'logo', index);
+      showToast('Logo aplicada. A nova versão ficou escolhida para publicar.', 'success');
+    });
+  const choose = (index: number | null) => run('choose', () => choosePieceArt(batchId, pieceId, index).then(() => undefined));
+
+  const fileInput = (
+    <input
+      ref={fileRef}
+      type="file"
+      accept="image/jpeg,image/png,image/webp"
+      className="hidden"
+      onChange={(e) => {
+        const f = e.target.files?.[0];
+        e.target.value = '';
+        if (f) void upload(f);
+      }}
+    />
+  );
+  const uploadButton = (
+    <button
+      type="button"
+      disabled={disabled || !!working || full}
+      onClick={() => fileRef.current?.click()}
+      className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-bold text-zinc-700 dark:border-zinc-700 dark:text-zinc-300 disabled:opacity-50"
+    >
+      {working === 'upload' ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />} Enviar minha imagem
+    </button>
+  );
 
   if (!versions.length) {
     return (
-      <div className="flex flex-wrap items-center gap-2 rounded-lg bg-zinc-50 p-2.5 dark:bg-zinc-900/60">
-        <button
-          type="button"
-          disabled={disabled || working}
-          onClick={() => void create()}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-umbu-primary px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
-        >
-          {working ? <Loader2 size={13} className="animate-spin" /> : <ImageIcon size={13} />} Criar arte
-        </button>
-        <p className="flex-1 text-[11px] text-zinc-500">
-          {working ? 'A Direção Criativa está a desenhar a imagem (10 a 30 s)…' : 'Veja a imagem antes de publicar. A arte não leva texto: o texto vai na legenda.'}
+      <div className="space-y-2 rounded-lg bg-zinc-50 p-2.5 dark:bg-zinc-900/60">
+        {fileInput}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={disabled || !!working}
+            onClick={() => void create()}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-umbu-primary px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+          >
+            {working === 'ai' ? <Loader2 size={13} className="animate-spin" /> : <ImageIcon size={13} />} Criar arte com IA
+          </button>
+          {uploadButton}
+        </div>
+        <p className="text-[11px] text-zinc-500">
+          {working === 'ai'
+            ? 'A Direção Criativa está a desenhar a imagem (10 a 30 s)…'
+            : 'Crie a arte com IA (nas cores da sua marca, sem texto) ou envie uma imagem sua já pronta. Vê sempre antes de publicar.'}
         </p>
       </div>
     );
@@ -585,14 +633,20 @@ const ArtPanel: React.FC<{ batchId: string; pieceId: string; art?: PieceArt; cur
   const v = versions[idx];
   const isChosen = art?.chosen === idx;
   const localOnly = /\/\/(127\.0\.0\.1|localhost)[:/]/.test(v.url);
+  const sourceLabel = v.source === 'upload' ? 'Imagem sua' : v.source === 'logo' ? 'Com logo' : 'IA';
   return (
     <div className="space-y-2">
-      <div className="relative overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-800">
-        <img src={v.url} alt={v.description || 'Arte do post'} className="aspect-square w-full object-cover" loading="lazy" />
-        {isChosen && <span className="absolute left-2 top-2 rounded-full bg-emerald-600 px-2 py-0.5 text-[11px] font-bold text-white">✓ Arte escolhida</span>}
-        {working && (
+      {fileInput}
+      <div className="relative overflow-hidden rounded-lg border border-zinc-200 bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900">
+        <img src={v.url} alt={v.description || 'Arte do post'} className="aspect-square w-full object-contain" loading="lazy" />
+        <div className="absolute left-2 top-2 flex gap-1">
+          {isChosen && <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[11px] font-bold text-white">✓ Arte escolhida</span>}
+          <span className="rounded-full bg-black/60 px-2 py-0.5 text-[11px] font-bold text-white">{sourceLabel}</span>
+        </div>
+        {working && working !== 'choose' && (
           <div className="absolute inset-0 flex items-center justify-center bg-black/40 text-xs font-bold text-white">
-            <Loader2 size={16} className="mr-1.5 animate-spin" /> A criar nova versão…
+            <Loader2 size={16} className="mr-1.5 animate-spin" />
+            {working === 'logo' ? 'A aplicar a logo…' : working === 'upload' ? 'A enviar a sua imagem…' : 'A criar nova versão…'}
           </div>
         )}
       </div>
@@ -614,33 +668,196 @@ const ArtPanel: React.FC<{ batchId: string; pieceId: string; art?: PieceArt; cur
       )}
       <div className="flex flex-wrap gap-1.5">
         {isChosen ? (
-          <button type="button" disabled={working} onClick={() => void choose(null)} className="rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-bold text-zinc-700 dark:border-zinc-700 dark:text-zinc-300 disabled:opacity-50">
+          <button type="button" disabled={!!working} onClick={() => void choose(null)} className="rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-bold text-zinc-700 dark:border-zinc-700 dark:text-zinc-300 disabled:opacity-50">
             Não usar esta arte
           </button>
         ) : (
-          <button type="button" disabled={working} onClick={() => void choose(idx)} className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50">
+          <button type="button" disabled={!!working} onClick={() => void choose(idx)} className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50">
             Usar esta arte
           </button>
         )}
+        {v.source !== 'logo' && (
+          <button
+            type="button"
+            disabled={disabled || !!working || full || !brand?.logo_url}
+            onClick={() => void applyLogo(idx)}
+            className="inline-flex items-center gap-1 rounded-lg border border-umbu-primary px-3 py-1.5 text-xs font-bold text-umbu-primary disabled:opacity-50 dark:border-umbu-neon dark:text-umbu-neon"
+            title={brand?.logo_url ? 'Coloca a logo da empresa por cima desta imagem (nova versão)' : 'Carregue a logo em "Identidade visual da empresa"'}
+          >
+            <Stamp size={12} /> Aplicar logo
+          </button>
+        )}
+        {uploadButton}
+      </div>
+      <div className="flex flex-wrap gap-1.5">
         <input
-          className="min-w-0 flex-1 rounded-lg border border-zinc-300 px-2 py-1.5 text-xs dark:border-zinc-700 dark:bg-zinc-900"
-          placeholder="Pedido para a próxima versão (opcional), ex.: mais clara, sem pessoas"
+          className="min-w-0 flex-1 basis-full rounded-lg border border-zinc-300 px-2 py-1.5 text-xs dark:border-zinc-700 dark:bg-zinc-900"
+          placeholder="Pedido para a próxima arte da IA (opcional), ex.: mais clara, sem pessoas"
           value={feedback}
           maxLength={300}
           onChange={(e) => setFeedback(e.target.value)}
         />
         <button
           type="button"
-          disabled={disabled || working || versions.length >= 6}
+          disabled={disabled || !!working || aiCount >= 6 || full}
           onClick={() => void create()}
           className="inline-flex items-center gap-1 rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-bold text-zinc-700 dark:border-zinc-700 dark:text-zinc-300 disabled:opacity-50"
-          title={versions.length >= 6 ? 'Limite de 6 versões por post' : undefined}
+          title={aiCount >= 6 ? 'Limite de 6 artes da IA por post' : undefined}
         >
-          <Sparkles size={12} /> Gerar outra
+          <Sparkles size={12} /> Gerar outra com IA
         </button>
       </div>
+      {!brand?.logo_url && <p className="text-[11px] text-zinc-500">Dica: carregue a logo em "Identidade visual da empresa" (no topo das peças) para a aplicar nas artes.</p>}
       {localOnly && <p className="text-[11px] text-amber-700 dark:text-amber-300">Teste local: a imagem só fica acessível ao Instagram/Facebook quando o sistema estiver em produção.</p>}
     </div>
+  );
+};
+
+/** Identidade visual do projeto: logo, cores e estilo. A IA usa as cores e o estilo; a logo é aplicada por cima da arte. */
+const BrandPanel: React.FC<{ project: ProjectRecord; onChanged: () => void }> = ({ project, onChanged }) => {
+  const brand = project.metadata.brand || {};
+  const [open, setOpen] = useState(!brand.logo_url && !(brand.colors || []).length);
+  const [colors, setColors] = useState<string[]>(brand.colors?.length ? brand.colors : ['#0f766e']);
+  const [style, setStyle] = useState(brand.style || '');
+  const [position, setPosition] = useState<NonNullable<BrandKit['logo_position']>>(brand.logo_position || 'bottom-right');
+  const [scale, setScale] = useState(brand.logo_scale || 0.18);
+  const [logoData, setLogoData] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const logoRef = useRef<HTMLInputElement>(null);
+  const preview = logoData || brand.logo_url || null;
+
+  const save = async (removeLogo = false) => {
+    setSaving(true);
+    try {
+      await saveBrand(project.id, { colors, style, logo_position: position, logo_scale: scale, logo_base64: removeLogo ? undefined : logoData || undefined, remove_logo: removeLogo });
+      setLogoData(null);
+      showToast(removeLogo ? 'Logo removida.' : 'Identidade visual guardada. As próximas artes da IA já usam estas cores.', 'success');
+      onChanged();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err), 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <section className="rounded-xl border border-zinc-200 dark:border-zinc-800">
+      <button type="button" onClick={() => setOpen((o) => !o)} className="flex w-full items-center gap-3 p-3 text-left">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-zinc-200 bg-white dark:border-zinc-700">
+          {brand.logo_url ? <img src={brand.logo_url} alt="Logo" className="max-h-full max-w-full object-contain" /> : <Palette size={18} className="text-zinc-400" />}
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-extrabold text-zinc-900 dark:text-white">Identidade visual da empresa</p>
+          <p className="text-xs text-zinc-500">
+            {brand.logo_url || (brand.colors || []).length ? 'Logo e cores aplicadas às artes dos posts.' : 'Carregue a logo e as cores para as artes terem a cara da empresa.'}
+          </p>
+        </div>
+        <div className="flex gap-1">
+          {(brand.colors || []).map((c) => (
+            <span key={c} className="h-5 w-5 rounded-full border border-white shadow" style={{ backgroundColor: c }} />
+          ))}
+        </div>
+        <ChevronDown size={16} className={`shrink-0 text-zinc-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && (
+        <div className="grid gap-4 border-t border-zinc-100 p-4 dark:border-zinc-800 md:grid-cols-[180px_1fr]">
+          <div className="space-y-2">
+            <div className="flex aspect-square items-center justify-center overflow-hidden rounded-lg border border-dashed border-zinc-300 bg-[repeating-conic-gradient(#f4f4f5_0_25%,#fff_0_50%)] bg-[length:16px_16px] p-3 dark:border-zinc-700">
+              {preview ? <img src={preview} alt="Logo" className="max-h-full max-w-full object-contain" /> : <span className="text-xs text-zinc-400">Sem logo</span>}
+            </div>
+            <input
+              ref={logoRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              className="hidden"
+              onChange={async (e) => {
+                const f = e.target.files?.[0];
+                e.target.value = '';
+                if (!f) return;
+                try {
+                  setLogoData(await logoFileToPngDataUrl(f));
+                } catch (err) {
+                  showToast(err instanceof Error ? err.message : String(err), 'error');
+                }
+              }}
+            />
+            <button type="button" onClick={() => logoRef.current?.click()} className="w-full rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-bold text-zinc-700 dark:border-zinc-700 dark:text-zinc-300">
+              {preview ? 'Trocar logo' : 'Carregar logo'}
+            </button>
+            {brand.logo_url && !logoData && (
+              <button type="button" disabled={saving} onClick={() => void save(true)} className="w-full text-[11px] font-semibold text-zinc-500 hover:text-red-600">
+                Remover logo
+              </button>
+            )}
+            <p className="text-[11px] text-zinc-500">PNG com fundo transparente fica melhor.</p>
+          </div>
+          <div className="space-y-3">
+            <div>
+              <p className="mb-1 text-xs font-bold text-zinc-700 dark:text-zinc-300">Cores da marca (até 4)</p>
+              <div className="flex flex-wrap items-center gap-2">
+                {colors.map((c, i) => (
+                  <div key={i} className="flex items-center gap-1 rounded-lg border border-zinc-200 px-1.5 py-1 dark:border-zinc-700">
+                    <input type="color" value={c} onChange={(e) => setColors(colors.map((x, j) => (j === i ? e.target.value : x)))} className="h-6 w-8 cursor-pointer border-0 bg-transparent p-0" />
+                    <span className="font-mono text-[11px] text-zinc-600 dark:text-zinc-400">{c}</span>
+                    {colors.length > 1 && (
+                      <button type="button" onClick={() => setColors(colors.filter((_, j) => j !== i))} className="text-zinc-400 hover:text-red-600" aria-label="Remover cor">
+                        <X size={12} />
+                      </button>
+                    )}
+                  </div>
+                ))}
+                {colors.length < 4 && (
+                  <button type="button" onClick={() => setColors([...colors, '#f59e0b'])} className="rounded-lg border border-dashed border-zinc-300 px-2 py-1 text-xs font-bold text-zinc-500 dark:border-zinc-700">
+                    + cor
+                  </button>
+                )}
+              </div>
+            </div>
+            <div>
+              <p className="mb-1 text-xs font-bold text-zinc-700 dark:text-zinc-300">Estilo das imagens</p>
+              <input
+                className="w-full rounded-lg border border-zinc-300 px-2 py-1.5 text-xs dark:border-zinc-700 dark:bg-zinc-900"
+                placeholder="ex.: moderno e luminoso, tons de madeira, pessoas reais da região, nada de luxo"
+                value={style}
+                maxLength={300}
+                onChange={(e) => setStyle(e.target.value)}
+              />
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">
+                Posição da logo
+                <select
+                  value={position}
+                  onChange={(e) => setPosition(e.target.value as NonNullable<BrandKit['logo_position']>)}
+                  className="mt-1 w-full rounded-lg border border-zinc-300 px-2 py-1.5 text-xs font-normal dark:border-zinc-700 dark:bg-zinc-900"
+                >
+                  <option value="bottom-right">Canto inferior direito</option>
+                  <option value="bottom-left">Canto inferior esquerdo</option>
+                  <option value="top-right">Canto superior direito</option>
+                  <option value="top-left">Canto superior esquerdo</option>
+                </select>
+              </label>
+              <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">
+                Tamanho da logo ({Math.round(scale * 100)}% da largura)
+                <input type="range" min={0.08} max={0.35} step={0.01} value={scale} onChange={(e) => setScale(Number(e.target.value))} className="mt-2 w-full" />
+              </label>
+            </div>
+            <p className="text-[11px] text-zinc-500">
+              Como funciona: a IA usa as cores e o estilo ao criar cada arte e deixa um canto livre. A logo verdadeira é colocada por cima com o botão "Aplicar logo"
+              (a IA não desenha logos, porque sairiam deformadas).
+            </p>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => void save()}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-umbu-primary px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
+            >
+              {saving ? <Loader2 size={13} className="animate-spin" /> : <CheckCircle2 size={13} />} Guardar identidade visual
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
   );
 };
 
@@ -654,9 +871,10 @@ const PieceCard: React.FC<{
   onPublish?: (target: 'facebook' | 'instagram', imageUrl?: string) => void;
   batchId?: string;
   art?: PieceArt;
+  brand?: BrandKit;
   currency?: string;
   onChanged?: () => void;
-}> = ({ piece, decision, busy, onDecide, published = [], canPublish = false, onPublish, batchId, art, currency = 'EUR', onChanged }) => {
+}> = ({ piece, decision, busy, onDecide, published = [], canPublish = false, onPublish, batchId, art, brand, currency = 'EUR', onChanged }) => {
   const d = piece.details as Record<string, unknown>;
   const [igImage, setIgImage] = useState('');
   const [showIg, setShowIg] = useState(false);
@@ -757,7 +975,7 @@ const PieceCard: React.FC<{
               )}
             </p>
           ))}
-          {batchId && onChanged && <ArtPanel batchId={batchId} pieceId={piece.id} art={art} currency={currency} disabled={busy} onChanged={onChanged} />}
+          {batchId && onChanged && <ArtPanel batchId={batchId} pieceId={piece.id} art={art} brand={brand} currency={currency} disabled={busy} onChanged={onChanged} />}
           {canPublish ? (
             <>
               <div className="flex flex-wrap gap-1.5">
@@ -895,6 +1113,8 @@ const PiecesFolder: React.FC<{ project: ProjectRecord; onChanged: () => void }> 
         </div>
       </div>
 
+      <BrandPanel project={project} onChanged={onChanged} />
+
       {PIECE_GROUPS.map((g) => {
         const items = batch.items.filter((p) => g.type.includes(p.type));
         if (!items.length) return null;
@@ -919,6 +1139,7 @@ const PiecesFolder: React.FC<{ project: ProjectRecord; onChanged: () => void }> 
                   onPublish={(t, img) => void publish(p.id, t, img)}
                   batchId={batch.id}
                   art={batch.art?.[p.id]}
+                  brand={project.metadata.brand}
                   currency={cur}
                   onChanged={onChanged}
                 />

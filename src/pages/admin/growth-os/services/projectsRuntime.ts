@@ -38,6 +38,7 @@ export interface ProjectRecord {
     budget: { ai_cap_cents: number | null; ad_budget_cents: number | null; currency: string };
     strategy?: { mission_id: string; code: string; status: 'pending_approval' | 'approved' | 'rejected'; doc: StrategyDoc; notes?: string | null };
     knowledge?: Array<{ text: string; source: string; approved_at: string }>;
+    brand?: BrandKit;
   };
   campaigns: Array<{ id: string; code: string; title: string; status: string; publication_state?: string; approval: { status: string } | null; created_at: string }>;
   piece_batches?: PieceBatch[];
@@ -130,7 +131,7 @@ export interface PieceBatch {
 }
 
 export interface PieceArt {
-  versions: Array<{ url: string; description: string; prompt: string; prompt_cost_cents: number; at: string }>;
+  versions: Array<{ url: string; description: string; prompt: string; prompt_cost_cents: number; at: string; source?: 'ai' | 'upload' | 'logo' }>;
   chosen: number | null;
 }
 
@@ -139,6 +140,31 @@ export async function generatePieceArt(batchId: string, pieceId: string, feedbac
   return callGrowthOsApi<{ url: string; description: string; cost_cents: number; versions: number }>('project_piece_art', {
     method: 'POST',
     body: { batch_id: batchId, piece_id: pieceId, feedback: feedback || undefined },
+  });
+}
+
+export interface BrandKit {
+  logo_url?: string | null;
+  colors?: string[];
+  style?: string;
+  logo_position?: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
+  logo_scale?: number;
+  updated_at?: string;
+}
+
+/** Guarda a identidade visual do projeto (logo, cores, estilo). */
+export async function saveBrand(
+  projectId: string,
+  brand: { colors?: string[]; style?: string; logo_position?: BrandKit['logo_position']; logo_scale?: number; logo_base64?: string; remove_logo?: boolean }
+) {
+  return callGrowthOsApi<{ brand: BrandKit }>('project_brand_save', { method: 'POST', body: { project_id: projectId, ...brand } });
+}
+
+/** Envia uma arte do admin (imagem própria ou arte com a logo aplicada). Fica escolhida automaticamente. */
+export async function uploadPieceArt(batchId: string, pieceId: string, imageBase64: string, source: 'upload' | 'logo', baseIndex?: number) {
+  return callGrowthOsApi<{ url: string; versions: number; chosen: number }>('project_piece_art_upload', {
+    method: 'POST',
+    body: { batch_id: batchId, piece_id: pieceId, image_base64: imageBase64, source, base_index: baseIndex },
   });
 }
 

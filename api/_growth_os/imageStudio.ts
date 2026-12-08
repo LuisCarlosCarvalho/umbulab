@@ -53,6 +53,45 @@ export interface ArtPieceInput {
   strategy: Record<string, unknown>;
   piece: { title: string; body: string; details: Record<string, unknown> };
   feedback?: string;
+  brand?: BrandKit | null;
+}
+
+/** Identidade visual do projeto (metadata.brand). A logo é aplicada por cima da arte, nunca desenhada pela IA. */
+export interface BrandKit {
+  logo_url?: string | null;
+  logo_path?: string | null;
+  colors?: string[];
+  style?: string;
+  logo_position?: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
+  logo_scale?: number;
+  updated_at?: string;
+}
+
+export function sanitizeBrand(input: Record<string, unknown>, previous: BrandKit | null | undefined): BrandKit {
+  const colors = Array.isArray(input.colors)
+    ? (input.colors as unknown[]).map((c) => String(c).trim()).filter((c) => /^#[0-9a-f]{6}$/i.test(c)).slice(0, 4)
+    : previous?.colors || [];
+  const pos = String(input.logo_position || previous?.logo_position || 'bottom-right');
+  const scaleRaw = Number(input.logo_scale ?? previous?.logo_scale ?? 0.18);
+  return {
+    logo_url: previous?.logo_url || null,
+    logo_path: previous?.logo_path || null,
+    colors,
+    style: typeof input.style === 'string' ? input.style.trim().slice(0, 300) : previous?.style || '',
+    logo_position: (['top-left', 'top-right', 'bottom-left', 'bottom-right'].includes(pos) ? pos : 'bottom-right') as BrandKit['logo_position'],
+    logo_scale: Number.isFinite(scaleRaw) ? Math.min(0.35, Math.max(0.08, scaleRaw)) : 0.18,
+  };
+}
+
+/** Valida uma imagem enviada em base64 pelos bytes (não pela extensão). Só JPEG/PNG; SVG recusado. */
+export function decodeImagePayload(dataUrlOrBase64: string, maxBytes: number): { buf: Buffer; mime: 'image/jpeg' | 'image/png'; ext: 'jpg' | 'png' } {
+  const b64 = String(dataUrlOrBase64 || '').replace(/^data:[^;]+;base64,/, '');
+  const buf = Buffer.from(b64, 'base64');
+  if (buf.length < 200) throw Object.assign(new Error('Imagem vazia ou inválida.'), { status: 400 });
+  if (buf.length > maxBytes) throw Object.assign(new Error(`Imagem demasiado grande (máx. ${Math.round(maxBytes / 1024 / 1024)} MB).`), { status: 413 });
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return { buf, mime: 'image/jpeg', ext: 'jpg' };
+  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return { buf, mime: 'image/png', ext: 'png' };
+  throw Object.assign(new Error('Formato não suportado: envie JPEG ou PNG.'), { status: 415 });
 }
 
 export function artPromptSpec(c: ArtPieceInput) {
@@ -73,6 +112,9 @@ export function artPromptSpec(c: ArtPieceInput) {
       `PROJETO: ${c.project_name} (mercado ${c.market === 'BR' ? 'Brasil' : 'Portugal'})\n` +
       `ESTRATÉGIA APROVADA (resumo): ${JSON.stringify(c.strategy).slice(0, 1500)}\n\n` +
       `POST APROVADO:\nTítulo: ${c.piece.title}\nGancho: ${typeof d.gancho === 'string' ? d.gancho : ''}\nFormato: ${typeof d.formato === 'string' ? d.formato : 'imagem'}\nTexto: ${c.piece.body.slice(0, 900)}\n` +
+      (c.brand && ((c.brand.colors || []).length || c.brand.style)
+        ? `\nIDENTIDADE VISUAL DA EMPRESA (respeita sempre): cores ${(c.brand.colors || []).join(', ') || 'livres'}; estilo: ${c.brand.style || 'profissional'}. Usa estas cores no ambiente, na luz, na roupa ou nos objetos.${c.brand.logo_url ? ` Deixa o canto ${c.brand.logo_position || 'bottom-right'} da imagem limpo e calmo: a logo real será colocada aí depois.` : ''}\n`
+        : '') +
       (c.feedback ? `\nPEDIDO DO ADMIN PARA ESTA NOVA VERSÃO: ${c.feedback.slice(0, 300)}\n` : '') +
       '\nTAREFA: devolve JSON:\n{"prompt_en":"descrição visual em inglês, 40 a 90 palavras: cena, sujeito, luz, enquadramento, cores; termina com: no text, no letters, no logos","descricao_pt":"uma frase a explicar ao admin o que a imagem mostra"}',
   };
