@@ -1,13 +1,84 @@
 import { useState } from 'react';
-import { 
-  Globe, 
-  Palette, 
-  TrendingUp, 
-  Package, 
-  ArrowRight,
-  Search
-} from 'lucide-react';
+import { ArrowRight, Search } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
+
+/*
+ * Página Serviços — estilo editorial nas cores do Brasil (igual à página inicial).
+ * Paleta: azul #002776, verde #009C3B, amarelo #FFDF00, branco e texto #0A1F44. Sem vermelho.
+ * As cores são hexadecimais explícitos porque `blue-*` no tailwind.config foi remapeado para verdes.
+ */
+
+interface ServiceItem {
+  n: string;
+  title: string;
+  tagline: string;
+  description: string;
+  bullets: string[];
+  contactService: string;
+  showGenerate?: boolean;
+}
+
+const services: ServiceItem[] = [
+  {
+    n: '01',
+    title: 'Criação de Sites',
+    tagline: 'Desenvolvimento web de alta conversão',
+    description:
+      'Sites profissionais, responsivos e otimizados para conversão. Desenvolvemos a sua presença digital do zero, com design moderno e tecnologia de ponta.',
+    bullets: [
+      'Design responsivo e mobile-first',
+      'Otimizado técnica e estruturalmente para SEO',
+      'Foco total em performance (Lighthouse 90+)',
+      'Painel administrativo integrado para gestão',
+    ],
+    contactService: 'Criação de Sites',
+    showGenerate: true,
+  },
+  {
+    n: '02',
+    title: 'Logos & Branding',
+    tagline: 'Marcas visuais inesquecíveis',
+    description:
+      'Identidade visual profissional que representa a essência da sua marca. Criamos logos únicos, memoráveis e aplicáveis em diversos formatos.',
+    bullets: [
+      'Design exclusivo e original',
+      'Mapeamento de posicionamento de mercado',
+      'Manual completo de identidade visual',
+      'Tipografia e cores estratégicas',
+    ],
+    contactService: 'Criação de Logos',
+  },
+  {
+    n: '03',
+    title: 'Gestão de Tráfego',
+    tagline: 'Mais contactos, clientes e vendas',
+    description:
+      'Campanhas de tráfego pago geridas por especialistas, com acompanhamento próximo e otimização contínua do investimento.',
+    bullets: [
+      'Google Ads e Meta Ads (Instagram/Facebook)',
+      'Análise de conversão e otimização contínua',
+      'Relatórios transparentes de investimento',
+      'Estratégias de remarketing',
+    ],
+    contactService: 'Gerenciamento de Tráfego',
+  },
+  {
+    n: '04',
+    title: 'SEO de Gestão',
+    tagline: 'Busca orgânica no Google',
+    description:
+      'Otimização completa de SEO e gestão de presença digital. Melhoramos o seu posicionamento nos motores de busca e gerimos a sua estratégia online.',
+    bullets: [
+      'Auditoria técnica completa e correções estruturais',
+      'Pesquisa estratégica de palavras-chave do setor',
+      'Criação de artigos focados em intenção de busca',
+      'Link building profissional para autoridade',
+    ],
+    contactService: 'SEO de Gestão',
+  },
+];
+
+const tickerItems = ['Sites', 'Branding', 'Google Ads', 'Meta Ads', 'SEO', 'Lojas online', 'Projetos sob medida'];
 
 export function ServicesPage() {
   const [propostaCode, setPropostaCode] = useState('');
@@ -21,221 +92,149 @@ export function ServicesPage() {
   };
 
   return (
-    <div className="min-h-screen py-20 px-4 sm:px-6 lg:px-8 bg-transparent dot-pattern">
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,_rgba(46,125,50,0.1),_transparent_50%)] pointer-events-none" />
-      
-      <div className="max-w-7xl mx-auto relative z-10">
-        <div className="relative text-center mb-16 animate-in fade-in slide-in-from-top-4 duration-700">
-          
-          {/* Campo de Proposta no Topo Direito */}
-          <div className="absolute top-0 right-0 hidden md:block">
-            <form onSubmit={handlePropostaSubmit} className="flex flex-col items-start">
-              <label htmlFor="proposta" className="text-zinc-700 dark:text-neutral-300 text-sm font-medium mb-1">Proposta:</label>
-              <div className="relative">
+    <div className="font-tight bg-white text-[#0A1F44] overflow-hidden">
+      {/* TOPO — azul Brasil */}
+      <section className="relative -mt-16 bg-[#002776] text-white overflow-hidden px-5 sm:px-7 pt-32 pb-10 min-h-[70vh] flex flex-col justify-between gap-12">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-40 top-20 w-[520px] h-[520px] rotate-45 border-2 border-[#FFDF00]/55"
+          style={{ background: 'linear-gradient(135deg, rgba(0,156,59,0.35), rgba(0,156,59,0) 70%)' }}
+        />
+
+        <div className="relative grid grid-cols-2 md:grid-cols-4 gap-6 text-[13px] text-white/90">
+          <p>(Serviços)</p>
+          <p>Brasil ↔ Portugal</p>
+          <p className="hidden md:block">Sites · Branding<br />Tráfego · SEO</p>
+          <p className="hidden md:block text-right">(4 áreas + projetos<br />sob medida)</p>
+        </div>
+
+        <div className="relative flex flex-col gap-9">
+          <h1 className="font-display !font-normal !text-white text-[clamp(3.2rem,9.5vw,9rem)] leading-[0.9] tracking-[-0.035em]">
+            Soluções digitais
+            <br />
+            <em className="text-[#FFDF00]">para crescer.</em>
+          </h1>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-end border-t border-white/50 pt-5">
+            <p className="text-lg sm:text-xl leading-relaxed max-w-xl text-white/90">
+              Soluções digitais completas para estruturar a presença online e acelerar o crescimento do seu negócio.
+            </p>
+
+            {/* Acesso à proposta do cliente */}
+            <form onSubmit={handlePropostaSubmit} className="flex flex-col gap-2 w-full">
+              <label htmlFor="proposta" className="text-[13px] text-white/85">
+                (Já tem uma proposta? Escreva o código)
+              </label>
+              <div className="flex items-stretch border-b border-white">
                 <input
                   id="proposta"
                   type="text"
-                  placeholder="Digite seu código"
+                  placeholder="código da proposta"
                   value={propostaCode}
                   onChange={(e) => setPropostaCode(e.target.value)}
-                  className="bg-green-500 text-zinc-900 dark:text-white placeholder:text-green-100 font-medium px-4 py-2 pr-10 rounded-lg outline-none focus:ring-2 focus:ring-green-400 border border-green-400 w-56 shadow-lg shadow-green-500/20"
+                  className="font-display flex-1 min-w-0 bg-transparent border-0 outline-none py-2 text-[26px] sm:text-[30px] !text-white placeholder:text-white/50"
                 />
-                <button type="submit" className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-900 dark:text-white hover:text-green-200">
-                  <Search size={16} />
-                </button>
-              </div>
-            </form>
-          </div>
-
-          <span className="text-xs font-extrabold uppercase tracking-widest text-green-400 bg-green-500/10 px-3 py-1.5 rounded-lg border border-green-500/20">
-            NOSSAS SOLUÇÕES
-          </span>
-          <h1 className="text-5xl font-black text-zinc-900 dark:text-white mt-6 mb-6 tracking-tight">Nossos Serviços</h1>
-          <p className="text-xl text-zinc-600 dark:text-neutral-400 max-w-3xl mx-auto leading-relaxed">
-            Oferecemos soluções digitais completas para estruturar a presença online e acelerar o crescimento do seu negócio.
-          </p>
-
-          {/* Campo de Proposta versão Mobile */}
-          <div className="md:hidden mt-8 max-w-xs mx-auto">
-            <form onSubmit={handlePropostaSubmit} className="flex flex-col items-center">
-              <label htmlFor="proposta-mobile" className="text-zinc-700 dark:text-neutral-300 text-sm font-medium mb-2">Proposta do Cliente</label>
-              <div className="relative w-full">
-                <input
-                  id="proposta-mobile"
-                  type="text"
-                  placeholder="Digite seu código"
-                  value={propostaCode}
-                  onChange={(e) => setPropostaCode(e.target.value)}
-                  className="bg-green-500 text-zinc-900 dark:text-white placeholder:text-green-100 font-medium px-4 py-3 pr-10 rounded-xl outline-none focus:ring-2 focus:ring-green-400 border border-green-400 w-full shadow-lg shadow-green-500/20 text-center"
-                />
-                <button type="submit" className="absolute right-4 top-1/2 -translate-y-1/2 text-zinc-900 dark:text-white hover:text-green-200">
-                  <Search size={18} />
+                <button
+                  type="submit"
+                  aria-label="Abrir proposta"
+                  className="inline-flex items-center gap-2 px-5 text-[15px] font-semibold bg-[#FFDF00] text-[#002776] hover:opacity-85 transition-opacity"
+                >
+                  <Search size={16} /> Abrir
                 </button>
               </div>
             </form>
           </div>
         </div>
+      </section>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 mb-20">
-          {/* Service 1: Sites */}
-          <div className="bg-white dark:bg-[#121212] rounded-3xl shadow-xl overflow-hidden hover:shadow-2xl transition-all duration-300 border border-black/5 dark:border-white/5 group">
-            <div className="bg-gradient-to-br from-[#1b3d22]/50 to-[#121212]/50 p-8 text-zinc-900 dark:text-white relative overflow-hidden border-b border-black/5 dark:border-white/5">
-              <Globe size={120} className="absolute -right-8 -bottom-8 opacity-10 group-hover:scale-110 transition-transform duration-500 text-green-400" />
-              <Globe size={48} className="mb-4 text-green-400" />
-              <h2 className="text-3xl font-black mb-2 tracking-tight">Criação de Sites</h2>
-              <p className="text-green-300 font-medium">Desenvolvimento Web de Alta Conversão</p>
-            </div>
-            <div className="p-8">
-              <p className="text-zinc-600 dark:text-neutral-400 mb-6 leading-relaxed">
-                Sites profissionais, responsivos e otimizados para conversão. Desenvolvemos sua
-                presença digital do zero, com design moderno e tecnologia de ponta.
-              </p>
-              <ul className="space-y-3 mb-8">
-                {['Design responsivo e mobile-first', 'Otimizado técnica e estruturalmente para SEO', 'Foco total em performance (Lighthouse 90+)', 'Painel administrativo integrado para gestão'].map(item => (
-                  <li key={item} className="flex items-start gap-3">
-                    <div className="bg-green-500/10 rounded-full p-1 mt-1 text-green-400 border border-green-500/20">
-                      <ArrowRight size={14} />
-                    </div>
-                    <span className="text-zinc-700 dark:text-neutral-300 font-medium">{item}</span>
-                  </li>
-                ))}
-              </ul>
-              <div className="flex flex-col md:flex-row gap-4">
-                <Link
-                  to="/generate"
-                  className="btn btn-primary w-full md:w-auto justify-center shadow-lg shadow-green-500/20 border border-green-400"
-                >
-                  Gerar sua ideia
-                  <ArrowRight size={18} />
-                </Link>
-                <Link
-                  to="/contact?service=Criação de Sites"
-                  className="btn btn-outline w-full md:w-auto justify-center"
-                >
-                  Solicitar Orçamento
-                  <ArrowRight size={18} />
-                </Link>
-              </div>
-            </div>
-          </div>
-
-          {/* Service 2: Branding */}
-          <div className="bg-white dark:bg-[#121212] rounded-3xl shadow-xl overflow-hidden hover:shadow-2xl transition-all duration-300 border border-black/5 dark:border-white/5 group">
-            <div className="bg-gradient-to-br from-white dark:from-[#121212] to-neutral-900/40 p-8 text-zinc-900 dark:text-white relative overflow-hidden border-b border-black/5 dark:border-white/5">
-               <Palette size={120} className="absolute -right-8 -bottom-8 opacity-10 group-hover:scale-110 transition-transform duration-500 text-green-400" />
-              <Palette size={48} className="mb-4 text-green-400" />
-              <h2 className="text-3xl font-black mb-2 tracking-tight">Criação de Logos & Branding</h2>
-              <p className="text-green-300 font-medium">Marcas Visuais Inesquecíveis</p>
-            </div>
-            <div className="p-8">
-              <p className="text-zinc-600 dark:text-neutral-400 mb-6 leading-relaxed">
-                Identidade visual profissional que representa a essência da sua marca.
-                Criamos logos únicos, memoráveis e aplicáveis em diversos formatos.
-              </p>
-              <ul className="space-y-3 mb-8">
-                {['Design exclusivo e original', 'Mapeamento de posicionamento de mercado', 'Manual completo de identidade visual', 'Tipografia e cores estratégicas'].map(item => (
-                  <li key={item} className="flex items-start gap-3">
-                    <div className="bg-green-500/10 rounded-full p-1 mt-1 text-green-400 border border-green-500/20">
-                      <ArrowRight size={14} />
-                    </div>
-                    <span className="text-zinc-700 dark:text-neutral-300 font-medium">{item}</span>
-                  </li>
-                ))}
-              </ul>
-              <Link
-                to="/contact?service=Criação de Logos"
-                className="btn btn-outline w-full md:w-auto justify-center"
-              >
-                Solicitar Orçamento
-                <ArrowRight size={18} />
-              </Link>
-            </div>
-          </div>
-
-          {/* Service 3: Tráfego */}
-          <div className="bg-white dark:bg-[#121212] rounded-3xl shadow-xl overflow-hidden hover:shadow-2xl transition-all duration-300 border border-black/5 dark:border-white/5 group">
-            <div className="bg-gradient-to-br from-[#1b3d22]/40 to-[#121212]/50 p-8 text-zinc-900 dark:text-white relative overflow-hidden border-b border-black/5 dark:border-white/5">
-                <TrendingUp size={120} className="absolute -right-8 -bottom-8 opacity-10 group-hover:scale-110 transition-transform duration-500 text-green-400" />
-              <TrendingUp size={48} className="mb-4 text-green-400" />
-              <h2 className="text-3xl font-black mb-2 tracking-tight">Gestão de Tráfego</h2>
-              <p className="text-green-300 font-medium">Mais Leads, Clientes e Vendas Recorrentes</p>
-            </div>
-            <div className="p-8">
-              <p className="text-zinc-600 dark:text-neutral-400 mb-6 leading-relaxed">
-                Campanhas de tráfego pago gerenciadas por especialistas. Maximizamos seu ROI
-                com estratégias testadas e otimização constante.
-              </p>
-              <ul className="space-y-3 mb-8">
-                {['Google Ads e Meta Ads (Instagram/Facebook)', 'Análise de conversão e otimização diária', 'Relatórios transparentes de investimento', 'Estratégias de remarketing de alta performance'].map(item => (
-                  <li key={item} className="flex items-start gap-3">
-                    <div className="bg-green-500/10 rounded-full p-1 mt-1 text-green-400 border border-green-500/20">
-                      <ArrowRight size={14} />
-                    </div>
-                    <span className="text-zinc-700 dark:text-neutral-300 font-medium">{item}</span>
-                  </li>
-                ))}
-              </ul>
-              <Link
-                to="/contact?service=Gerenciamento de Tráfego"
-                className="btn btn-outline w-full md:w-auto justify-center"
-              >
-                Solicitar Orçamento
-                <ArrowRight size={18} />
-              </Link>
-            </div>
-          </div>
-
-          {/* Service 4: SEO */}
-          <div className="bg-white dark:bg-[#121212] rounded-3xl shadow-xl overflow-hidden hover:shadow-2xl transition-all duration-300 border border-black/5 dark:border-white/5 group">
-            <div className="bg-gradient-to-br from-[#3d341b]/30 to-[#121212]/50 p-8 text-zinc-900 dark:text-white relative overflow-hidden border-b border-black/5 dark:border-white/5">
-                <Package size={120} className="absolute -right-8 -bottom-8 opacity-10 group-hover:scale-110 transition-transform duration-500 text-amber-400" />
-              <Package size={48} className="mb-4 text-amber-400" />
-              <h2 className="text-3xl font-black mb-2 tracking-tight">SEO de Gestão</h2>
-              <p className="text-amber-300 font-medium">Busca Orgânica e Domínio do Google</p>
-            </div>
-            <div className="p-8">
-              <p className="text-zinc-600 dark:text-neutral-400 mb-6 leading-relaxed">
-                Otimização completa de SEO e gestão de presença digital. Melhoramos seu posicionamento
-                nos mecanismos de busca e gerenciamos sua estratégia online.
-              </p>
-              <ul className="space-y-3 mb-8">
-                {['Auditoria técnica completa e correções estruturais', 'Pesquisa estratégica de palavras-chave do setor', 'Criação de artigos focados em intenção de busca', 'Link building profissional para autoridade'].map(item => (
-                  <li key={item} className="flex items-start gap-3">
-                    <div className="bg-green-500/10 rounded-full p-1 mt-1 text-green-400 border border-green-500/20">
-                      <ArrowRight size={14} />
-                    </div>
-                    <span className="text-zinc-700 dark:text-neutral-300 font-medium">{item}</span>
-                  </li>
-                ))}
-              </ul>
-              <Link
-                to="/contact?service=SEO de Gestão"
-                className="btn btn-outline w-full md:w-auto justify-center"
-              >
-                Solicitar Orçamento
-                <ArrowRight size={18} />
-              </Link>
-            </div>
-          </div>
-        </div>
-
-        {/* Custom Project block */}
-        <div className="bg-gradient-to-r from-green-950/40 to-neutral-900/60 rounded-3xl p-12 text-center text-zinc-900 dark:text-white border border-black/5 dark:border-white/5 relative overflow-hidden group shadow-2xl">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,_rgba(46,125,50,0.1),_transparent_60%)]" />
-          <h2 className="text-4xl font-black mb-4 relative z-10 tracking-tight text-zinc-900 dark:text-white">Precisa de um Projeto Personalizado?</h2>
-          <p className="text-xl text-zinc-700 dark:text-neutral-300 mb-8 max-w-2xl mx-auto relative z-10 leading-relaxed font-medium">
-            Desenvolvemos sistemas web, softwares dedicados e consultorias estratégicas complexas sob medida para as necessidades específicas do seu negócio.
-          </p>
-          <Link
-            to="/contact?service=Projeto Personalizado"
-            className="btn btn-primary relative z-10 shadow-lg justify-center"
-          >
-            Falar com Especialista
-            <ArrowRight size={22} className="group-hover:translate-x-1 transition-transform" />
-          </Link>
+      {/* FAIXA AMARELA */}
+      <div className="bg-[#FFDF00] text-[#002776] overflow-hidden py-4" aria-hidden="true">
+        <div className="flex w-max gap-12 whitespace-nowrap animate-home-ticker font-display text-[34px] sm:text-[44px]">
+          {[...tickerItems, ...tickerItems].map((item, i) => (
+            <span key={i}>{item} ✺</span>
+          ))}
         </div>
       </div>
+
+      {/* SERVIÇOS */}
+      <section className="px-5 sm:px-7 pt-24 pb-24">
+        <div className="flex items-baseline justify-between gap-6 mb-5 text-[13px]">
+          <p>(01) O que fazemos</p>
+          <p className="opacity-70">(4)</p>
+        </div>
+
+        {services.map((s, i) => (
+          <article
+            key={s.n}
+            className={`grid grid-cols-1 lg:grid-cols-12 gap-8 border-t border-[#002776] py-12 ${
+              i === services.length - 1 ? 'border-b' : ''
+            }`}
+          >
+            <div className="lg:col-span-1 text-[13px]">{s.n}</div>
+            <div className="lg:col-span-5 flex flex-col gap-3">
+              <h2 className="font-display !font-normal !text-[#002776] text-[clamp(2.8rem,5.5vw,5rem)] leading-[0.95] tracking-[-0.02em]">
+                {s.title}
+              </h2>
+              <p className="font-display italic text-2xl text-[#009C3B]">{s.tagline}</p>
+            </div>
+            <div className="lg:col-span-6 flex flex-col gap-6">
+              <p className="text-lg leading-relaxed text-[#3A4A66]">{s.description}</p>
+              <ul className="border-t border-[#002776]/20">
+                {s.bullets.map((b) => (
+                  <li key={b} className="flex items-start gap-3 py-3 border-b border-[#002776]/20 text-base">
+                    <span className="text-[#009C3B]" aria-hidden="true">✺</span>
+                    <span>{b}</span>
+                  </li>
+                ))}
+              </ul>
+              <div className="flex flex-col sm:flex-row gap-3">
+                {s.showGenerate && (
+                  <Link
+                    to="/generate"
+                    className="inline-flex items-center justify-center gap-2 px-6 py-3.5 bg-[#002776] text-white font-semibold text-[15px] hover:bg-[#001E5C] transition-colors"
+                  >
+                    Gerar a sua ideia <ArrowRight size={16} />
+                  </Link>
+                )}
+                <Link
+                  to={`/contact?service=${encodeURIComponent(s.contactService)}`}
+                  className={`inline-flex items-center justify-center gap-2 px-6 py-3.5 font-semibold text-[15px] transition-colors ${
+                    s.showGenerate
+                      ? 'border border-[#002776] text-[#002776] hover:bg-[#002776] hover:text-white'
+                      : 'bg-[#002776] text-white hover:bg-[#001E5C]'
+                  }`}
+                >
+                  Pedir orçamento <ArrowRight size={16} />
+                </Link>
+              </div>
+            </div>
+          </article>
+        ))}
+      </section>
+
+      {/* PROJETO PERSONALIZADO — verde */}
+      <section className="bg-[#009C3B] text-white px-5 sm:px-7 py-24 flex flex-col gap-10">
+        <div className="flex items-baseline justify-between gap-6 text-[13px]">
+          <p>(02) Projeto personalizado</p>
+          <p className="text-right">Sob medida</p>
+        </div>
+        <h2 className="font-display !font-normal !text-white text-[clamp(3rem,8vw,7.5rem)] leading-[0.9] tracking-[-0.03em] max-w-5xl">
+          Precisa de algo <em className="text-[#FFDF00]">fora da caixa?</em>
+        </h2>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-end border-t border-white/50 pt-5">
+          <p className="text-lg leading-relaxed text-white/90 max-w-xl">
+            Desenvolvemos sistemas web, software dedicado e consultoria estratégica sob medida para as necessidades
+            específicas do seu negócio.
+          </p>
+          <div className="lg:text-right">
+            <Link
+              to="/contact?service=Projeto Personalizado"
+              className="inline-flex items-center gap-2 px-7 py-4 bg-[#FFDF00] text-[#002776] font-semibold text-[15px] hover:opacity-90 transition-opacity"
+            >
+              Falar com um especialista <ArrowRight size={18} />
+            </Link>
+          </div>
+        </div>
+      </section>
     </div>
   );
 }
-
