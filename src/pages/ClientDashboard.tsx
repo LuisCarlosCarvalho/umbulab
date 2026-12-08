@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, type ReactNode } from 'react';
 import { showToast } from '../components/ui/Toast';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase, Project, Service, Message, ProjectStep, QuoteRequest } from '../lib/supabase';
@@ -260,13 +260,15 @@ export function ClientDashboard() {
     }
   };
 
+  // Cores da marca (hex explícito porque `blue-*` foi remapeado para verdes no tailwind.config).
+  // Sem vermelho nem laranja em destaque: pendente usa amarelo, cancelado usa cinzento.
   const getStatusColor = (status: string) => {
     switch (status) {
-      case 'pending': return 'bg-yellow-100 text-yellow-800';
-      case 'in_progress': return 'bg-green-100 text-green-800';
-      case 'completed': return 'bg-green-100 text-green-800';
-      case 'cancelled': return 'bg-red-100 text-red-800';
-      default: return 'bg-gray-100 text-gray-800';
+      case 'pending': return 'bg-[#FFDF00] text-[#0A1F44]';
+      case 'in_progress': return 'bg-[#E6F5EC] text-[#006B29]';
+      case 'completed': return 'bg-[#009C3B] text-white';
+      case 'cancelled': return 'bg-[#E4E8F0] text-[#3A4A66]';
+      default: return 'bg-[#E4E8F0] text-[#3A4A66]';
     }
   };
 
@@ -280,12 +282,88 @@ export function ClientDashboard() {
     }
   };
 
+  const firstName = profile?.full_name?.split(' ')[0] || '';
+
+  const renderAvatar = (sizeClass: string) => (
+    <label className="relative cursor-pointer group shrink-0" title="Alterar foto de perfil">
+      <div className={`${sizeClass} rounded-full bg-[#FFDF00] text-[#002776] font-semibold flex items-center justify-center overflow-hidden ring-2 ring-white/70 group-hover:ring-[#FFDF00] transition-all`}>
+        {profile?.avatar_url ? (
+          <img
+            src={profile.avatar_url}
+            alt={profile.full_name}
+            className="w-full h-full object-cover"
+            loading="lazy"
+            onError={(e) => { e.currentTarget.src = 'https://ui-avatars.com/api/?name=User&background=random'; e.currentTarget.onerror = null; }}
+          />
+        ) : (
+          <span className="font-display text-2xl">{profile?.full_name?.charAt(0) || '✺'}</span>
+        )}
+        <div className="absolute inset-0 rounded-full bg-[#002776]/60 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+          {uploadingFile ? <Clock size={16} className="text-white animate-spin" /> : <Plus size={16} className="text-white" />}
+        </div>
+      </div>
+      <input type="file" className="hidden" accept="image/*" onChange={handleAvatarUpload} disabled={uploadingFile} />
+    </label>
+  );
+
+  const renderHeader = (
+    labels: ReactNode[],
+    title: ReactNode,
+    highlight: ReactNode,
+    subtitle: ReactNode,
+    leading?: ReactNode,
+  ) => (
+    <section className="font-tight relative -mt-16 bg-[#002776] text-white overflow-hidden px-5 sm:px-7 pt-28 pb-10">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -right-32 top-10 w-[380px] h-[380px] rotate-45 border-2 border-[#FFDF00]/55"
+        style={{ background: 'linear-gradient(135deg, rgba(0,156,59,0.35), rgba(0,156,59,0) 70%)' }}
+      />
+      <div className="relative max-w-7xl mx-auto flex flex-col gap-8">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[13px] text-white/85">
+          {labels.map((label, i) => (
+            <span key={i}>{label}</span>
+          ))}
+        </div>
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 border-b border-white/40 pb-6">
+          <div className="flex items-end gap-5">
+            {leading}
+            <h1 className="font-display !font-normal !text-white text-[clamp(2.6rem,6vw,5.2rem)] leading-[0.92] tracking-[-0.03em]">
+              {title}
+              {highlight ? (
+                <>
+                  {' '}
+                  <em className="text-[#FFDF00]">{highlight}</em>
+                </>
+              ) : null}
+            </h1>
+          </div>
+          <div className="flex items-center gap-4">
+            <div className="text-right text-[13px] leading-tight">
+              <p className="text-white/70">Área do cliente</p>
+              <p className="font-semibold">Nº {profile?.os_number || 'S/ID'}</p>
+            </div>
+            {renderAvatar('w-14 h-14')}
+          </div>
+        </div>
+        {subtitle ? <p className="text-lg leading-relaxed max-w-2xl text-white/90">{subtitle}</p> : null}
+      </div>
+    </section>
+  );
+
+  const sectionTitle = 'font-display !font-normal !text-[#002776] tracking-normal';
+  const eyebrow = 'text-[12px] uppercase tracking-[0.14em] text-[#5A6A86]';
+  const panel = 'border border-[#D6DCE8] bg-white';
+
+  const fileUrl = (path: string) =>
+    `${import.meta.env.VITE_SUPABASE_URL}/storage/v1/object/public/project-attachments/${path}`;
+
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
+      <div className="font-tight min-h-screen flex items-center justify-center bg-white">
         <div className="text-center">
-          <div className="inline-block animate-spin rounded-full h-12 w-12 border-4 border-green-700 border-t-transparent shadow-xl"></div>
-          <p className="mt-4 text-gray-500 font-medium">Carregando painel de controle...</p>
+          <div className="inline-block animate-spin rounded-full h-12 w-12 border-4 border-[#002776] border-t-[#FFDF00]"></div>
+          <p className="mt-4 text-[#3A4A66]">A carregar a sua área…</p>
         </div>
       </div>
     );
@@ -294,76 +372,60 @@ export function ClientDashboard() {
   // MULTI-PROJECT LIST VIEW
   if (!selectedProject && projects.length > 0) {
     return (
-      <div className="min-h-screen py-20 px-4 sm:px-6 lg:px-8 bg-gray-50">
-        <div className="max-w-7xl mx-auto">
-          <div className="flex justify-between items-end mb-12">
-            <div>
-              <h1 className="text-4xl font-extrabold text-gray-900 tracking-tight">Meus Projetos</h1>
-              <p className="text-gray-500 mt-2 text-lg">Olá {profile?.full_name}, você possui {projects.length} {projects.length === 1 ? 'projeto' : 'projetos'} em andamento.</p>
-            </div>
-            <div className="bg-white p-3 rounded-2xl shadow-xl shadow-green-50/40 border border-white ring-1 ring-gray-50 flex items-center gap-4">
-               <label className="relative cursor-pointer group">
-                 <div className="w-12 h-12 bg-green-100 rounded-full flex items-center justify-center text-green-700 font-bold text-xl overflow-hidden border-2 border-transparent group-hover:border-green-400 transition-all">
-                   {profile?.avatar_url ? (
-                     <img src={profile.avatar_url} alt={profile.full_name} className="w-full h-full object-cover" loading="lazy" onError={(e) => { e.currentTarget.src = 'https://ui-avatars.com/api/?name=User&background=random'; e.currentTarget.onerror = null; }} />
-                   ) : (
-                     profile?.full_name?.charAt(0)
-                   )}
-                   <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                     <Plus size={16} className="text-zinc-900 dark:text-white" />
-                   </div>
-                 </div>
-                 <input type="file" className="hidden" accept="image/*" onChange={handleAvatarUpload} disabled={uploadingFile} />
-               </label>
-               <div>
-                 <p className="text-xs font-bold text-gray-400 uppercase tracking-wider">Acesso Master</p>
-                 <p className="text-sm font-bold text-gray-700">ID: {profile?.os_number || 'S/ID'}</p>
-               </div>
-            </div>
+      <div className="font-tight min-h-screen bg-white text-[#0A1F44]">
+        {renderHeader(
+          ['UmbuLab', 'Os seus projetos', `${projects.length} ${projects.length === 1 ? 'projeto' : 'projetos'}`],
+          `Olá${firstName ? `, ${firstName}` : ''}.`,
+          'Aqui está o seu trabalho.',
+          'Acompanhe cada projeto, as etapas, as mensagens com a equipa e os ficheiros entregues.',
+        )}
+
+        <div className="max-w-7xl mx-auto px-5 sm:px-7 py-14">
+          <div className="flex items-baseline justify-between border-b border-[#002776] pb-3 mb-2">
+            <h2 className={`${sectionTitle} text-3xl`}>Meus projetos</h2>
+            <span className={eyebrow}>Toque para abrir</span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-            {projects.map((project) => (
-              <div 
-                key={project.id} 
-                className="bg-white rounded-3xl p-8 border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all group"
+          <div className="divide-y divide-[#D6DCE8]">
+            {projects.map((project, idx) => (
+              <button
+                key={project.id}
+                type="button"
+                onClick={() => {
+                  setSelectedProject(project);
+                  setActiveTab('overview');
+                }}
+                className="group w-full text-left grid grid-cols-1 md:grid-cols-12 gap-4 md:gap-6 items-center py-8 hover:bg-[#F3F6FB] transition-colors px-2 -mx-2"
               >
-                <div className="flex justify-between items-start mb-6">
-                   <div className={`px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest ${getStatusColor(project.status)}`}>
-                     {getStatusLabel(project.status)}
-                   </div>
-                   <span className="text-gray-300 font-mono text-xs uppercase tracking-tighter">
-                     Início: {project.start_date ? new Date(project.start_date).toLocaleDateString() : 'A decidir'}
-                   </span>
+                <span className="md:col-span-1 font-display text-3xl text-[#009C3B]">{String(idx + 1).padStart(2, '0')}</span>
+                <div className="md:col-span-5">
+                  <h3 className="font-display !font-normal !text-[#002776] text-3xl tracking-normal group-hover:underline decoration-[#FFDF00] decoration-4 underline-offset-4">
+                    {project.project_name}
+                  </h3>
+                  <p className="text-[#5A6A86] mt-1">{project.service?.name}</p>
                 </div>
-
-                <h3 className="text-2xl font-bold text-gray-900 mb-2 group-hover:text-green-700 transition-colors">{project.project_name}</h3>
-                <p className="text-gray-500 text-sm mb-8 font-medium">{project.service.name}</p>
-
-                <div className="space-y-4 mb-8">
-                  <div className="flex justify-between items-end">
-                    <span className="text-xs font-bold text-gray-400 uppercase">Progresso Geral</span>
-                    <span className="text-lg font-black text-gray-900">{project.progress_percentage}%</span>
+                <div className="md:col-span-4">
+                  <div className="flex justify-between text-[13px] mb-2">
+                    <span className="text-[#5A6A86]">Progresso</span>
+                    <span className="font-semibold">{project.progress_percentage}%</span>
                   </div>
-                  <div className="w-full bg-gray-100 h-3 rounded-full overflow-hidden">
-                    <div 
-                      className="h-full bg-green-700 rounded-full transition-all duration-1000"
+                  <div className="w-full bg-[#E4E8F0] h-2 overflow-hidden">
+                    <div
+                      className="h-full bg-[#009C3B] transition-all duration-1000"
                       style={{ width: `${project.progress_percentage}%` }}
                     />
                   </div>
+                  <p className="text-[12px] text-[#5A6A86] mt-2">
+                    Início: {project.start_date ? new Date(project.start_date).toLocaleDateString() : 'a decidir'}
+                  </p>
                 </div>
-
-                <button 
-                  onClick={() => {
-                    setSelectedProject(project);
-                    setActiveTab('overview');
-                  }}
-                  className="w-full py-4 bg-gray-900 text-zinc-900 dark:text-white rounded-2xl font-bold hover:bg-green-700 shadow-lg shadow-gray-200 hover:shadow-green-200 transition-all active:scale-95 flex items-center justify-center gap-2"
-                >
-                  Abrir Projeto
-                  <ArrowLeft className="rotate-180" size={18} />
-                </button>
-              </div>
+                <div className="md:col-span-2 flex md:justify-end items-center gap-3">
+                  <span className={`px-3 py-1 text-[12px] font-semibold ${getStatusColor(project.status)}`}>
+                    {getStatusLabel(project.status)}
+                  </span>
+                  <span aria-hidden="true" className="text-2xl text-[#002776] group-hover:translate-x-1 transition-transform">→</span>
+                </div>
+              </button>
             ))}
           </div>
         </div>
@@ -374,571 +436,475 @@ export function ClientDashboard() {
   // NO PROJECTS VIEW
   if (projects.length === 0) {
     return (
-      <div className="min-h-screen py-20 px-4 bg-gray-50 flex items-center justify-center text-center">
-        <div className="max-w-xl w-full">
-           <label className="relative cursor-pointer group inline-block mb-8">
-             <div className="w-32 h-32 bg-white rounded-full shadow-xl border-4 border-white overflow-hidden flex items-center justify-center text-gray-300 transition-all group-hover:scale-105 group-hover:shadow-2xl">
-               {profile?.avatar_url ? (
-                 <img src={profile.avatar_url} alt={profile.full_name} className="w-full h-full object-cover" />
-               ) : (
-                 <div className="w-full h-full bg-gradient-to-br from-green-50 to-gray-100 flex items-center justify-center">
-                    <LayoutDashboard size={48} className="text-green-200" />
-                 </div>
-               )}
-               <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                 <p className="text-zinc-900 dark:text-white text-xs font-bold uppercase tracking-widest">Alterar Foto</p>
-               </div>
-             </div>
-             <input type="file" className="hidden" accept="image/*" onChange={handleAvatarUpload} disabled={uploadingFile} />
-             {uploadingFile && (
-               <div className="absolute -bottom-2 right-0 bg-green-700 text-zinc-900 dark:text-white p-1.5 rounded-full animate-spin">
-                 <Clock size={14} />
-               </div>
-             )}
-           </label>
+      <div className="font-tight min-h-screen bg-white text-[#0A1F44]">
+        {renderHeader(
+          ['UmbuLab', 'Área do cliente', 'Bem-vindo'],
+          `Olá${firstName ? `, ${firstName}` : ''}.`,
+          'Bem-vindo à UmbuLab.',
+          'Assim que o seu projeto for iniciado, ele aparece aqui para acompanhar as etapas, as mensagens e os ficheiros.',
+        )}
 
-           <h2 className="text-4xl font-black text-gray-900 mb-6 tracking-tight">Bem-vindo à UmbuLab</h2>
-           
-           <div className="bg-white p-8 rounded-[40px] shadow-xl shadow-green-50/40 border border-white ring-1 ring-gray-50 mb-10">
-             <p className="text-gray-600 leading-relaxed text-lg">
-               Você está em sua área administrativa.<br />
-               <span className="text-gray-400 font-medium">Assim que seu projeto for iniciado, ele aparecerá aqui para acompanhamento em tempo real.</span>
-             </p>
-           </div>
-
-           <a 
-            href="/contact" 
-            className="inline-flex items-center gap-3 bg-green-700 text-zinc-900 dark:text-white px-10 py-5 rounded-3xl font-bold hover:bg-green-800 transition-all shadow-2xl shadow-green-200 hover:-translate-y-1 active:scale-95"
-           >
-             Acompanhe seu Projeto
-             <ArrowLeft className="rotate-180" size={20} />
-           </a>
+        <div className="max-w-7xl mx-auto px-5 sm:px-7 py-16 grid grid-cols-1 lg:grid-cols-2 gap-10">
+          <div className="border-t border-[#002776] pt-6">
+            <p className={eyebrow}>Ainda sem projetos</p>
+            <h2 className={`${sectionTitle} text-4xl mt-3`}>Vamos começar <em className="text-[#009C3B]">o seu?</em></h2>
+            <p className="text-[#3A4A66] mt-4 max-w-md leading-relaxed">
+              Conte-nos o que precisa. Fazemos uma análise sem compromisso e preparamos uma proposta.
+            </p>
+          </div>
+          <a
+            href="/contact"
+            className="group bg-[#FFDF00] text-[#002776] p-8 flex flex-col justify-between min-h-[200px] hover:bg-[#F5D400] transition-colors"
+          >
+            <span className={eyebrow}>Contacto</span>
+            <span className="font-display text-4xl leading-tight">
+              Falar com a equipa <span className="inline-block group-hover:translate-x-1 transition-transform">→</span>
+            </span>
+          </a>
         </div>
       </div>
     );
   }
-   // DETAILED PROJECT VIEW
+
+  const tabs: Array<{ id: typeof activeTab; label: string; icon: ReactNode }> = [
+    { id: 'overview', label: 'Visão geral', icon: <LayoutDashboard size={16} /> },
+    { id: 'progress', label: 'Andamento', icon: <CheckSquare size={16} /> },
+    { id: 'messages', label: 'Mensagens', icon: <MessageSquare size={16} /> },
+    { id: 'files', label: 'Arquivos', icon: <FileText size={16} /> },
+    { id: 'finance', label: 'Financeiro', icon: <DollarSign size={16} /> },
+  ];
+
+  const allFiles = [
+    ...selectedProject!.messages.filter(m => (m as any).payload?.type === 'attachment').map(m => ({
+      name: m.message.replace('[Anexo: ', '').replace(']', ''),
+      url: (m as any).payload.file_url,
+      date: m.created_at,
+      source: 'Mensagem'
+    })),
+    ...selectedProject!.steps.filter(s => s.file_url).map(s => ({
+      name: `Entrega: ${s.title}`,
+      url: s.file_url!,
+      date: s.completed_at || s.created_at,
+      source: 'Andamento'
+    }))
+  ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+
+  const paymentStatus = selectedProject!.payment_status;
+  const paymentChip =
+    paymentStatus === 'paid' ? 'bg-[#009C3B] text-white' :
+    paymentStatus === 'pending' ? 'bg-[#FFDF00] text-[#0A1F44]' : 'bg-[#002776] text-white';
+  const paymentLabel =
+    paymentStatus === 'paid' ? 'Quitado' :
+    paymentStatus === 'pending' ? 'Aguardando' : 'Em dia';
+
+  // DETAILED PROJECT VIEW
   return (
-    <div className="min-h-screen py-24 px-4 bg-[#f8fafc]">
-      <div className="max-w-7xl mx-auto">
-        <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6 mb-12">
-          <div className="flex items-center gap-6">
-            <button 
-              onClick={() => setSelectedProject(null)}
-              className="p-4 bg-white border border-gray-200 rounded-2xl text-gray-400 hover:text-green-700 hover:border-green-200 transition-all shadow-sm"
-              style={{ display: projects.length > 1 ? 'flex' : 'none' }}
+    <div className="font-tight min-h-screen bg-white text-[#0A1F44]">
+      {renderHeader(
+        [
+          'Projeto',
+          <span key="status" className={`px-2.5 py-0.5 text-[12px] font-semibold ${getStatusColor(selectedProject!.status)}`}>
+            {getStatusLabel(selectedProject!.status)}
+          </span>,
+          selectedProject!.service?.name,
+          `${selectedProject!.progress_percentage}% concluído`,
+        ],
+        selectedProject!.project_name,
+        null,
+        null,
+        projects.length > 1 ? (
+          <button
+            type="button"
+            onClick={() => setSelectedProject(null)}
+            aria-label="Voltar aos projetos"
+            className="mb-2 w-11 h-11 shrink-0 border border-white/60 flex items-center justify-center hover:bg-white hover:text-[#002776] transition-colors"
+          >
+            <ArrowLeft size={18} />
+          </button>
+        ) : null,
+      )}
+
+      {/* Separadores */}
+      <div className="bg-white border-b border-[#D6DCE8]">
+        <div className="max-w-7xl mx-auto px-5 sm:px-7 flex gap-1 overflow-x-auto">
+          {tabs.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`flex items-center gap-2 px-4 py-4 text-[15px] whitespace-nowrap border-b-[3px] transition-colors ${
+                activeTab === tab.id
+                  ? 'border-[#FFDF00] text-[#002776] font-semibold'
+                  : 'border-transparent text-[#5A6A86] hover:text-[#002776]'
+              }`}
             >
-              <ArrowLeft size={20} />
+              {tab.icon}
+              {tab.label}
             </button>
-            <div>
-              <div className="flex items-center gap-3 mb-1">
-                <span className="text-[10px] font-black text-green-700 bg-green-50 px-2 py-1 rounded tracking-tighter uppercase">
-                  ID: {profile?.os_number || 'S/ID'}
-                </span>
-                <span className={`text-[10px] font-black px-2 py-1 rounded tracking-tighter uppercase ${getStatusColor(selectedProject!.status)}`}>
-                  {getStatusLabel(selectedProject!.status)}
-                </span>
-              </div>
-              <h1 className="text-4xl font-black text-gray-900 leading-tight">{selectedProject!.project_name}</h1>
-              <p className="text-gray-500 font-medium">{selectedProject!.service.name}</p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-4 bg-white p-2.5 rounded-[30px] border border-gray-100 shadow-sm pr-6">
-             <label className="relative cursor-pointer group ml-1">
-               <div className="w-10 h-10 bg-green-100 rounded-full flex items-center justify-center text-green-700 font-bold text-sm overflow-hidden border-2 border-transparent group-hover:border-green-400 transition-all">
-                 {profile?.avatar_url ? (
-                   <img src={profile.avatar_url} alt={profile.full_name} className="w-full h-full object-cover" />
-                 ) : (
-                   profile?.full_name?.charAt(0)
-                 )}
-                 <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                   <Plus size={12} className="text-zinc-900 dark:text-white" />
-                 </div>
-               </div>
-               <input type="file" className="hidden" accept="image/*" onChange={handleAvatarUpload} disabled={uploadingFile} />
-             </label>
-             <div className="flex items-center gap-2">
-             <button 
-              onClick={() => setActiveTab('overview')}
-              className={`px-6 py-3 rounded-2xl text-sm font-bold transition-all flex items-center gap-2 ${activeTab === 'overview' ? 'bg-green-700 text-zinc-900 dark:text-white shadow-lg shadow-green-100' : 'text-gray-400 hover:text-gray-600 hover:bg-gray-50'}`}
-             >
-               <LayoutDashboard size={18} />
-               <span className="hidden md:inline">Visão Geral</span>
-             </button>
-             <button 
-              onClick={() => setActiveTab('progress')}
-              className={`px-6 py-3 rounded-2xl text-sm font-bold transition-all flex items-center gap-2 ${activeTab === 'progress' ? 'bg-green-700 text-zinc-900 dark:text-white shadow-lg shadow-green-100' : 'text-gray-400 hover:text-gray-600 hover:bg-gray-50'}`}
-             >
-               <CheckSquare size={18} />
-               <span className="hidden md:inline">Andamento</span>
-             </button>
-             <button 
-              onClick={() => setActiveTab('messages')}
-              className={`px-6 py-3 rounded-2xl text-sm font-bold transition-all flex items-center gap-2 ${activeTab === 'messages' ? 'bg-green-700 text-zinc-900 dark:text-white shadow-lg shadow-green-100' : 'text-gray-400 hover:text-gray-600 hover:bg-gray-50'}`}
-             >
-               <MessageSquare size={18} />
-               <span className="hidden md:inline">Mensagens</span>
-             </button>
-             <button 
-              onClick={() => setActiveTab('files')}
-              className={`px-6 py-3 rounded-2xl text-sm font-bold transition-all flex items-center gap-2 ${activeTab === 'files' ? 'bg-green-700 text-zinc-900 dark:text-white shadow-lg shadow-green-100' : 'text-gray-400 hover:text-gray-600 hover:bg-gray-50'}`}
-             >
-               <FileText size={18} />
-               <span className="hidden md:inline">Arquivos</span>
-             </button>
-             <button 
-              onClick={() => setActiveTab('finance')}
-              className={`px-6 py-3 rounded-2xl text-sm font-bold transition-all flex items-center gap-2 ${activeTab === 'finance' ? 'bg-green-700 text-zinc-900 dark:text-white shadow-lg shadow-green-100' : 'text-gray-400 hover:text-gray-600 hover:bg-gray-50'}`}
-             >
-               <DollarSign size={18} />
-               <span className="hidden md:inline">Financeiro</span>
-             </button>
-            </div>
-          </div>
+          ))}
         </div>
+      </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-12">
-          {/* Main Content Area */}
-          <div className="lg:col-span-3">
-             {activeTab === 'overview' && (
-               <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
-                  <div className="bg-white rounded-[40px] p-10 shadow-xl shadow-green-50/40 border border-white ring-1 ring-gray-50 bg-gradient-to-br from-white to-green-50/30">
-                    <div className="max-w-3xl">
-                      <h2 className="text-3xl font-black text-gray-900 mb-4">Bem-vindo à UmbuLab</h2>
-                      <p className="text-gray-600 leading-relaxed text-lg">
-                        Você está em sua área administrativa. <br />
-                        Aqui você pode acompanhar o andamento do seu projeto <span className="text-green-700 font-bold">{selectedProject?.project_name}</span>, visualizar atualizações e manter contato com nossa equipe sempre que necessário.
-                      </p>
+      <div className="max-w-7xl mx-auto px-5 sm:px-7 py-12 grid grid-cols-1 lg:grid-cols-4 gap-10">
+        {/* Main Content Area */}
+        <div className="lg:col-span-3">
+          {activeTab === 'overview' && (
+            <div className="space-y-10 animate-in fade-in duration-500">
+              <div className="border-t border-[#002776] pt-6">
+                <p className={eyebrow}>Bem-vindo</p>
+                <h2 className={`${sectionTitle} text-4xl mt-2`}>O seu projeto, <em className="text-[#009C3B]">passo a passo.</em></h2>
+                <p className="text-[#3A4A66] leading-relaxed text-lg mt-4 max-w-3xl">
+                  Aqui acompanha o andamento de <strong className="text-[#002776]">{selectedProject?.project_name}</strong>, vê as atualizações e fala com a nossa equipa sempre que precisar.
+                </p>
+              </div>
+
+              <div className={`${panel} grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#D6DCE8]`}>
+                <div className="p-7 space-y-2">
+                  <p className={eyebrow}>Responsável UmbuLab</p>
+                  <p className="text-lg font-semibold">Equipa de desenvolvimento</p>
+                  <p className="flex items-center gap-2 text-sm text-[#006B29]">
+                    <CheckCircle2 size={14} /> Ativa no projeto
+                  </p>
+                </div>
+                <div className="p-7 space-y-2">
+                  <p className={eyebrow}>Última atividade</p>
+                  <p className="text-lg font-semibold">
+                    {selectedProject!.updated_at ? new Date(selectedProject!.updated_at).toLocaleDateString() : 'Não registada'}
+                  </p>
+                </div>
+                <div className="p-7 space-y-3">
+                  <div className="flex justify-between items-end">
+                    <p className={eyebrow}>Conclusão</p>
+                    <span className="font-display text-4xl text-[#002776] leading-none">{selectedProject!.progress_percentage}%</span>
+                  </div>
+                  <div className="w-full bg-[#E4E8F0] h-2 overflow-hidden">
+                    <div
+                      className="h-full bg-[#009C3B] transition-all duration-1000"
+                      style={{ width: `${selectedProject!.progress_percentage}%` }}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                <div className={`${panel} p-7`}>
+                  <div className="flex items-center gap-3 mb-5">
+                    <Calendar size={20} className="text-[#009C3B]" />
+                    <h3 className={`${sectionTitle} text-2xl`}>Prazos e datas</h3>
+                  </div>
+                  <dl className="divide-y divide-[#D6DCE8]">
+                    <div className="flex justify-between py-3">
+                      <dt className="text-[#5A6A86]">Contratação</dt>
+                      <dd className="font-semibold">{new Date(selectedProject!.created_at).toLocaleDateString()}</dd>
                     </div>
-                  </div>
-
-                  <div className="bg-white rounded-[40px] p-10 shadow-xl shadow-green-50/40 border border-white ring-1 ring-gray-50">
-                    <h3 className="text-xl font-black text-gray-900 mb-8 border-b border-gray-50 pb-6 uppercase tracking-widest text-[10px] text-gray-400">Resumo Operacional</h3>
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-12">
-                       <div className="space-y-2">
-                          <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest italic">Responsável UmbuLab</p>
-                          <p className="text-lg font-bold text-gray-900">Equipe de Desenvolvimento</p>
-                          <div className="flex items-center gap-2 text-sm text-green-700 font-medium bg-green-50 px-3 py-1 rounded-full w-fit">
-                             <CheckCircle2 size={14} /> Ativo no Projeto
-                          </div>
-                       </div>
-                       <div className="space-y-2 border-l border-gray-50 pl-12">
-                          <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest italic">Última Atividade</p>
-                          <p className="text-lg font-bold text-gray-900">
-                             {selectedProject!.updated_at ? new Date(selectedProject!.updated_at).toLocaleDateString() : 'Não registrado'}
-                          </p>
-                          <p className="text-xs text-gray-400 font-medium">Sincronizado com servidor central</p>
-                       </div>
-                       <div className="space-y-4 border-l border-gray-50 pl-12">
-                          <div className="flex justify-between items-end mb-1">
-                            <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest italic">Conclusão Total</span>
-                            <span className="text-2xl font-black text-gray-900">{selectedProject!.progress_percentage}%</span>
-                          </div>
-                          <div className="w-full bg-gray-50 h-3 rounded-full overflow-hidden border border-gray-100">
-                            <div 
-                              className="h-full bg-gradient-to-r from-green-700 to-green-500 rounded-full transition-all duration-1000"
-                              style={{ width: `${selectedProject!.progress_percentage}%` }}
-                            />
-                          </div>
-                       </div>
+                    <div className="flex justify-between py-3">
+                      <dt className="text-[#5A6A86]">Início de produção</dt>
+                      <dd className="font-semibold">{selectedProject!.start_date ? new Date(selectedProject!.start_date).toLocaleDateString() : 'Pendente'}</dd>
                     </div>
+                    <div className="flex justify-between items-center py-3">
+                      <dt className="text-[#5A6A86]">Entrega estimada</dt>
+                      <dd className="font-semibold bg-[#FFDF00] text-[#0A1F44] px-2.5 py-0.5">
+                        {selectedProject!.end_date ? new Date(selectedProject!.end_date).toLocaleDateString() : 'A definir'}
+                      </dd>
+                    </div>
+                  </dl>
+                </div>
+
+                <div className={`${panel} p-7`}>
+                  <div className="flex items-center gap-3 mb-5">
+                    <HistoryIcon size={20} className="text-[#009C3B]" />
+                    <h3 className={`${sectionTitle} text-2xl`}>Histórico recente</h3>
                   </div>
+                  <p className="text-[#5A6A86] py-8 text-center border border-dashed border-[#C2CADA]">
+                    A linha do tempo aparece aqui à medida que o projeto avança.
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                     <div className="bg-white rounded-[40px] p-10 shadow-xl shadow-green-50/40 border border-white ring-1 ring-gray-50">
-                        <div className="flex items-center gap-4 mb-8">
-                           <div className="w-12 h-12 bg-green-50 rounded-2xl flex items-center justify-center text-green-700 shadow-inner">
-                              <Calendar size={24} />
-                           </div>
-                           <h4 className="text-lg font-black text-gray-900">Prazos e Datas</h4>
-                        </div>
-                        <div className="space-y-6">
-                           <div className="flex justify-between items-center py-4 border-b border-gray-50">
-                              <span className="text-sm font-bold text-gray-400">Contratação</span>
-                              <span className="text-sm font-black text-gray-700">{new Date(selectedProject!.created_at).toLocaleDateString()}</span>
-                           </div>
-                           <div className="flex justify-between items-center py-4 border-b border-gray-50">
-                              <span className="text-sm font-bold text-gray-400">Início de Produção</span>
-                              <span className="text-sm font-black text-gray-700">{selectedProject!.start_date ? new Date(selectedProject!.start_date).toLocaleDateString() : 'Pendente'}</span>
-                           </div>
-                           <div className="flex justify-between items-center py-4">
-                              <span className="text-sm font-bold text-gray-400">Entrega Estimada</span>
-                              <span className="text-sm font-black text-green-700 bg-green-50 px-3 py-1 rounded-lg">
-                                {selectedProject!.end_date ? new Date(selectedProject!.end_date).toLocaleDateString() : 'A definir'}
-                              </span>
-                           </div>
-                        </div>
-                     </div>
+          {activeTab === 'progress' && (
+            <div className="animate-in fade-in duration-500">
+              <div className="border-t border-[#002776] pt-6 mb-8">
+                <p className={eyebrow}>Andamento</p>
+                <h2 className={`${sectionTitle} text-4xl mt-2`}>Etapas do <em className="text-[#009C3B]">projeto.</em></h2>
+                <p className="text-[#3A4A66] mt-2">Acompanhe cada etapa da entrega.</p>
+              </div>
 
-                     <div className="bg-white rounded-[40px] p-10 shadow-xl shadow-green-50/40 border border-white ring-1 ring-gray-50 relative overflow-hidden group">
-                        <div className="flex items-center gap-4 mb-8">
-                           <div className="w-12 h-12 bg-gray-50 rounded-2xl flex items-center justify-center text-gray-400">
-                              <HistoryIcon size={24} />
-                           </div>
-                           <h4 className="text-lg font-black text-gray-900">Histórico Recente</h4>
-                        </div>
-                        <div className="space-y-4">
-                           <p className="text-gray-400 text-sm italic py-8 text-center bg-gray-50 rounded-3xl border-2 border-dashed border-gray-100 font-medium">
-                              Sua linha do tempo aparecerá aqui conforme o projeto evolui.
-                           </p>
-                        </div>
-                        <div className="absolute top-0 right-0 p-8 text-[60px] font-black text-gray-50 select-none -z-10 opacity-40 group-hover:scale-110 transition-transform">PROJECT</div>
-                     </div>
-                  </div>
-               </div>
-             )}
-
-             {activeTab === 'progress' && (
-               <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-                 <div className="bg-white rounded-[40px] p-10 shadow-xl shadow-green-50/40 border border-white ring-1 ring-gray-50 overflow-hidden">
-                    <div className="flex justify-between items-center mb-10">
+              {selectedProject!.steps.length === 0 ? (
+                <div className="text-center py-16 border border-dashed border-[#C2CADA]">
+                  <Clock className="mx-auto text-[#009C3B] mb-3" size={32} />
+                  <p className="text-[#5A6A86]">A equipa ainda está a definir as etapas.</p>
+                </div>
+              ) : (
+                <ol className="divide-y divide-[#D6DCE8] border-y border-[#D6DCE8]">
+                  {selectedProject!.steps.map((step, index) => (
+                    <li key={step.id} className="grid grid-cols-[auto_1fr] gap-5 py-7">
+                      <div className={`w-11 h-11 flex items-center justify-center ${step.is_completed ? 'bg-[#009C3B] text-white' : 'border border-[#C2CADA] text-[#5A6A86]'}`}>
+                        {step.is_completed ? <CheckCircle2 size={20} /> : <span className="font-display text-xl">{index + 1}</span>}
+                      </div>
                       <div>
-                        <h3 className="text-2xl font-black text-gray-900">Lifecycle do Projeto</h3>
-                        <p className="text-gray-400 font-medium mt-1">Acompanhe cada etapa da entrega em tempo real.</p>
+                        <div className="flex flex-wrap justify-between items-start gap-2 mb-1">
+                          <h3 className={`font-display !font-normal text-2xl tracking-normal ${step.is_completed ? '!text-[#5A6A86]' : '!text-[#002776]'}`}>
+                            {step.title}
+                          </h3>
+                          {step.completed_at && (
+                            <span className="text-[12px] font-semibold text-[#006B29] bg-[#E6F5EC] px-2 py-0.5">
+                              Concluída em {new Date(step.completed_at).toLocaleDateString()}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[#3A4A66] leading-relaxed">{step.description || 'Sem descrição detalhada para esta etapa.'}</p>
+
+                        {step.file_url && (
+                          <a
+                            href={fileUrl(step.file_url)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="mt-4 inline-flex items-center gap-3 border border-[#002776] px-4 py-2.5 text-[#002776] hover:bg-[#002776] hover:text-white transition-colors"
+                          >
+                            <Download size={16} />
+                            <span className="text-sm font-semibold">Entregável da etapa</span>
+                          </a>
+                        )}
                       </div>
-                      <div className="flex -space-x-3">
-                        {[1,2,3,4].map(i => (
-                          <div key={i} className="w-10 h-10 bg-gray-100 border-2 border-white rounded-full flex items-center justify-center text-[10px] font-black">{i}</div>
-                        ))}
-                      </div>
-                    </div>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </div>
+          )}
 
-                    <div className="relative space-y-4">
-                      {selectedProject!.steps.length === 0 ? (
-                        <div className="text-center py-20 bg-gray-50 rounded-[30px] border-2 border-dashed border-gray-100">
-                           <Clock className="mx-auto text-gray-300 mb-4" size={40} />
-                           <p className="text-gray-400 font-bold uppercase tracking-widest text-xs italic">Aguardando definição das etapas pela equipe</p>
-                        </div>
-                      ) : (
-                        <div className="space-y-6">
-                           {selectedProject!.steps.map((step, index) => (
-                             <div 
-                              key={step.id} 
-                              className={`flex gap-6 p-8 rounded-3xl border transition-all ${step.is_completed ? 'bg-green-50/30 border-green-100 opacity-80' : 'bg-white border-gray-100 shadow-sm'}`}
-                             >
-                                <div className="flex flex-col items-center gap-2">
-                                   <div className={`w-12 h-12 rounded-2xl flex items-center justify-center shadow-lg transition-all ${step.is_completed ? 'bg-green-500 text-zinc-900 dark:text-white' : 'bg-white text-gray-200 border border-gray-100'}`}>
-                                      {step.is_completed ? <CheckCircle2 size={24} /> : <Circle size={24} />}
-                                   </div>
-                                   {index < selectedProject!.steps.length - 1 && (
-                                     <div className={`w-0.5 h-full ${step.is_completed ? 'bg-green-200' : 'bg-gray-100'}`} />
-                                   )}
-                                </div>
-                                <div className="flex-1 pt-1">
-                                   <div className="flex justify-between items-start mb-2">
-                                      <h4 className={`text-xl font-bold ${step.is_completed ? 'text-gray-500' : 'text-gray-900'}`}>{step.title}</h4>
-                                      {step.completed_at && (
-                                        <span className="text-[10px] font-black text-green-600 bg-green-100 px-2 py-1 rounded italic">Finalizado: {new Date(step.completed_at).toLocaleDateString()}</span>
-                                      )}
-                                   </div>
-                                   <p className="text-gray-400 text-sm leading-relaxed mb-4">{step.description || 'Nenhuma descrição detalhada para esta etapa.'}</p>
-                                   
-                                   {step.file_url && (
-                                     <div className="flex items-center gap-3 bg-white p-3 rounded-2xl border border-gray-100 w-fit group cursor-pointer hover:border-green-200 transition-all">
-                                        <div className="w-10 h-10 bg-gray-50 rounded-xl flex items-center justify-center text-gray-400 group-hover:text-green-700 transition-colors">
-                                          <Download size={18} />
-                                        </div>
-                                        <div>
-                                          <p className="text-xs font-black text-gray-700 uppercase tracking-tighter">Entregável da Etapa</p>
-                                          <a 
-                                            href={`${import.meta.env.VITE_SUPABASE_URL}/storage/v1/object/public/project-attachments/${step.file_url}`}
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            className="text-[10px] text-green-700 font-bold hover:underline"
-                                          >
-                                            Ver Documentação Completa
-                                          </a>
-                                        </div>
-                                     </div>
-                                   )}
-                                </div>
-                             </div>
-                           ))}
-                        </div>
-                      )}
-                    </div>
-                 </div>
-               </div>
-             )}
-
-             {activeTab === 'messages' && (
-               <div className="bg-white rounded-[40px] shadow-xl shadow-green-50/40 border border-white ring-1 ring-gray-50 flex flex-col h-[70vh] animate-in fade-in zoom-in-95 duration-500 overflow-hidden">
-                  <div className="p-8 border-b border-gray-50 flex justify-between items-center bg-gray-50/50">
-                     <div className="flex items-center gap-4">
-                        <div className="w-12 h-12 bg-white rounded-2xl flex items-center justify-center text-green-700 shadow-xl shadow-green-50/40 border border-white ring-1 ring-gray-50">
-                           <MessageSquare size={24} />
-                        </div>
-                        <div>
-                           <h3 className="text-lg font-black text-gray-900">Timeline de Comunicação</h3>
-                           <p className="text-xs text-gray-400 font-medium">As mensagens são monitoradas pela equipe UmbuLab</p>
-                        </div>
-                     </div>
-                     <div className="flex items-center gap-2">
-                        <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse" />
-                        <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Servidor Online</span>
-                     </div>
+          {activeTab === 'messages' && (
+            <div className={`${panel} flex flex-col h-[70vh] animate-in fade-in duration-500 overflow-hidden`}>
+              <div className="px-6 py-5 border-b border-[#D6DCE8] flex items-center justify-between bg-[#F3F6FB]">
+                <div className="flex items-center gap-3">
+                  <MessageSquare size={20} className="text-[#009C3B]" />
+                  <div>
+                    <h3 className={`${sectionTitle} text-2xl`}>Mensagens</h3>
+                    <p className="text-[13px] text-[#5A6A86]">Conversa com a equipa UmbuLab sobre este projeto</p>
                   </div>
+                </div>
+              </div>
 
-                  <div className="flex-1 overflow-y-auto p-10 space-y-8 scrollbar-hide">
-                    {selectedProject!.messages.length === 0 ? (
-                      <div className="h-full flex flex-col items-center justify-center text-center opacity-40">
-                         <div className="w-20 h-20 bg-gray-100 rounded-[30px] border-2 border-dashed border-gray-200 mb-6" />
-                         <p className="text-xs font-black uppercase tracking-widest">Nenhuma conversa iniciada</p>
-                      </div>
-                    ) : (
-                      selectedProject!.messages.map((message) => {
-                        const isMe = message.sender_id === user?.id;
-                        return (
-                          <div key={message.id} className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}>
-                             <div className={`max-w-[80%] ${isMe ? 'items-end' : 'items-start'} flex flex-col gap-2`}>
-                                <div className={`p-6 rounded-[30px] shadow-sm ${isMe ? 'bg-gray-900 text-zinc-900 dark:text-white rounded-tr-none' : 'bg-gray-50 text-gray-800 rounded-tl-none border border-gray-100'}`}>
-                                   <p className="text-sm leading-relaxed font-medium">{message.message}</p>
-                                   {(message as any).payload?.type === 'attachment' && (
-                                     <div className="mt-4 p-4 bg-black/10 rounded-2xl flex items-center gap-3 backdrop-blur-sm">
-                                        <File size={16} className="text-zinc-900 dark:text-white/50" />
-                                        <a 
-                                          href={`${import.meta.env.VITE_SUPABASE_URL}/storage/v1/object/public/project-attachments/${(message as any).payload.file_url}`}
-                                          target="_blank"
-                                          rel="noopener noreferrer"
-                                          className="text-xs font-black text-zinc-900 dark:text-white hover:underline truncate"
-                                        >
-                                          Abrir Anexo
-                                        </a>
-                                     </div>
-                                   )}
-                                </div>
-                                <div className="flex items-center gap-2 px-2">
-                                  {!isMe && <span className="text-[10px] font-black text-green-700 uppercase tracking-tighter">{message.sender_name}</span>}
-                                  <span className="text-[9px] text-gray-300 font-bold">{new Date(message.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                                </div>
-                             </div>
-                          </div>
-                        );
-                      })
-                    )}
+              <div className="flex-1 overflow-y-auto p-6 sm:p-8 space-y-6 scrollbar-hide">
+                {selectedProject!.messages.length === 0 ? (
+                  <div className="h-full flex flex-col items-center justify-center text-center text-[#5A6A86]">
+                    <span aria-hidden="true" className="font-display text-5xl text-[#009C3B] mb-3">✺</span>
+                    <p>Ainda não há mensagens. Escreva a primeira abaixo.</p>
                   </div>
- 
-                  <div className="p-8 border-t border-gray-50 bg-white">
-                     <div className="flex gap-4 items-center bg-gray-50 p-2 rounded-[30px] border border-gray-100 focus-within:border-green-200 transition-all focus-within:shadow-xl focus-within:shadow-green-50/50">
-                        <label className="p-4 text-gray-400 hover:text-green-700 cursor-pointer transition-all active:scale-90">
-                           <Paperclip size={20} />
-                           <input type="file" className="hidden" onChange={handleFileUpload} disabled={uploadingFile} />
-                        </label>
-                        <input
-                          type="text"
-                          value={newMessage}
-                          onChange={(e) => setNewMessage(e.target.value)}
-                          onKeyPress={(e) => e.key === 'Enter' && sendMessage()}
-                          placeholder="Digite aqui..."
-                          className="flex-1 bg-transparent border-none focus:ring-0 text-sm font-bold text-gray-700 placeholder-gray-300"
-                        />
-                        <button 
-                          onClick={sendMessage}
-                          disabled={sendingMessage || !newMessage.trim()}
-                          className="w-14 h-14 bg-gray-900 text-zinc-900 dark:text-white rounded-2xl flex items-center justify-center hover:bg-green-700 shadow-lg shadow-gray-200 hover:shadow-green-200 transition-all active:scale-90 disabled:opacity-20"
-                        >
-                          <Send size={18} />
-                        </button>
-                     </div>
-                  </div>
-               </div>
-             )}
-
-             {activeTab === 'files' && (
-               <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
-                  <div className="bg-white rounded-[40px] p-10 shadow-xl shadow-green-50/40 border border-white ring-1 ring-gray-50">
-                     <div className="flex justify-between items-center mb-10">
-                        <div>
-                          <h3 className="text-2xl font-black text-gray-900">Central de Documentos</h3>
-                          <p className="text-gray-400 font-medium mt-1">Todos os arquivos compartilhados no projeto.</p>
-                        </div>
-                        <div className="bg-gray-50 px-4 py-2 rounded-xl text-xs font-bold text-gray-400 flex items-center gap-2">
-                           <FolderOpen size={16} /> FOLDER: cloud_storage/{selectedProject!.id.slice(0, 8)}/
-                        </div>
-                     </div>
-
-                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        {[
-                          ...selectedProject!.messages.filter(m => (m as any).payload?.type === 'attachment').map(m => ({ 
-                            name: m.message.replace('[Anexo: ', '').replace(']', ''), 
-                            url: (m as any).payload.file_url,
-                            date: m.created_at,
-                            source: 'Mensagem'
-                          })),
-                          ...selectedProject!.steps.filter(s => s.file_url).map(s => ({
-                            name: `Entrega: ${s.title}`,
-                            url: s.file_url!,
-                            date: s.completed_at || s.created_at,
-                            source: 'Andamento'
-                          }))
-                        ].sort((a,b) => new Date(b.date).getTime() - new Date(a.date).getTime()).map((file, idx) => (
-                           <div key={idx} className="flex items-center justify-between p-6 bg-white border border-gray-100 rounded-[30px] group hover:border-green-200 hover:bg-green-50/10 transition-all shadow-sm">
-                              <div className="flex items-center gap-4">
-                                 <div className="w-14 h-14 bg-gray-50 rounded-2xl flex items-center justify-center text-gray-400 group-hover:bg-green-100 group-hover:text-green-700 transition-all shadow-inner">
-                                    <FileText size={28} />
-                                 </div>
-                                 <div className="max-w-[150px] md:max-w-xs">
-                                    <p className="text-sm font-black text-gray-900 truncate uppercase tracking-tighter">{file.name}</p>
-                                    <div className="flex items-center gap-2 mt-1">
-                                       <span className="text-[10px] font-bold text-gray-400 italic">{new Date(file.date).toLocaleDateString()}</span>
-                                       <span className="w-1 h-1 bg-gray-200 rounded-full" />
-                                       <span className="text-[10px] font-black text-green-700 bg-green-50 px-2 py-0.5 rounded uppercase tracking-widest">{file.source}</span>
-                                    </div>
-                                 </div>
-                              </div>
-                              <a 
-                                href={`${import.meta.env.VITE_SUPABASE_URL}/storage/v1/object/public/project-attachments/${file.url}`}
+                ) : (
+                  selectedProject!.messages.map((message) => {
+                    const isMe = message.sender_id === user?.id;
+                    return (
+                      <div key={message.id} className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}>
+                        <div className={`max-w-[80%] ${isMe ? 'items-end' : 'items-start'} flex flex-col gap-1.5`}>
+                          <div className={`px-5 py-4 ${isMe ? 'bg-[#002776] text-white' : 'bg-[#F3F6FB] text-[#0A1F44] border-l-[3px] border-[#009C3B]'}`}>
+                            <p className="text-[15px] leading-relaxed">{message.message}</p>
+                            {(message as any).payload?.type === 'attachment' && (
+                              <a
+                                href={fileUrl((message as any).payload.file_url)}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="w-12 h-12 bg-white border border-gray-200 rounded-2xl flex items-center justify-center text-gray-400 hover:text-green-700 hover:border-green-200 hover:shadow-lg transition-all active:scale-90"
+                                className={`mt-3 inline-flex items-center gap-2 text-sm font-semibold underline underline-offset-4 ${isMe ? 'text-[#FFDF00]' : 'text-[#002776]'}`}
                               >
-                                <Download size={20} />
+                                <File size={14} />
+                                Abrir anexo
                               </a>
-                           </div>
-                        ))}
-                        {selectedProject!.messages.filter(m => (m as any).payload?.type === 'attachment').length === 0 && 
-                         selectedProject!.steps.filter(s => s.file_url).length === 0 && (
-                          <div className="col-span-full py-20 bg-gray-50 rounded-[40px] border-2 border-dashed border-gray-100 text-center">
-                             <FileText className="mx-auto text-gray-200 mb-4" size={48} />
-                             <p className="text-sm font-black text-gray-300 uppercase tracking-widest">Nenhum documento arquivado ainda</p>
+                            )}
                           </div>
-                        )}
-                     </div>
-                  </div>
-               </div>
-             )}
-
-             {activeTab === 'finance' && (
-               <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
-                  <div className="bg-white rounded-[40px] p-10 shadow-xl shadow-green-50/40 border border-white ring-1 ring-gray-50 overflow-hidden relative">
-                     <div className="flex justify-between items-start mb-12">
-                        <div>
-                          <h3 className="text-2xl font-black text-gray-900">Demonstrativo Financeiro</h3>
-                          <p className="text-gray-400 font-medium mt-1">Informações sobre investimentos e pagamentos do projeto.</p>
+                          <div className="flex items-center gap-2 px-1 text-[12px]">
+                            {!isMe && <span className="font-semibold text-[#006B29]">{message.sender_name}</span>}
+                            <span className="text-[#5A6A86]">{new Date(message.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                          </div>
                         </div>
-                        <div className={`px-4 py-2 rounded-2xl text-xs font-black uppercase tracking-widest shadow-xl shadow-green-50 ${
-                          selectedProject!.payment_status === 'paid' ? 'bg-green-600 text-zinc-900 dark:text-white' : 
-                          selectedProject!.payment_status === 'pending' ? 'bg-orange-500 text-zinc-900 dark:text-white' : 'bg-green-700 text-zinc-900 dark:text-white'
-                        }`}>
-                           {selectedProject!.payment_status === 'paid' ? 'QUITADO' : 
-                            selectedProject!.payment_status === 'pending' ? 'AGUARDANDO' : 'EM DIA'}
-                        </div>
-                     </div>
-
-                     <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mb-12">
-                        <div className="bg-gray-900 rounded-[35px] p-8 text-zinc-900 dark:text-white shadow-2xl shadow-gray-200 relative overflow-hidden">
-                           <DollarSign className="absolute -bottom-4 -right-4 text-zinc-900 dark:text-white/5 opacity-40" size={160} />
-                           <p className="text-xs font-black text-zinc-900 dark:text-white/40 uppercase tracking-[0.2em] mb-2 font-mono italic">Valor Total Contratado</p>
-                           <h4 className="text-5xl font-black tracking-tighter">
-                             {selectedProject!.total_value ? `R$ ${selectedProject!.total_value.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}` : 'R$ ---'}
-                           </h4>
-                           <p className="mt-6 text-xs text-zinc-900 dark:text-white/60 font-medium leading-relaxed">Este valor engloba todos os serviços acordados.</p>
-                        </div>
-                        <div className="bg-green-50 rounded-[35px] p-8 border border-green-100 flex flex-col justify-between">
-                            <div>
-                               <p className="text-[10px] font-black text-green-500 uppercase tracking-widest mb-1">Status Base</p>
-                               <h4 className="text-2xl font-black text-green-900">Operação Financeira Ativa</h4>
-                            </div>
-                            <div className="mt-8">
-                               <div className="flex justify-between text-xs font-bold text-green-700 mb-2">
-                                  <span>Comprometimento do Plano</span>
-                                  <span>100%</span>
-                                </div>
-                               <div className="w-full bg-white h-2 rounded-full overflow-hidden">
-                                  <div className="w-full h-full bg-green-700 rounded-full" />
-                               </div>
-                            </div>
-                        </div>
-                     </div>
-
-                     <div className="bg-gray-50/50 p-8 rounded-[35px] border border-gray-100">
-                        <div className="flex items-center gap-3 mb-6">
-                           <HistoryIcon size={18} className="text-gray-400" />
-                           <h5 className="text-sm font-black text-gray-900 tracking-widest uppercase">Notas do Consultor</h5>
-                        </div>
-                        <p className="text-gray-500 text-sm leading-relaxed italic pr-8">
-                          "Os dados financeiros são informativos e refletem o status atual do seu contrato em nosso backoffice. Para emissão de notas fiscais ou boletos, favor solicitar através da aba Mensagens."
-                        </p>
-                     </div>
-                  </div>
-               </div>
-             )}
-          </div>
-
-          <div className="lg:col-span-1 space-y-6">
-             <div className="bg-white rounded-3xl p-8 border border-gray-100 shadow-sm">
-                <h4 className="text-sm font-black text-gray-900 uppercase tracking-widest mb-6">Informações Rápidas</h4>
-                <div className="space-y-6">
-                   <div className="flex gap-4">
-                      <div className="w-2 h-2 bg-green-700 rounded-full mt-1.5" />
-                      <div>
-                        <p className="text-xs font-black text-gray-900 uppercase tracking-tighter">Segurança</p>
-                        <p className="text-xs text-gray-400 font-medium">Todos os anexos são protegidos por criptografia ponta-a-ponta.</p>
                       </div>
-                   </div>
-                   <div className="flex gap-4">
-                      <div className="w-2 h-2 bg-green-500 rounded-full mt-1.5" />
-                      <div>
-                        <p className="text-xs font-black text-gray-900 uppercase tracking-tighter">Suporte VIP</p>
-                        <p className="text-xs text-gray-400 font-medium">Respostas em até 4h durante horário comercial (Brasil).</p>
-                      </div>
-                   </div>
+                    );
+                  })
+                )}
+              </div>
+
+              <div className="p-4 sm:p-5 border-t border-[#D6DCE8] bg-white">
+                <div className="flex gap-2 items-center border-b-2 border-[#002776] focus-within:border-[#009C3B] transition-colors">
+                  <label className="p-3 text-[#5A6A86] hover:text-[#002776] cursor-pointer transition-colors" title="Anexar ficheiro">
+                    {uploadingFile ? <Clock size={20} className="animate-spin" /> : <Paperclip size={20} />}
+                    <input type="file" className="hidden" onChange={handleFileUpload} disabled={uploadingFile} />
+                  </label>
+                  <input
+                    type="text"
+                    value={newMessage}
+                    onChange={(e) => setNewMessage(e.target.value)}
+                    onKeyPress={(e) => e.key === 'Enter' && sendMessage()}
+                    placeholder="Escreva a sua mensagem…"
+                    className="flex-1 bg-transparent border-none focus:ring-0 focus:outline-none text-[15px] !text-[#0A1F44] placeholder-[#8A97AE] py-3"
+                  />
+                  <button
+                    type="button"
+                    onClick={sendMessage}
+                    disabled={sendingMessage || !newMessage.trim()}
+                    aria-label="Enviar mensagem"
+                    className="w-11 h-11 mb-1 bg-[#002776] text-white flex items-center justify-center hover:bg-[#009C3B] transition-colors disabled:opacity-30"
+                  >
+                    <Send size={16} />
+                  </button>
                 </div>
-             </div>
+              </div>
+            </div>
+          )}
 
-             <div className="bg-gradient-to-br from-green-700 to-green-900 rounded-3xl p-8 text-zinc-900 dark:text-white shadow-xl shadow-green-100">
-                <Plus size={32} className="mb-6 opacity-40" />
-                <h4 className="text-xl font-bold mb-2">Novo Serviço?</h4>
-                <p className="text-green-100 text-sm leading-relaxed mb-6 font-medium">Precisa de algo extra para seu projeto? Solicite um novo orçamento agora mesmo.</p>
-                <a 
-                  href="/contact"
-                  className="block w-full py-4 bg-white text-green-700 text-center rounded-2xl font-bold hover:bg-green-50 transition-all active:scale-95 shadow-lg"
-                >
-                  Contratar Agora
-                </a>
-             </div>
+          {activeTab === 'files' && (
+            <div className="animate-in fade-in duration-500">
+              <div className="border-t border-[#002776] pt-6 mb-8 flex flex-wrap justify-between items-end gap-4">
+                <div>
+                  <p className={eyebrow}>Arquivos</p>
+                  <h2 className={`${sectionTitle} text-4xl mt-2`}>Documentos <em className="text-[#009C3B]">do projeto.</em></h2>
+                  <p className="text-[#3A4A66] mt-2">Todos os ficheiros partilhados no projeto.</p>
+                </div>
+                <span className="text-[13px] text-[#5A6A86] flex items-center gap-2">
+                  <FolderOpen size={15} /> {allFiles.length} {allFiles.length === 1 ? 'ficheiro' : 'ficheiros'}
+                </span>
+              </div>
 
-             {clientDiagnostics.length > 0 && (
-               <div className="bg-white rounded-3xl p-8 border border-gray-100 shadow-sm space-y-4">
-                 <h4 className="text-sm font-black text-gray-900 uppercase tracking-widest">
-                   Diagnósticos Digitais UmbuLab
-                 </h4>
-                 <div className="space-y-3">
-                   {clientDiagnostics.map((d) => (
-                     <div
-                       key={d.order_id}
-                       className="rounded-2xl border border-gray-100 bg-gray-50 p-4 space-y-1.5"
-                     >
-                       <div className="flex items-center justify-between text-xs font-bold text-gray-900">
-                         <span>{d.order_code || d.company}</span>
-                         <span className="px-2 py-0.5 rounded-full bg-green-100 text-green-800">
-                           {d.delivery_status === 'approved_and_delivered'
-                             ? 'Entregue'
-                             : 'Em Revisão Humana'}
-                         </span>
-                       </div>
-                       {d.approved_summary ? (
-                         <p className="text-xs text-gray-600 whitespace-pre-line">
-                           {d.approved_summary}
-                         </p>
-                       ) : (
-                         <p className="text-xs text-gray-500">
-                           O diagnóstico está em preparação/revisão pela equipa UmbuLab.
-                         </p>
-                       )}
-                     </div>
-                   ))}
-                 </div>
-               </div>
-             )}
+              {allFiles.length === 0 ? (
+                <div className="py-16 border border-dashed border-[#C2CADA] text-center">
+                  <FileText className="mx-auto text-[#009C3B] mb-3" size={32} />
+                  <p className="text-[#5A6A86]">Ainda não há documentos arquivados.</p>
+                </div>
+              ) : (
+                <ul className="divide-y divide-[#D6DCE8] border-y border-[#D6DCE8]">
+                  {allFiles.map((file, idx) => (
+                    <li key={idx} className="flex items-center justify-between gap-4 py-5 group">
+                      <div className="flex items-center gap-4 min-w-0">
+                        <FileText size={22} className="text-[#002776] shrink-0" />
+                        <div className="min-w-0">
+                          <p className="font-semibold truncate">{file.name}</p>
+                          <div className="flex items-center gap-2 mt-0.5 text-[12px]">
+                            <span className="text-[#5A6A86]">{new Date(file.date).toLocaleDateString()}</span>
+                            <span className="px-1.5 py-0.5 bg-[#FFDF00] text-[#0A1F44] font-semibold">{file.source}</span>
+                          </div>
+                        </div>
+                      </div>
+                      <a
+                        href={fileUrl(file.url)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={`Descarregar ${file.name}`}
+                        className="w-11 h-11 shrink-0 border border-[#002776] text-[#002776] flex items-center justify-center hover:bg-[#002776] hover:text-white transition-colors"
+                      >
+                        <Download size={18} />
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
 
-             <div className="bg-gray-50 border-2 border-dashed border-gray-200 rounded-3xl p-8 text-center opacity-60">
-                <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Acesso Cliente</p>
-                <p className="text-base font-black text-gray-900 mt-1">UMBULAB v2.0</p>
-             </div>
-          </div>
+          {activeTab === 'finance' && (
+            <div className="animate-in fade-in duration-500">
+              <div className="border-t border-[#002776] pt-6 mb-8 flex flex-wrap justify-between items-end gap-4">
+                <div>
+                  <p className={eyebrow}>Financeiro</p>
+                  <h2 className={`${sectionTitle} text-4xl mt-2`}>Resumo <em className="text-[#009C3B]">financeiro.</em></h2>
+                  <p className="text-[#3A4A66] mt-2">Valores e estado de pagamento do projeto.</p>
+                </div>
+                <span className={`px-3 py-1 text-[13px] font-semibold uppercase tracking-wide ${paymentChip}`}>
+                  {paymentLabel}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+                <div className="bg-[#002776] text-white p-8 relative overflow-hidden">
+                  <div aria-hidden="true" className="absolute -right-24 -bottom-24 w-48 h-48 rotate-45 border-2 border-[#FFDF00]/35" />
+                  <p className="text-[12px] uppercase tracking-[0.14em] text-white/70 mb-3">Valor total contratado</p>
+                  <p className="font-display text-5xl leading-none">
+                    {selectedProject!.total_value ? `R$ ${selectedProject!.total_value.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}` : 'R$ —'}
+                  </p>
+                  <p className="mt-6 text-sm text-white/80">Este valor engloba todos os serviços acordados.</p>
+                </div>
+                <div className="bg-[#E6F5EC] p-8 flex flex-col justify-between">
+                  <p className="text-[12px] uppercase tracking-[0.14em] text-[#006B29]">Estado do pagamento</p>
+                  <p className="font-display text-4xl text-[#002776] mt-3">{paymentLabel}</p>
+                  <p className="mt-6 text-sm text-[#3A4A66]">Faturas e recibos: peça pela aba Mensagens.</p>
+                </div>
+              </div>
+
+              <div className="border-l-[3px] border-[#FFDF00] bg-[#FFFBE0] p-6">
+                <div className="flex items-center gap-2 mb-2">
+                  <HistoryIcon size={16} className="text-[#002776]" />
+                  <h3 className="!text-[#002776] text-sm !font-semibold uppercase tracking-wide">Notas do consultor</h3>
+                </div>
+                <p className="text-[#3A4A66] text-sm leading-relaxed">
+                  Os dados financeiros são informativos e refletem o estado atual do seu contrato. Para emissão de notas fiscais ou boletos, peça através da aba Mensagens.
+                </p>
+              </div>
+            </div>
+          )}
         </div>
+
+        <aside className="lg:col-span-1 space-y-6">
+          <div className="border-t border-[#002776] pt-5">
+            <h3 className="!text-[#002776] text-[12px] !font-semibold uppercase tracking-[0.14em] mb-4">Informações rápidas</h3>
+            <div className="space-y-4">
+              <div className="flex gap-3">
+                <span className="w-2 h-2 bg-[#009C3B] mt-2 shrink-0" />
+                <div>
+                  <p className="text-sm font-semibold">Ficheiros do projeto</p>
+                  <p className="text-[13px] text-[#5A6A86]">Os anexos ficam guardados no espaço do seu projeto, junto às mensagens.</p>
+                </div>
+              </div>
+              <div className="flex gap-3">
+                <span className="w-2 h-2 bg-[#FFDF00] mt-2 shrink-0" />
+                <div>
+                  <p className="text-sm font-semibold">Suporte</p>
+                  <p className="text-[13px] text-[#5A6A86]">Respondemos pela aba Mensagens em horário comercial.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <a href="/contact" className="group block bg-[#009C3B] text-white p-7 hover:bg-[#008A34] transition-colors">
+            <p className="text-[12px] uppercase tracking-[0.14em] text-white/80">Novo serviço?</p>
+            <p className="font-display text-3xl leading-tight mt-3">
+              Precisa de <em className="text-[#FFDF00]">algo mais?</em>
+            </p>
+            <p className="text-sm text-white/85 mt-3">Peça um novo orçamento para o seu projeto.</p>
+            <span className="mt-5 inline-flex items-center gap-2 font-semibold">
+              Pedir orçamento <span className="group-hover:translate-x-1 transition-transform">→</span>
+            </span>
+          </a>
+
+          {clientDiagnostics.length > 0 && (
+            <div className="border-t border-[#002776] pt-5 space-y-4">
+              <h3 className="!text-[#002776] text-[12px] !font-semibold uppercase tracking-[0.14em]">
+                Diagnósticos Digitais UmbuLab
+              </h3>
+              <div className="space-y-3">
+                {clientDiagnostics.map((d) => (
+                  <div key={d.order_id} className="border border-[#D6DCE8] p-4 space-y-2">
+                    <div className="flex items-center justify-between gap-2 text-sm font-semibold">
+                      <span className="truncate">{d.order_code || d.company}</span>
+                      <span className={`px-2 py-0.5 text-[11px] shrink-0 ${d.delivery_status === 'approved_and_delivered' ? 'bg-[#009C3B] text-white' : 'bg-[#FFDF00] text-[#0A1F44]'}`}>
+                        {d.delivery_status === 'approved_and_delivered'
+                          ? 'Entregue'
+                          : 'Em revisão humana'}
+                      </span>
+                    </div>
+                    {d.approved_summary ? (
+                      <p className="text-[13px] text-[#3A4A66] whitespace-pre-line">
+                        {d.approved_summary}
+                      </p>
+                    ) : (
+                      <p className="text-[13px] text-[#5A6A86]">
+                        O diagnóstico está em preparação/revisão pela equipa UmbuLab.
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </aside>
       </div>
     </div>
   );
