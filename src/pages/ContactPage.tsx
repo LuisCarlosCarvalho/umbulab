@@ -43,6 +43,14 @@ export function ContactPage() {
     if (serviceParam) {
       setFormData(prev => ({ ...prev, service_type: serviceParam }));
     }
+    // Pedido de análise vindo da página inicial (?site=...): pré-preenche a mensagem.
+    const siteParam = (params.get('site') || '').trim().slice(0, 200);
+    if (siteParam) {
+      setFormData(prev => ({
+        ...prev,
+        message: prev.message || `Gostaria de uma análise do meu site: ${siteParam}`,
+      }));
+    }
   }, []);
 
   const loadServices = async () => {

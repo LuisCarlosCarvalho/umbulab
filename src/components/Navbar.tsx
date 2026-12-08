@@ -41,7 +41,13 @@ export function Navbar() {
 
   return (
     <nav className="fixed w-full top-0 z-[9999] px-4 pt-4 pointer-events-none">
-      <div className="max-w-7xl mx-auto glass-card border-white/10 bg-white dark:bg-[#121212]/80 backdrop-blur-xl px-6 py-3 pointer-events-auto">
+      <div className="relative overflow-hidden max-w-7xl mx-auto glass-card border-white/10 bg-white dark:bg-[#121212]/80 backdrop-blur-xl px-6 py-3 pointer-events-auto">
+        {/* Faixa com as cores do Brasil (verde, amarelo, azul) */}
+        <div aria-hidden="true" className="absolute inset-x-0 top-0 flex h-1">
+          <span className="flex-1 bg-[#009C3B]" />
+          <span className="flex-1 bg-[#FFDF00]" />
+          <span className="flex-1 bg-[#002776]" />
+        </div>
         <div className="flex justify-between h-12">
           <div className="flex items-center">
             <Link href="/" className="flex items-center">
