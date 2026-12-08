@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
-import { ShoppingCart, ExternalLink, Link as LinkIcon, AlertTriangle } from 'lucide-react';
+import { ArrowRight, Link as LinkIcon } from 'lucide-react';
+import { BrandPageHero, BrandNotice } from '../components/brand/BrandPageHero';
 import { supabase, MarketingProduct } from '../lib/supabase';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { showToast } from '../components/ui/Toast';
 import { LazyImage } from '../components/ui/LazyImage';
 
@@ -9,6 +10,7 @@ import { LazyImage } from '../components/ui/LazyImage';
 let globalInfoproductsCache: MarketingProduct[] | null = null;
 
 export function InfoproductsPage() {
+  const navigate = useNavigate();
   const [products, setProducts] = useState<MarketingProduct[]>(globalInfoproductsCache || []);
   const [loading, setLoading] = useState(!globalInfoproductsCache);
   const [errorStatus, setErrorStatus] = useState(false);
@@ -93,168 +95,123 @@ export function InfoproductsPage() {
     showToast('Link copiado com sucesso!', 'success');
   };
 
-  if (isSeoGestaoActive === false) {
-    return (
-      <div className="pt-32 pb-24 min-h-screen bg-transparent flex flex-col justify-center items-center text-center px-4 dot-pattern">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,_rgba(46,125,50,0.1),_transparent_50%)] pointer-events-none" />
-        <div className="max-w-md bg-white dark:bg-[#121212] p-10 rounded-3xl border border-black/5 dark:border-white/5 relative z-10 shadow-2xl animate-in fade-in slide-in-from-bottom-4 duration-700">
-          <AlertTriangle className="mx-auto text-amber-500 mb-6" size={56} />
-          <h3 className="text-2xl font-bold text-zinc-900 dark:text-white mb-2">SEO de Gestão Temporariamente Inativo</h3>
-          <p className="text-zinc-600 dark:text-neutral-400 mb-8">Esta funcionalidade está temporariamente indisponível. Volte mais tarde!</p>
-          <Link 
-            to="/"
-            className="btn btn-primary w-full justify-center"
-          >
-            Voltar para o Início
-          </Link>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className="min-h-screen py-20 px-4 sm:px-6 lg:px-8 bg-transparent dot-pattern">
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,_rgba(46,125,50,0.1),_transparent_50%)] pointer-events-none" />
+    <div className="font-tight bg-white text-[#0A1F44] overflow-hidden">
+      <BrandPageHero
+        labels={['(SEO de Gestão)', 'Brasil ↔ Portugal', <>Soluções<br />prontas</>, <>(SEO e gestão<br />digital)</>]}
+        title="SEO que"
+        highlight="trabalha por si."
+        subtitle="Soluções completas de SEO e gestão digital para impulsionar a sua presença online e os seus resultados."
+      />
 
-      <div className="max-w-7xl mx-auto relative z-10">
-        <div className="text-center mb-16 animate-in fade-in slide-in-from-top-4 duration-700">
-          <span className="text-xs font-extrabold uppercase tracking-widest text-green-400 bg-green-500/10 px-3 py-1.5 rounded-lg border border-green-500/20">
-            SOLUÇÕES PRONTAS
-          </span>
-          <h1 className="text-5xl font-black text-zinc-900 dark:text-white mt-6 mb-6 tracking-tight">SEO de Gestão</h1>
-          <p className="text-xl text-zinc-600 dark:text-neutral-400 max-w-3xl mx-auto leading-relaxed">
-            Soluções completas de SEO e gestão digital para impulsionar sua presença online e resultados.
-          </p>
+      <section className="px-5 sm:px-7 pt-16 pb-24">
+        <div className="flex items-baseline justify-between gap-6 mb-5 text-[13px]">
+          <p>(01) Soluções</p>
+          {!loading && !errorStatus && isSeoGestaoActive !== false ? <p className="opacity-70">({products.length})</p> : null}
         </div>
 
-        {errorStatus ? (
-          <div className="text-center py-20 bg-red-950/20 rounded-3xl border border-red-900/50 mt-12 mx-auto max-w-2xl">
-            <AlertTriangle className="mx-auto text-red-500 mb-4" size={48} />
-            <h3 className="text-xl font-bold text-zinc-900 dark:text-white mb-2">Erro de Conexão</h3>
-            <p className="text-zinc-600 dark:text-neutral-400 font-medium">Os dados demoraram muito para responder. Isso indica uma falha de rede ou no banco. Limpamos seu cache de sessão local.</p>
-            <button 
-              onClick={() => window.location.reload()}
-              className="mt-6 btn bg-red-700 hover:bg-red-800 text-zinc-900 dark:text-white font-bold transition-colors"
-            >
-              Tentar Novamente
-            </button>
-          </div>
+        {isSeoGestaoActive === false ? (
+          <BrandNotice
+            title="Temporariamente inativo"
+            text="O SEO de Gestão está temporariamente indisponível. Volte mais tarde!"
+            actionLabel="Voltar ao início"
+            onAction={() => navigate('/')}
+          />
+        ) : errorStatus ? (
+          <BrandNotice
+            title="Erro de ligação"
+            text="Os dados demoraram muito a responder. Pode ser uma falha de rede ou do servidor. Tente novamente daqui a pouco."
+            actionLabel="Tentar novamente"
+            onAction={() => window.location.reload()}
+          />
         ) : loading ? (
-          <div className="text-center py-12">
-            <div className="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-green-700"></div>
-            <p className="mt-4 text-zinc-600 dark:text-neutral-400">Carregando produtos...</p>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 border-t border-[#002776] pt-6">
+            {[...Array(3)].map((_, i) => (
+              <div key={i} className="animate-pulse">
+                <div className="aspect-video bg-[#002776]/10" />
+                <div className="h-7 bg-[#002776]/10 w-3/4 mt-5" />
+                <div className="h-4 bg-[#002776]/10 w-1/2 mt-3" />
+              </div>
+            ))}
           </div>
         ) : products.length === 0 ? (
-          <div className="text-center py-12 bg-white dark:bg-[#121212] rounded-3xl border border-black/5 dark:border-white/5 p-12">
-            <ShoppingCart size={64} className="mx-auto text-neutral-600 mb-6" />
-            <h3 className="text-2xl font-semibold text-zinc-900 dark:text-white mb-2">
-              Nenhum produto disponível no momento
-            </h3>
-            <p className="text-zinc-600 dark:text-neutral-400 max-w-md mx-auto">
-              Estamos preparando novas soluções de SEO e gestão para você. Fique atento às novidades!
-            </p>
-          </div>
+          <BrandNotice
+            title="Novidades a caminho"
+            text="Estamos a preparar novas soluções de SEO e gestão para si. Fique atento!"
+          />
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-            {products.map((product) => (
-              <div
-                key={product.id}
-                className="bg-white dark:bg-[#121212] border border-black/5 dark:border-white/5 rounded-2xl overflow-hidden flex flex-col group hover:border-green-600/35 hover:shadow-[0_0_30px_rgba(46,125,50,0.15)] transition-all duration-300 shadow-xl"
-              >
-                {/* Image Area */}
-                <div className="relative aspect-video bg-neutral-900 overflow-hidden border-b border-black/5 dark:border-white/5">
-                   {product.image_urls && product.image_urls.length > 0 ? (
-                    <LazyImage
-                      src={product.image_urls[0]}
-                      alt={product.title}
-                      wrapperClassName="w-full h-full"
-                      className="group-hover:scale-105 transition-transform duration-500 opacity-80"
-                    />
-                   ) : product.image_url ? (
-                    <LazyImage
-                      src={product.image_url}
-                      alt={product.title}
-                      wrapperClassName="w-full h-full"
-                      className="group-hover:scale-105 transition-transform duration-500 opacity-80"
-                    />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-green-950/20 to-neutral-900/50">
-                      <ShoppingCart size={48} className="text-green-500/20" />
-                    </div>
-                  )}
-                  
-                  {/* Overlay Actions */}
-                  <div className="absolute top-4 right-4 flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-14 border-t border-[#002776] pt-6">
+            {products.map((product) => {
+              const cover = product.image_urls && product.image_urls.length > 0 ? product.image_urls[0] : product.image_url;
+              return (
+                <article key={product.id} className="group flex flex-col gap-4">
+                  <div className="relative aspect-video overflow-hidden bg-[#002776]/10">
+                    {cover ? (
+                      <LazyImage
+                        src={cover}
+                        alt={product.title}
+                        wrapperClassName="w-full h-full"
+                        className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center bg-[#002776]">
+                        <span className="font-display text-6xl text-[#FFDF00]">✺</span>
+                      </div>
+                    )}
+                    <span className="absolute left-0 top-0 bg-[#FFDF00] text-[#002776] text-[12px] font-mono px-3 py-1.5">
+                      #{product.public_code}
+                    </span>
                     <button
+                      type="button"
                       onClick={(e) => {
                         e.preventDefault();
                         copyToClipboard(product.public_code);
                       }}
-                      className="bg-black/80 backdrop-blur text-zinc-700 dark:text-neutral-300 p-2 rounded-full hover:bg-neutral-800 hover:text-zinc-900 dark:text-white shadow-sm transition-colors border border-black/5 dark:border-white/5"
-                      title="Copiar Link"
+                      className="absolute right-3 top-3 bg-white/90 text-[#002776] p-2 hover:bg-[#002776] hover:text-white transition-colors"
+                      title="Copiar link"
+                      aria-label="Copiar link"
                     >
-                      <LinkIcon size={18} />
+                      <LinkIcon size={16} />
                     </button>
                   </div>
-                </div>
-
-                <div className="p-6 flex-grow flex flex-col">
-                  <div className="mb-4">
-                    <span className="text-xs font-mono bg-white/5 text-zinc-600 dark:text-neutral-400 px-2.5 py-1 rounded-lg border border-black/5 dark:border-white/5">
-                      #{product.public_code}
-                    </span>
-                  </div>
-
-                  <h3 className="text-xl font-bold text-zinc-900 dark:text-white mb-2 line-clamp-2">
+                  <h3 className="font-display !font-normal !text-[#002776] text-3xl leading-tight tracking-normal line-clamp-2">
                     {product.title}
                   </h3>
-                  
                   {product.subtitle && (
-                    <p className="text-sm text-green-400 font-medium mb-3">
-                      {product.subtitle}
-                    </p>
+                    <p className="font-display italic text-xl text-[#009C3B]">{product.subtitle}</p>
                   )}
-
-                  <p className="text-zinc-600 dark:text-neutral-400 mb-6 line-clamp-3 text-sm flex-grow">
-                    {product.description}
-                  </p>
-
-                  <div className="pt-4 border-t border-black/5 dark:border-white/5 mt-auto">
-                    <Link
-                      to={`/${product.public_code}`}
-                      className="w-full inline-flex items-center justify-center gap-2 bg-green-700 text-zinc-900 dark:text-white px-6 py-3 rounded-xl font-semibold hover:bg-green-800 transition-colors"
-                    >
-                      Ver Detalhes
-                      <ExternalLink size={18} />
-                    </Link>
-                  </div>
-                </div>
-              </div>
-            ))}
+                  <p className="text-[15px] leading-relaxed text-[#3A4A66] line-clamp-3 flex-grow">{product.description}</p>
+                  <Link
+                    to={`/${product.public_code}`}
+                    className="self-start inline-flex items-center gap-2 px-6 py-3.5 bg-[#002776] text-white font-semibold text-[15px] hover:bg-[#001E5C] transition-colors"
+                  >
+                    Ver detalhes <ArrowRight size={16} />
+                  </Link>
+                </article>
+              );
+            })}
           </div>
         )}
+      </section>
 
-        {/* CTA Section */}
-        <div className="mt-20 bg-gradient-to-r from-green-950/40 to-neutral-900/60 rounded-3xl p-12 text-center text-zinc-900 dark:text-white border border-black/5 dark:border-white/5 relative overflow-hidden group shadow-2xl">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,_rgba(46,125,50,0.1),_transparent_60%)]" />
-          <div className="relative z-10">
-            <h2 className="text-3xl font-bold mb-4">
-              Precisa de uma solução personalizada?
-            </h2>
-            <p className="text-xl text-zinc-700 dark:text-neutral-300 mb-8 max-w-2xl mx-auto">
-              Nossa equipe de especialistas em SEO e gestão digital está pronta para criar uma estratégia exclusiva para o seu negócio.
-            </p>
-            <Link
-              to="/contact?service=infoproducts"
-              className="btn btn-primary shadow-lg justify-center"
-            >
-              Falar com Consultor
-              <ExternalLink size={20} />
-            </Link>
-          </div>
+      {/* CTA — amarelo */}
+      <section className="bg-[#FFDF00] text-[#002776] px-5 sm:px-7 pt-14 pb-14 flex flex-col gap-10">
+        <div className="flex items-baseline justify-between gap-6 text-[13px]">
+          <p>(02) Solução personalizada</p>
+          <p className="text-right">Estratégia exclusiva</p>
         </div>
-      </div>
+        <Link
+          to="/contact?service=infoproducts"
+          className="font-display text-[clamp(3.2rem,10vw,9rem)] leading-[0.88] tracking-[-0.04em] hover:opacity-80 transition-opacity"
+        >
+          Falar com
+          <br />
+          <em>um consultor →</em>
+        </Link>
+        <p className="border-t border-[#002776] pt-5 text-lg max-w-2xl">
+          A nossa equipa de SEO e gestão digital cria uma estratégia exclusiva para o seu negócio.
+        </p>
+      </section>
     </div>
   );
 }
-

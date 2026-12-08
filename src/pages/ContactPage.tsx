@@ -1,9 +1,14 @@
 import { useState, useEffect } from 'react';
-import { Mail, Phone, MapPin, MessageCircle, ArrowRight, User, Globe, ShieldCheck } from 'lucide-react';
+import { Mail, MessageCircle, ShieldCheck } from 'lucide-react';
+import { BrandPageHero } from '../components/brand/BrandPageHero';
 import { supabase, Service } from '../lib/supabase';
 import VisitCounter from '../components/VisitCounter';
 import { getErrorMessage } from '../lib/errors';
 import { showToast } from '../components/ui/Toast';
+
+const fieldClass =
+  'w-full bg-transparent border-0 border-b border-[#002776]/40 px-0 py-3 text-[17px] !text-[#0A1F44] placeholder:text-[#0A1F44]/35 outline-none focus:border-[#009C3B] focus:ring-0 transition-colors';
+const labelClass = 'block text-[13px] text-[#0A1F44]/80';
 
 
 
@@ -160,284 +165,243 @@ export function ContactPage() {
 
 
   return (
-    <div className="min-h-screen py-20 px-4 sm:px-6 lg:px-8 bg-gray-50/50">
-      <div className="max-w-7xl mx-auto">
-        <div className="text-center mb-16 animate-in fade-in slide-in-from-top-4 duration-700">
-          <h1 className="text-5xl font-black text-gray-900 mb-6 tracking-tight">Solicitar Orçamento</h1>
-          <p className="text-xl text-gray-600 max-w-3xl mx-auto leading-relaxed">
-            Personalizado, profissional e direto. Transformamos sua visão em realidade digital com as melhores tecnologias.
-          </p>
-        </div>
+    <div className="font-tight bg-white text-[#0A1F44] overflow-hidden">
+      <BrandPageHero
+        labels={['(Contato)', 'Brasil ↔ Portugal', <>Orçamento<br />personalizado</>, <>(Consultoria gratuita<br />no primeiro contacto)</>]}
+        title="Vamos"
+        highlight="conversar."
+        subtitle="Personalizado, profissional e direto. Transformamos a sua visão em realidade digital com as melhores tecnologias."
+      />
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* Contact Info Sidebar */}
-          <div className="lg:col-span-1">
-            <div className="bg-white rounded-3xl shadow-sm border border-gray-100 p-8 h-full flex flex-col justify-between">
-              <div>
-                <h2 className="text-xl font-bold text-gray-900 mb-5">Informações de Contato</h2>
-                <div className="space-y-5">
-                  <div className="flex items-center gap-4 group">
-                    <div className="bg-green-50 p-4 rounded-2xl group-hover:bg-green-600 group-hover:text-zinc-900 dark:text-white transition-all duration-300 text-green-600">
-                      <Mail size={24} />
-                    </div>
-                    <div>
-                      <h3 className="text-sm font-bold text-gray-400 uppercase tracking-wider">Email</h3>
-                      <p className="text-gray-900 font-semibold">info@umbulab.com</p>
-                    </div>
+      <section className="px-5 sm:px-7 pt-16 pb-24 grid grid-cols-1 lg:grid-cols-12 gap-12">
+        {/* Informações de contacto */}
+        <aside className="lg:col-span-4 flex flex-col gap-8">
+          <p className="text-[13px]">(01) Fale connosco</p>
+          <div className="border-t border-[#002776]">
+            <div className="py-5 border-b border-[#002776]/20 flex flex-col gap-1">
+              <p className="text-[13px] text-[#0A1F44]/70">E-mail</p>
+              <a href="mailto:info@umbulab.com" className="font-display text-3xl text-[#002776] hover:text-[#009C3B] transition-colors">info@umbulab.com</a>
+            </div>
+            <div className="py-5 border-b border-[#002776]/20 flex flex-col gap-1">
+              <p className="text-[13px] text-[#0A1F44]/70">Portugal</p>
+              <p className="font-display text-3xl text-[#002776]">+351 928 485 483</p>
+            </div>
+            <div className="py-5 border-b border-[#002776]/20 flex flex-col gap-1">
+              <p className="text-[13px] text-[#0A1F44]/70">Brasil</p>
+              <p className="font-display text-3xl text-[#002776]">+55 77 99809-2910</p>
+            </div>
+          </div>
+          <div className="bg-[#FFDF00]/35 border-l-4 border-[#009C3B] p-5 flex flex-col gap-2">
+            <p className="inline-flex items-center gap-2 font-semibold text-[#002776]">
+              <ShieldCheck size={18} className="text-[#009C3B]" /> Privacidade garantida
+            </p>
+            <p className="text-[14px] leading-relaxed text-[#3A4A66]">
+              Os seus dados estão seguros e serão usados exclusivamente para a elaboração do orçamento pedido.
+            </p>
+          </div>
+          <img
+            src="https://i.imgur.com/fpsWjKl.png"
+            alt="Mascote UmbuLab"
+            className="w-20 h-auto object-contain animate-mascot-float select-none pointer-events-none"
+          />
+        </aside>
+
+        {/* Formulário */}
+        <div className="lg:col-span-8">
+          <p className="text-[13px] mb-5">(02) Pedir orçamento</p>
+          <div className="border-t border-[#002776] pt-8">
+            {submitSuccess ? (
+              <div className="py-12 flex flex-col items-start gap-6">
+                <span aria-hidden="true" className="font-display text-6xl text-[#009C3B]">✺</span>
+                <h2 className="font-display !font-normal !text-[#002776] text-[clamp(2.6rem,5vw,4.5rem)] leading-[0.95] tracking-[-0.02em]">
+                  Pedido <em className="text-[#009C3B]">recebido!</em>
+                </h2>
+                <p className="text-lg text-[#3A4A66] max-w-lg leading-relaxed">
+                  O seu pedido ficou registado em segurança. A nossa equipa vai rever o âmbito e entrar em contacto em breve.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setSubmitSuccess(false)}
+                  className="px-6 py-3.5 bg-[#002776] text-white font-semibold text-[15px] hover:bg-[#001E5C] transition-colors"
+                >
+                  Novo pedido
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleSubmit} className="flex flex-col gap-8">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                  <div>
+                    <label htmlFor="contact_name" className={labelClass}>Nome completo *</label>
+                    <input
+                      id="contact_name"
+                      type="text"
+                      required
+                      className={fieldClass}
+                      placeholder="Ex: João Silva"
+                      value={formData.name}
+                      onChange={(e) => setFormData({...formData, name: e.target.value})}
+                    />
                   </div>
-
-                  <div className="flex items-center gap-4 group">
-                    <div className="bg-green-50 p-4 rounded-2xl group-hover:bg-green-600 group-hover:text-zinc-900 dark:text-white transition-all duration-300 text-green-600">
-                      <Phone size={24} />
-                    </div>
-                    <div>
-                      <h3 className="text-sm font-bold text-gray-400 uppercase tracking-wider">Telefone</h3>
-                      <p className="text-gray-900 font-semibold">+351 928 485 483</p>
-                    </div>
+                  <div>
+                    <label htmlFor="contact_email" className={labelClass}>E-mail de contacto *</label>
+                    <input
+                      id="contact_email"
+                      type="email"
+                      required
+                      className={fieldClass}
+                      placeholder="seu@empresa.com"
+                      value={formData.email}
+                      onChange={(e) => setFormData({...formData, email: e.target.value})}
+                    />
                   </div>
+                </div>
 
-                  <div className="flex items-center gap-4 group">
-                    <div className="bg-orange-50 p-4 rounded-2xl group-hover:bg-orange-600 group-hover:text-zinc-900 dark:text-white transition-all duration-300 text-orange-600">
-                      <MapPin size={24} />
-                    </div>
-                    <div>
-                      <h3 className="text-sm font-bold text-gray-400 uppercase tracking-wider">Localização</h3>
-                      <p className="text-gray-900 font-semibold">Brasil / Portugal</p>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                  <div>
+                    <label htmlFor="contact_region" className={labelClass}>Região de atendimento *</label>
+                    <select
+                      id="contact_region"
+                      required
+                      className={`${fieldClass} cursor-pointer`}
+                      value={formData.region}
+                      onChange={(e) => {
+                        const selected = countryCodes.find(c => c.country === e.target.value);
+                        setFormData(prev => ({
+                          ...prev,
+                          region: e.target.value,
+                          countryCode: selected ? selected.code : prev.countryCode,
+                          service_details: { ...prev.service_details, budget_range: '' }
+                        }));
+                      }}
+                    >
+                      <option value="Brasil">Brasil</option>
+                      <option value="Portugal">Portugal</option>
+                      <option value="Internacional">Outros (Internacional)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="contact_phone" className={labelClass}>WhatsApp / Telemóvel</label>
+                    <div className="flex gap-3">
+                      <select
+                        aria-label="Indicativo do país"
+                        className={`${fieldClass} !w-auto cursor-pointer`}
+                        value={formData.countryCode}
+                        onChange={(e) => {
+                          const selected = countryCodes.find(c => c.code === e.target.value);
+                          setFormData(prev => ({
+                            ...prev,
+                            countryCode: e.target.value,
+                            region: selected ? selected.country : prev.region,
+                            service_details: { ...prev.service_details, budget_range: '' }
+                          }));
+                        }}
+                      >
+                        {countryCodes.map(c => <option key={c.code} value={c.code}>{c.flag} {c.code}</option>)}
+                      </select>
+                      <input
+                        id="contact_phone"
+                        type="tel"
+                        className={`${fieldClass} flex-1`}
+                        placeholder="99999-9999"
+                        value={formData.phone}
+                        onChange={(e) => setFormData({...formData, phone: e.target.value.replace(/\D/g, '')})}
+                      />
                     </div>
                   </div>
                 </div>
-              </div>
 
-              {/* Mascot container with float animation */}
-              <div className="flex justify-center my-2 select-none pointer-events-none">
-                <img 
-                  src="https://i.imgur.com/fpsWjKl.png" 
-                  alt="Mascote UmbuLab" 
-                  className="w-20 h-auto object-contain animate-mascot-float drop-shadow-lg"
-                />
-              </div>
+                <div>
+                  <label htmlFor="contact_service" className={labelClass}>Que serviço precisa? *</label>
+                  <select
+                    id="contact_service"
+                    required
+                    className={`${fieldClass} cursor-pointer`}
+                    value={formData.service_type}
+                    onChange={(e) => setFormData({...formData, service_type: e.target.value})}
+                  >
+                    {services.map(s => <option key={s.id} value={s.name}>{s.name}</option>)}
+                    <option value="other">Projeto Especial / Outro</option>
+                  </select>
+                </div>
 
-              <div className="mt-4 p-6 bg-gray-50 rounded-2xl border border-dashed border-gray-200">
-                 <div className="flex items-center gap-2 text-green-600 mb-2">
-                   <ShieldCheck size={18} />
-                   <span className="font-bold text-sm">Privacidade Garantida</span>
-                 </div>
-                 <p className="text-xs text-gray-500 leading-relaxed">
-                   Seus dados estão seguros e serão usados exclusivamente para a elaboração do orçamento solicitado.
-                 </p>
-              </div>
-            </div>
-          </div>
+                <div>
+                  <label htmlFor="contact_message" className={labelClass}>Mensagem</label>
+                  <textarea
+                    id="contact_message"
+                    rows={4}
+                    className={`${fieldClass} resize-y`}
+                    placeholder="Conte-nos um pouco sobre o seu negócio e o que pretende."
+                    value={formData.message}
+                    onChange={(e) => setFormData({...formData, message: e.target.value})}
+                  />
+                </div>
 
-          {/* Main Form Area */}
-          <div className="lg:col-span-2">
-            <div className="bg-white rounded-3xl shadow-xl shadow-gray-200/50 border border-gray-100 overflow-hidden h-full">
-              <div className="p-8 lg:p-12">
-                {submitSuccess ? (
-                  <div className="text-center py-16 animate-in zoom-in-95 duration-700">
-                    <div className="relative w-32 h-32 mx-auto mb-8">
-                      <div className="absolute inset-0 bg-green-100 rounded-full animate-ping opacity-60"></div>
-                      <div className="relative w-full h-full bg-gradient-to-tr from-green-400 to-green-500 text-zinc-900 dark:text-white rounded-full flex items-center justify-center shadow-2xl shadow-green-200 transform hover:scale-105 transition-transform duration-500">
-                        <ShieldCheck size={64} className="animate-bounce" />
-                      </div>
-                    </div>
-                    <h3 className="text-4xl font-black text-gray-900 mb-4 tracking-tight">Solicitação Confirmada!</h3>
-                    <p className="text-lg text-gray-600 mb-10 max-w-md mx-auto leading-relaxed">
-                      Sua solicitação voou para nossa base de dados com segurança máxima. Nossa equipe de analistas revisará seu escopo e entrará em contato em breve.
-                    </p>
-                    <button 
-                      onClick={() => setSubmitSuccess(false)}
-                      className="bg-gray-900 text-zinc-900 dark:text-white px-10 py-4 rounded-2xl font-bold hover:bg-black transition-all shadow-lg hover:shadow-xl hover:-translate-y-1"
-                    >
-                      Nova Solicitação
-                    </button>
-                  </div>
-                ) : (
-                  <form onSubmit={handleSubmit} className="space-y-8">
-                    <div className="space-y-6">
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <div>
-                          <label className="block text-sm font-bold text-gray-700 mb-2 flex items-center gap-2">
-                            <User size={16} className="text-green-500" />
-                            Nome Completo *
-                          </label>
-                          <input
-                            type="text"
-                            required
-                            className="w-full px-5 py-4 bg-gray-50 border border-gray-200 rounded-2xl focus:ring-2 focus:ring-green-500 outline-none transition-all font-medium text-gray-900"
-                            placeholder="Ex: João Silva"
-                            value={formData.name}
-                            onChange={(e) => setFormData({...formData, name: e.target.value})}
-                          />
-                        </div>
+                {/* Consentimento LGPD/RGPD */}
+                <div className="flex items-start gap-3 select-none">
+                  <input
+                    id="gdpr_consent"
+                    type="checkbox"
+                    required
+                    className="mt-1 h-4 w-4 border-[#002776] accent-[#009C3B] cursor-pointer"
+                    checked={gdprConsent}
+                    onChange={(e) => setGdprConsent(e.target.checked)}
+                  />
+                  <label htmlFor="gdpr_consent" className="text-[13px] text-[#3A4A66] cursor-pointer leading-relaxed">
+                    Autorizo o tratamento dos meus dados pessoais para contacto e elaboração de proposta comercial, em conformidade com as leis de proteção de dados (LGPD/RGPD). *
+                  </label>
+                </div>
 
-                        <div>
-                          <label className="block text-sm font-bold text-gray-700 mb-2 flex items-center gap-2">
-                            <Mail size={16} className="text-green-500" />
-                            E-mail de Contato Principal *
-                          </label>
-                          <input
-                            type="email"
-                            required
-                            className="w-full px-5 py-4 bg-gray-50 border border-gray-200 rounded-2xl focus:ring-2 focus:ring-green-500 outline-none transition-all font-medium text-gray-900"
-                            placeholder="seu@empresa.com"
-                            value={formData.email}
-                            onChange={(e) => setFormData({...formData, email: e.target.value})}
-                          />
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <div>
-                          <label className="block text-sm font-bold text-gray-700 mb-2 flex items-center gap-2">
-                            <Globe size={16} className="text-green-500" />
-                            Região de Atendimento *
-                          </label>
-                          <select
-                            required
-                            className="w-full px-5 py-4 bg-gray-50 border border-gray-200 rounded-2xl focus:ring-2 focus:ring-green-500 outline-none transition-all font-bold text-gray-900 appearance-none cursor-pointer"
-                            value={formData.region}
-                            onChange={(e) => {
-                              const selected = countryCodes.find(c => c.country === e.target.value);
-                              setFormData(prev => ({ 
-                                ...prev, 
-                                region: e.target.value,
-                                countryCode: selected ? selected.code : prev.countryCode,
-                                service_details: { ...prev.service_details, budget_range: '' }
-                              }));
-                            }}
-                          >
-                            <option value="Brasil">Brasil</option>
-                            <option value="Portugal">Portugal</option>
-                            <option value="Internacional">Outros (Internacional)</option>
-                          </select>
-                        </div>
-
-                        <div>
-                          <label className="block text-sm font-bold text-gray-700 mb-2 flex items-center gap-2">
-                            <MessageCircle size={16} className="text-green-500" />
-                            WhatsApp / Telemóvel
-                          </label>
-                          <div className="flex gap-2">
-                            <select 
-                              className="px-3 bg-gray-50 border border-gray-200 rounded-2xl outline-none text-sm font-bold focus:ring-2 focus:ring-green-500 text-gray-900"
-                              value={formData.countryCode}
-                              onChange={(e) => {
-                                const selected = countryCodes.find(c => c.code === e.target.value);
-                                setFormData(prev => ({ 
-                                  ...prev, 
-                                  countryCode: e.target.value,
-                                  region: selected ? selected.country : prev.region,
-                                  service_details: { ...prev.service_details, budget_range: '' }
-                                }));
-                              }}
-                            >
-                              {countryCodes.map(c => <option key={c.code} value={c.code}>{c.flag} {c.code}</option>)}
-                            </select>
-                            <input
-                              type="tel"
-                              className="flex-1 px-5 py-4 bg-gray-50 border border-gray-200 rounded-2xl focus:ring-2 focus:ring-green-500 outline-none transition-all font-medium text-gray-900"
-                              placeholder="99999-9999"
-                              value={formData.phone}
-                              onChange={(e) => setFormData({...formData, phone: e.target.value.replace(/\D/g, '')})}
-                            />
-                          </div>
-                        </div>
-                      </div>
-
-                      <div>
-                        <label className="block text-sm font-bold text-gray-700 mb-2 flex items-center gap-2">
-                          <Globe size={16} className="text-green-500" />
-                          Qual Serviço você precisa? *
-                        </label>
-                        <select
-                          required
-                          className="w-full px-5 py-4 bg-gray-50 border border-gray-200 rounded-2xl focus:ring-2 focus:ring-green-500 outline-none transition-all font-bold text-gray-900 appearance-none cursor-pointer"
-                          value={formData.service_type}
-                          onChange={(e) => setFormData({...formData, service_type: e.target.value})}
-                        >
-                          {services.map(s => <option key={s.id} value={s.name}>{s.name}</option>)}
-                          <option value="other">Projeto Especial / Outro</option>
-                        </select>
-                      </div>
-
-                      {/* LGPD/RGPD Consent Checkbox */}
-                      <div className="flex items-start gap-3 mt-4 select-none">
-                        <input
-                          id="gdpr_consent"
-                          type="checkbox"
-                          required
-                          className="mt-1 h-4 w-4 rounded border-gray-300 text-green-600 focus:ring-green-500 cursor-pointer"
-                          checked={gdprConsent}
-                          onChange={(e) => setGdprConsent(e.target.checked)}
-                        />
-                        <label htmlFor="gdpr_consent" className="text-xs text-gray-500 cursor-pointer leading-relaxed">
-                          Autorizo o tratamento dos meus dados pessoais para contacto e elaboração de proposta comercial, em conformidade com as leis de proteção de dados (LGPD/RGPD). *
-                        </label>
-                      </div>
-
-                      <div className="pt-8 grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <button
-                          type="submit"
-                          disabled={loading}
-                          onClick={() => setSubmitType('whatsapp')}
-                          className="bg-[#25D366] text-zinc-900 dark:text-white px-8 py-5 rounded-2xl font-black hover:bg-[#1DA851] transition-all flex items-center justify-center gap-3 shadow-lg shadow-[#25D366]/30 disabled:opacity-50"
-                        >
-                          {loading && submitType === 'whatsapp' ? 'Gerando Link Wa.me...' : (
-                            <>
-                              <MessageCircle size={24} />
-                              Pedir via WhatsApp
-                            </>
-                          )}
-                        </button>
-                        <button
-                          type="submit"
-                          disabled={loading}
-                          onClick={() => setSubmitType('email')}
-                          className="bg-black text-white px-8 py-5 rounded-2xl font-black hover:bg-gray-900 transition-all flex items-center justify-center gap-3 shadow-lg shadow-gray-200 disabled:opacity-50"
-                        >
-                          {loading && submitType === 'email' ? 'Registrando Lead...' : (
-                            <>
-                              <Mail size={24} />
-                              Enviar por E-mail
-                            </>
-                          )}
-                        </button>
-                      </div>
-                      <p className="text-xs text-gray-400 text-center font-medium bg-gray-50 py-3 rounded-lg border border-dashed border-gray-200">
-                        Analistas técnicos revisam cada orçamento individualmente. Resposta em até 24h.
-                      </p>
-                    </div>
-                  </form>
-                )}
-              </div>
-            </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    onClick={() => setSubmitType('whatsapp')}
+                    className="inline-flex items-center justify-center gap-3 px-6 py-4 bg-[#009C3B] text-white font-semibold text-[16px] hover:bg-[#00822F] transition-colors disabled:opacity-50"
+                  >
+                    {loading && submitType === 'whatsapp' ? 'A abrir o WhatsApp...' : (
+                      <>
+                        <MessageCircle size={20} />
+                        Pedir via WhatsApp
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    onClick={() => setSubmitType('email')}
+                    className="inline-flex items-center justify-center gap-3 px-6 py-4 bg-[#002776] text-white font-semibold text-[16px] hover:bg-[#001E5C] transition-colors disabled:opacity-50"
+                  >
+                    {loading && submitType === 'email' ? 'A registar o pedido...' : (
+                      <>
+                        <Mail size={20} />
+                        Enviar por e-mail
+                      </>
+                    )}
+                  </button>
+                </div>
+                <p className="text-[13px] text-[#3A4A66]">
+                  Cada orçamento é revisto individualmente pela nossa equipa. Resposta em até 24h.
+                </p>
+              </form>
+            )}
           </div>
         </div>
+      </section>
 
-        {/* Suporte Estratégico Card placed full-width below the grid */}
-        <div className="bg-gradient-to-br from-green-800 to-emerald-950 rounded-3xl p-8 md:p-10 text-zinc-900 dark:text-white shadow-lg shadow-green-900/10 mt-8">
-          <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6 md:gap-8">
-            <div className="space-y-2">
-              <h3 className="text-2xl font-black tracking-tight">Suporte Estratégico</h3>
-              <div className="opacity-75">
-                <VisitCounter />
-              </div>
-            </div>
-            
-            <div className="flex flex-col sm:flex-row gap-6 md:gap-12 flex-grow justify-end">
-              <div className="flex items-center gap-3 text-green-100 bg-white/5 border border-white/10 px-5 py-3 rounded-2xl">
-                <ArrowRight size={18} className="text-green-400 flex-shrink-0" />
-                <span className="font-semibold text-sm">Análise técnica detalhada do projeto</span>
-              </div>
-              <div className="flex items-center gap-3 text-green-100 bg-white/5 border border-white/10 px-5 py-3 rounded-2xl">
-                <ArrowRight size={18} className="text-green-400 flex-shrink-0" />
-                <span className="font-semibold text-sm">Consultoria gratuita no primeiro contato</span>
-              </div>
-            </div>
+      {/* Suporte estratégico — verde */}
+      <section className="bg-[#009C3B] text-white px-5 sm:px-7 py-14 grid grid-cols-1 lg:grid-cols-3 gap-8 items-end">
+        <div className="flex flex-col gap-2">
+          <p className="text-[13px]">(03) Suporte estratégico</p>
+          <h2 className="font-display !font-normal !text-white text-5xl leading-none tracking-normal">
+            Sem <em className="text-[#FFDF00]">compromisso.</em>
+          </h2>
+          <div className="[&_*]:!text-white/80">
+            <VisitCounter />
           </div>
         </div>
-      </div>
+        <p className="border-t border-white/50 pt-4 text-lg">✺ Análise técnica detalhada do projeto</p>
+        <p className="border-t border-white/50 pt-4 text-lg">✺ Consultoria gratuita no primeiro contacto</p>
+      </section>
     </div>
   );
 }
