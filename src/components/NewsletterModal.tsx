@@ -191,16 +191,22 @@ export function NewsletterModal() {
 
   return (
     <div 
-      className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm transition-opacity animate-in fade-in duration-300" 
+      className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-[#0A1F44]/55 backdrop-blur-sm transition-opacity animate-in fade-in duration-300" 
       onClick={dismissModal}
     >
       <div 
-        className="relative w-full max-w-md p-8 bg-[#0B0B0B] border border-zinc-800 rounded-2xl shadow-2xl"
+        className="font-tight relative w-full max-w-md overflow-hidden p-8 pt-9 bg-white border border-[#002776]/15 rounded-2xl shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
+        {/* Faixa com as cores do Brasil */}
+        <div aria-hidden="true" className="absolute inset-x-0 top-0 flex h-1.5">
+          <span className="flex-1 bg-[#009C3B]" />
+          <span className="flex-1 bg-[#FFDF00]" />
+          <span className="flex-1 bg-[#002776]" />
+        </div>
         <button 
           onClick={dismissModal}
-          className="absolute top-4 right-4 text-zinc-400 hover:text-white transition-colors"
+          className="absolute top-4 right-4 text-[#0A1F44]/50 hover:text-[#002776] transition-colors"
           aria-label="Fechar"
         >
           <X className="w-5 h-5" />
@@ -208,21 +214,21 @@ export function NewsletterModal() {
 
         <div className="text-center">
           {isExitIntent && (
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 mb-3 text-xs font-semibold bg-[#7ED321]/15 text-[#7ED321] rounded-full border border-[#7ED321]/30">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 mb-3 text-xs font-semibold bg-[#FFDF00] text-[#002776] rounded-full">
               <Sparkles className="w-3.5 h-3.5" />
               Antes de sair... Não perca seus insights exclusivos!
             </div>
           )}
 
-          <h2 className="text-2xl font-bold text-white mb-2 tracking-tight">
-            Acelere seu <span className="text-[#7ED321]">crescimento</span>
+          <h2 className="font-display !font-normal !text-[#002776] text-4xl leading-tight mb-2 tracking-normal">
+            Acelere o seu <em className="text-[#009C3B]">crescimento</em>
           </h2>
-          <p className="text-zinc-400 mb-6 text-sm">
+          <p className="text-[#3A4A66] mb-6 text-sm">
             Receba insights exclusivos sobre marketing digital e tecnologia diretamente na sua caixa de entrada.
           </p>
 
           {status === 'success' ? (
-            <div className="p-4 bg-[#7ED321]/10 border border-[#7ED321]/20 rounded-lg text-[#7ED321] font-medium animate-pulse">
+            <div className="p-4 bg-[#009C3B]/10 border border-[#009C3B]/30 rounded-lg text-[#00702A] font-medium">
               Inscrição confirmada! Bem-vindo(a) a bordo.
             </div>
           ) : (
@@ -235,23 +241,23 @@ export function NewsletterModal() {
                   setEmail(e.target.value);
                   if (status === 'error') setStatus('idle');
                 }}
-                className="w-full px-4 py-3 bg-zinc-900/50 border border-zinc-800 rounded-lg text-white placeholder-zinc-500 focus:outline-none focus:border-[#7ED321] focus:ring-1 focus:ring-[#7ED321] transition-all"
+                className="w-full px-4 py-3 bg-white border border-[#002776]/25 rounded-lg !text-[#0A1F44] placeholder-[#0A1F44]/40 focus:outline-none focus:border-[#002776] focus:ring-1 focus:ring-[#002776] transition-all"
                 disabled={status === 'loading'}
               />
               {status === 'error' && (
-                <span className="text-red-400 text-xs text-left">{errorMsg}</span>
+                <span className="text-[#8A5A00] text-xs text-left font-medium">{errorMsg}</span>
               )}
               <button
                 type="submit"
                 disabled={status === 'loading'}
-                className="w-full px-4 py-3 bg-[#7ED321] text-[#0B0B0B] font-semibold rounded-lg hover:bg-[#6bc11b] transition-colors disabled:opacity-70 flex items-center justify-center gap-2"
+                className="w-full px-4 py-3 bg-[#002776] text-white font-semibold rounded-lg hover:bg-[#001E5C] transition-colors disabled:opacity-70 flex items-center justify-center gap-2"
               >
                 {status === 'loading' && <Loader2 className="w-4 h-4 animate-spin" />}
                 {status === 'loading' ? 'Enviando...' : 'Quero receber as novidades'}
               </button>
             </form>
           )}
-          <p className="mt-4 text-[10px] text-zinc-600 uppercase tracking-wide">
+          <p className="mt-4 text-[10px] text-[#0A1F44]/50 uppercase tracking-wide">
             Sem spam. Preenchimento opcional.
           </p>
         </div>
