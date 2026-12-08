@@ -17,7 +17,7 @@ export function ContractModal({
   if (!isOpen || !selectedProject) return null;
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[70]">
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[99999]">
       <div className="bg-white rounded-[32px] p-10 max-w-2xl w-full mx-4 shadow-2xl overflow-hidden relative">
         <div className="absolute top-0 right-0 w-32 h-32 bg-green-50 rounded-full -mr-16 -mt-16 opacity-50" />
         

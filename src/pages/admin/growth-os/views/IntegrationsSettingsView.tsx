@@ -567,7 +567,7 @@ export const IntegrationsSettingsView: React.FC = () => {
       {/* MODAL DO ASSISTENTE DE INTEGRAÇÃO EM 5 PASSOS */}
       {wizardItem && wizardGuide && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3 sm:p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/70 p-3 sm:p-4 backdrop-blur-sm"
           role="dialog"
           aria-modal="true"
           aria-labelledby="integration-wizard-title"

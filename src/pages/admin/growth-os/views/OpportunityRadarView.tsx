@@ -317,7 +317,7 @@ export const OpportunityRadarView: React.FC<OpportunityRadarViewProps> = ({
       {/* MODAL GUIADO 1: DESCOBRIR NOVAS OPORTUNIDADES (IA) */}
       {showDiscoveryModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
           role="dialog"
           aria-modal="true"
           aria-labelledby="discover-opp-title"
@@ -516,7 +516,7 @@ export const OpportunityRadarView: React.FC<OpportunityRadarViewProps> = ({
       {/* MODAL GUIADO 2: REVER ANTES DE CONVERTER EM MISSÃO COMERCIAL */}
       {convertTarget && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
           role="dialog"
           aria-modal="true"
           aria-labelledby="convert-opp-title"
