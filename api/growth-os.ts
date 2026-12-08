@@ -57,6 +57,7 @@ import { BRIEFING_QUESTIONS, buildProjectPlan, checkProjectBudget, type Briefing
 import { marketStep, parseModelJson, reviewStep, strategyStep, usdMicrosToCents } from './_growth_os/strategyEngine.js';
 import { adsSpec, applyReview, calendarSpec, normalizePieces, outreachSpec, reviewSpec as piecesReviewSpec } from './_growth_os/piecesEngine.js';
 import { buildMetaAuthUrl, completeMetaOAuth, metaAppConfigured, publicMetaSummary, publishToFacebookPage, publishToInstagram, signOAuthState, verifyOAuthState, type MetaConnection } from './_growth_os/metaConnect.js';
+import { artPromptSpec, cloudflareConfigured, finalImagePrompt, generateCloudflareImage, IMAGE_MODEL, MEDIA_BUCKET } from './_growth_os/imageStudio.js';
 import { assertSupabaseTarget, checkServerSupabaseEnvironment } from './_utils/environmentGuard.js';
 
 /** URL de regresso da Meta: META_REDIRECT_URI, ou a origem deste pedido (local: http, Vercel: https). */
@@ -1574,6 +1575,101 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(200).json({ ok: true, decided: pieceIds.length, all_decided: allDecided });
     }
 
+    // Arte de um post APROVADO: o Diretor Criativo escreve o prompt (Gemini, custo registado) e a Cloudflare gera a imagem.
+    // Fica guardada para pré-visualização; nada é publicado.
+    if (action === 'project_piece_art' && req.method === 'POST') {
+      const supabase = getServiceSupabase();
+      if (!supabase) return res.status(503).json({ ok: false, error: 'Supabase service_role não configurado.' });
+      if (!cloudflareConfigured()) return res.status(503).json({ ok: false, error: 'Gerador de imagens não configurado (CLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_API_TOKEN).' });
+      const { data: ctrl } = await supabase.from('ai_system_controls').select('pause_new_executions').eq('control_key', 'global').maybeSingle();
+      if (ctrl?.pause_new_executions) return res.status(423).json({ ok: false, error: 'KILL_SWITCH_ACTIVE: execuções pausadas pelo Controlo de Emergência Global.' });
+      const { data: batch } = await supabase.from('ai_missions').select('id, code, metadata').eq('id', String(body.batch_id || '')).maybeSingle();
+      if (!batch || batch.metadata?.kind !== 'project_pieces') return res.status(404).json({ ok: false, error: 'Lote de peças não encontrado.' });
+      const items = (batch.metadata.items || []) as Array<{ id: string; type: string; title: string; body: string; details: Record<string, unknown> }>;
+      const piece = items.find((p) => p.id === String(body.piece_id || ''));
+      if (!piece) return res.status(404).json({ ok: false, error: 'Peça não encontrada.' });
+      if (piece.type !== 'post') return res.status(409).json({ ok: false, error: 'Só os posts do calendário têm arte.' });
+      if (batch.metadata.decisions?.[piece.id]?.decision !== 'approved') return res.status(409).json({ ok: false, error: 'Aprove o texto do post antes de criar a arte.' });
+      const existing = (batch.metadata.art?.[piece.id]?.versions || []) as unknown[];
+      if (existing.length >= 6) return res.status(409).json({ ok: false, error: 'Limite de 6 versões de arte por post. Escolha uma das existentes.' });
+      const { data: proj } = await supabase.from('ai_missions').select('id, title, currency_code, metadata').eq('id', batch.metadata.project_id).maybeSingle();
+      if (!proj) return res.status(404).json({ ok: false, error: 'Projeto não encontrado.' });
+      const currency = String(proj.currency_code || 'EUR');
+      const cap = proj.metadata?.budget?.ai_cap_cents ?? null;
+      const spentBefore = await projectSpentCents(supabase, proj.id);
+      const blocked = checkProjectBudget(spentBefore, cap, 1);
+      if (blocked) return res.status(402).json({ ok: false, error: blocked });
+      const order = 10 + existing.length;
+      let step: { parsed: Record<string, unknown>; cents: number; model: string };
+      try {
+        step = await runProjectJsonStep(supabase, {
+          mission_id: batch.id,
+          order,
+          spec: artPromptSpec({
+            project_name: String(proj.title),
+            market: currency === 'BRL' ? 'BR' : 'PT',
+            strategy: (proj.metadata?.strategy?.doc?.strategy || {}) as Record<string, unknown>,
+            piece,
+            feedback: typeof body.feedback === 'string' ? body.feedback : undefined,
+          }),
+          currency,
+          cap_cents: cap,
+          spent_before_cents: () => spentBefore,
+          shared_api_key: await vaultGeminiKey(supabase),
+        });
+      } catch (err) {
+        return res.status((err as { status?: number }).status || 500).json({ ok: false, error: (err as Error).message });
+      }
+      const promptEn = typeof step.parsed.prompt_en === 'string' ? step.parsed.prompt_en : '';
+      if (promptEn.length < 20) return res.status(502).json({ ok: false, error: 'O Diretor Criativo não devolveu uma descrição de imagem utilizável. Tente de novo.' });
+      const prompt = finalImagePrompt(promptEn);
+      let jpeg: Buffer;
+      try {
+        jpeg = await generateCloudflareImage(prompt);
+      } catch (err) {
+        return res.status((err as { status?: number }).status || 502).json({ ok: false, error: (err as Error).message, cost_cents: step.cents });
+      }
+      const path = `pieces/${batch.code}/${piece.id}-${Date.now()}.jpg`;
+      const { error: upErr } = await supabase.storage.from(MEDIA_BUCKET).upload(path, jpeg, { contentType: 'image/jpeg', upsert: false });
+      if (upErr) return res.status(500).json({ ok: false, error: `Falha ao guardar a imagem (bucket ${MEDIA_BUCKET}): ${upErr.message}` });
+      const url = supabase.storage.from(MEDIA_BUCKET).getPublicUrl(path).data.publicUrl as string;
+      const nowIso = new Date().toISOString();
+      // Relê o lote para não perder decisões feitas entretanto.
+      const { data: fresh } = await supabase.from('ai_missions').select('metadata').eq('id', batch.id).maybeSingle();
+      const meta = (fresh?.metadata || batch.metadata) as Record<string, any>;
+      const art = { ...(meta.art || {}) } as Record<string, { versions: unknown[]; chosen?: number | null }>;
+      const entry = art[piece.id] || { versions: [], chosen: null };
+      const version = {
+        url,
+        path,
+        prompt,
+        description: typeof step.parsed.descricao_pt === 'string' ? step.parsed.descricao_pt.slice(0, 300) : '',
+        model: IMAGE_MODEL,
+        prompt_cost_cents: step.cents,
+        at: nowIso,
+        by: auth.email || auth.userId || 'admin',
+      };
+      art[piece.id] = { versions: [...entry.versions, version], chosen: entry.chosen ?? null };
+      await supabase.from('ai_missions').update({ metadata: { ...meta, art }, updated_at: nowIso }).eq('id', batch.id);
+      return res.status(200).json({ ok: true, url, description: version.description, cost_cents: step.cents, versions: art[piece.id].versions.length });
+    }
+
+    // Escolha da arte a usar no Instagram (ou desmarcar com index null).
+    if (action === 'project_piece_art_choose' && req.method === 'POST') {
+      const supabase = getServiceSupabase();
+      if (!supabase) return res.status(503).json({ ok: false, error: 'Supabase service_role não configurado.' });
+      const { data: batch } = await supabase.from('ai_missions').select('id, metadata').eq('id', String(body.batch_id || '')).maybeSingle();
+      if (!batch || batch.metadata?.kind !== 'project_pieces') return res.status(404).json({ ok: false, error: 'Lote de peças não encontrado.' });
+      const pieceId = String(body.piece_id || '');
+      const entry = batch.metadata.art?.[pieceId] as { versions: unknown[]; chosen?: number | null } | undefined;
+      if (!entry) return res.status(404).json({ ok: false, error: 'Este post ainda não tem arte.' });
+      const idx = body.index === null ? null : Number(body.index);
+      if (idx !== null && !(Number.isInteger(idx) && idx >= 0 && idx < entry.versions.length)) return res.status(400).json({ ok: false, error: 'Versão de arte inválida.' });
+      const art = { ...batch.metadata.art, [pieceId]: { ...entry, chosen: idx } };
+      await supabase.from('ai_missions').update({ metadata: { ...batch.metadata, art }, updated_at: new Date().toISOString() }).eq('id', batch.id);
+      return res.status(200).json({ ok: true, chosen: idx });
+    }
+
     // Publicação de uma peça APROVADA na Página/Instagram ligados. Só por pedido explícito de um admin humano
     // (botão "Publicar" com confirmação); nunca automática. Fica registado o ID e o link do post.
     if (action === 'project_piece_publish' && req.method === 'POST') {
@@ -1605,10 +1701,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const text = [typeof d.gancho === 'string' ? d.gancho : '', piece.body, typeof d.cta === 'string' ? d.cta : '', hashtags].filter(Boolean).join('\n\n').slice(0, 2200);
       let result: { id: string; url: string | null };
       try {
+        const artEntry = batch.metadata.art?.[piece.id] as { versions: Array<{ url: string }>; chosen?: number | null } | undefined;
+        const chosenArt = artEntry && artEntry.chosen != null ? artEntry.versions[artEntry.chosen]?.url || null : null;
         if (target === 'facebook') {
-          result = await publishToFacebookPage(conn, String(body.page_id || ''), text);
+          result = await publishToFacebookPage(conn, String(body.page_id || ''), text, chosenArt);
         } else {
-          const imageUrl = String(body.image_url || '').trim();
+          const imageUrl = String(body.image_url || chosenArt || '').trim();
           if (!/^https:\/\/[^\s]+$/i.test(imageUrl)) return res.status(400).json({ ok: false, error: 'O Instagram exige um link https direto para a imagem (JPEG).' });
           result = await publishToInstagram(conn, imageUrl, text);
         }
@@ -1693,7 +1791,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           piece_batches: mine
             .filter((m: Record<string, any>) => m.metadata?.kind === 'project_pieces' && Array.isArray(m.metadata?.items))
             .sort((a: Record<string, any>, b: Record<string, any>) => String(b.created_at).localeCompare(String(a.created_at)))
-            .map((m: Record<string, any>) => ({ id: m.id, code: m.code, status: m.status, created_at: m.created_at, items: m.metadata.items, decisions: m.metadata.decisions || {}, publications: m.metadata.publications || {}, total_cents: m.metadata.total_cents || 0, cost_by_agent: m.metadata.cost_by_agent || {} })),
+            .map((m: Record<string, any>) => ({ id: m.id, code: m.code, status: m.status, created_at: m.created_at, items: m.metadata.items, decisions: m.metadata.decisions || {}, publications: m.metadata.publications || {}, art: m.metadata.art || {}, total_cents: m.metadata.total_cents || 0, cost_by_agent: m.metadata.cost_by_agent || {} })),
           pieces,
           spent_cents: spent,
         };

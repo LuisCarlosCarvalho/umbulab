@@ -151,11 +151,15 @@ async function graphPost<T>(path: string, params: Record<string, string>): Promi
   return j;
 }
 
-export async function publishToFacebookPage(conn: MetaConnection, pageId: string, message: string): Promise<{ id: string; url: string }> {
+export async function publishToFacebookPage(conn: MetaConnection, pageId: string, message: string, imageUrl?: string | null): Promise<{ id: string; url: string }> {
   const page = conn.pages.find((p) => p.id === pageId) || conn.pages[0];
   if (!page) throw new Error('Nenhuma Página do Facebook ligada.');
-  const r = await graphPost<{ id: string }>(`/${page.id}/feed`, { message, access_token: page.access_token });
-  return { id: r.id, url: `https://www.facebook.com/${r.id}` };
+  // Com arte escolhida publica como foto (legenda = texto); sem arte, só texto no feed.
+  const r = imageUrl
+    ? await graphPost<{ id: string; post_id?: string }>(`/${page.id}/photos`, { url: imageUrl, caption: message, access_token: page.access_token })
+    : await graphPost<{ id: string; post_id?: string }>(`/${page.id}/feed`, { message, access_token: page.access_token });
+  const postId = r.post_id || r.id;
+  return { id: postId, url: `https://www.facebook.com/${postId}` };
 }
 
 /** Instagram exige imagem pública (https, JPEG) por post: cria o contentor e publica-o. */

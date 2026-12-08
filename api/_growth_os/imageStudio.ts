@@ -1,0 +1,84 @@
+/**
+ * Arte para os posts aprovados (pré-visualização antes de publicar).
+ *
+ * 1. creative_director (Gemini) escreve o prompt visual em inglês a partir do post aprovado e da estratégia.
+ * 2. Cloudflare Workers AI (flux-1-schnell, plano gratuito) gera a imagem JPEG.
+ * 3. A imagem fica no Supabase Storage (bucket público growth-os-media) para o admin ver
+ *    e, se a usar, para o Instagram a ir buscar pelo link https.
+ * Nada é publicado aqui: a arte só é usada quando o admin carrega em "Publicar" e confirma.
+ */
+
+export const MEDIA_BUCKET = 'growth-os-media';
+export const IMAGE_MODEL = '@cf/black-forest-labs/flux-1-schnell';
+
+export function cloudflareConfigured(): boolean {
+  return Boolean(process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_API_TOKEN);
+}
+
+export interface ArtPieceInput {
+  project_name: string;
+  market: 'PT' | 'BR';
+  strategy: Record<string, unknown>;
+  piece: { title: string; body: string; details: Record<string, unknown> };
+  feedback?: string;
+}
+
+export function artPromptSpec(c: ArtPieceInput) {
+  const d = c.piece.details || {};
+  return {
+    agent_key: 'creative_director' as const,
+    skill_key: 'post_art_prompt',
+    title: 'Direção de arte do post',
+    max_tokens: 3000,
+    system_prompt:
+      'És o Diretor Criativo de uma agência digital. Defines a imagem de um post de Instagram/Facebook para um gerador de imagens. ' +
+      'A imagem NÃO pode ter texto, letras, números, logótipos nem marcas (o texto vai na legenda). ' +
+      'O gerador escreve letras ilegíveis em tudo o que tenha texto: evita ecrãs ligados, telemóveis com apps, sites, cartazes, menus, livros, embalagens e placas. ' +
+      'Prefere cenas com pessoas, mãos, ambientes, produtos sem rótulo ou objetos simbólicos; se precisar de um ecrã, que esteja desligado ou desfocado. ' +
+      'Nada de pessoas famosas, produtos de marcas reais ou promessas visuais enganosas. Estilo fotográfico realista e profissional, salvo se o post pedir outra coisa. ' +
+      'Responde APENAS com um objeto JSON válido.',
+    user_prompt:
+      `PROJETO: ${c.project_name} (mercado ${c.market === 'BR' ? 'Brasil' : 'Portugal'})\n` +
+      `ESTRATÉGIA APROVADA (resumo): ${JSON.stringify(c.strategy).slice(0, 1500)}\n\n` +
+      `POST APROVADO:\nTítulo: ${c.piece.title}\nGancho: ${typeof d.gancho === 'string' ? d.gancho : ''}\nFormato: ${typeof d.formato === 'string' ? d.formato : 'imagem'}\nTexto: ${c.piece.body.slice(0, 900)}\n` +
+      (c.feedback ? `\nPEDIDO DO ADMIN PARA ESTA NOVA VERSÃO: ${c.feedback.slice(0, 300)}\n` : '') +
+      '\nTAREFA: devolve JSON:\n{"prompt_en":"descrição visual em inglês, 40 a 90 palavras: cena, sujeito, luz, enquadramento, cores; termina com: no text, no letters, no logos","descricao_pt":"uma frase a explicar ao admin o que a imagem mostra"}',
+  };
+}
+
+/** Garante a regra "sem texto" mesmo que o modelo se esqueça. */
+export function finalImagePrompt(promptEn: string): string {
+  const base = promptEn.replace(/\s+/g, ' ').trim().slice(0, 1200);
+  const guard = 'No text, no letters, no words, no logos, no watermark, no signage, no readable screens.';
+  return /no readable screens/i.test(base) ? base : `${base.replace(/\.?\s*$/, '')}. ${guard}`;
+}
+
+/** Gera a imagem na Cloudflare. Devolve o JPEG em bytes. */
+export async function generateCloudflareImage(prompt: string, timeoutMs = 45000): Promise<Buffer> {
+  const account = process.env.CLOUDFLARE_ACCOUNT_ID;
+  const token = process.env.CLOUDFLARE_API_TOKEN;
+  if (!account || !token) throw Object.assign(new Error('Gerador de imagens não configurado (CLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_API_TOKEN).'), { status: 503 });
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(account)}/ai/run/${IMAGE_MODEL}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt, steps: 6 }),
+      signal: ctrl.signal,
+    });
+    const json = (await r.json().catch(() => null)) as { success?: boolean; result?: { image?: string }; errors?: Array<{ message?: string }> } | null;
+    if (!r.ok || !json?.result?.image) {
+      const msg = json?.errors?.[0]?.message || `HTTP ${r.status}`;
+      throw Object.assign(new Error(`Gerador de imagens falhou: ${msg}`), { status: r.status === 429 ? 429 : 502 });
+    }
+    const buf = Buffer.from(json.result.image, 'base64');
+    if (buf.length < 1000) throw Object.assign(new Error('Gerador de imagens devolveu uma imagem vazia.'), { status: 502 });
+    return buf;
+  } catch (err) {
+    if ((err as Error).name === 'AbortError') throw Object.assign(new Error('Gerador de imagens demorou demasiado. Tente de novo.'), { status: 504 });
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}

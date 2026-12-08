@@ -124,8 +124,27 @@ export interface PieceBatch {
   items: PieceItem[];
   decisions: Record<string, { decision: 'approved' | 'rejected'; at: string; by: string }>;
   publications?: Record<string, Array<{ target: 'facebook' | 'instagram'; id: string; url: string | null; at: string }>>;
+  art?: Record<string, PieceArt>;
   total_cents: number;
   cost_by_agent: Record<string, number>;
+}
+
+export interface PieceArt {
+  versions: Array<{ url: string; description: string; prompt: string; prompt_cost_cents: number; at: string }>;
+  chosen: number | null;
+}
+
+/** Cria (ou recria, com um pedido opcional) a arte de um post aprovado. Não publica nada. */
+export async function generatePieceArt(batchId: string, pieceId: string, feedback?: string) {
+  return callGrowthOsApi<{ url: string; description: string; cost_cents: number; versions: number }>('project_piece_art', {
+    method: 'POST',
+    body: { batch_id: batchId, piece_id: pieceId, feedback: feedback || undefined },
+  });
+}
+
+/** Escolhe a versão de arte a usar ao publicar (null = nenhuma). */
+export async function choosePieceArt(batchId: string, pieceId: string, index: number | null) {
+  return callGrowthOsApi<{ chosen: number | null }>('project_piece_art_choose', { method: 'POST', body: { batch_id: batchId, piece_id: pieceId, index } });
 }
 
 export async function generateProjectPieces(projectId: string) {

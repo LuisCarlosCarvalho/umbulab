@@ -6,6 +6,7 @@ import {
   ChevronDown,
   Circle,
   Clock,
+  ImageIcon,
   Link2,
   Loader2,
   Plus,
@@ -18,8 +19,10 @@ import {
 import type { B2bLeadRecord, CommerceProductRecord } from '../../../../types/growthOs';
 import { listB2bLeadBase, listCommerceProducts } from '../services/growthOsRuntime';
 import {
+  choosePieceArt,
   createProject,
   decidePiece,
+  generatePieceArt,
   generateProjectPieces,
   publishPiece,
   decideProjectStrategy,
@@ -31,6 +34,7 @@ import {
   startMetaConnection,
   submitBriefing,
   type MetaStatus,
+  type PieceArt,
   type PieceItem,
   type ProjectRecord,
 } from '../services/projectsRuntime';
@@ -517,6 +521,129 @@ const PIECE_GROUPS: Array<{ type: PieceItem['type'][]; label: string; agent: str
   { type: ['email', 'whatsapp'], label: 'Mensagem de abordagem', agent: 'b2b_prospector' },
 ];
 
+/** Arte do post: criar, ver em pré-visualização, pedir outra versão e escolher a que vai ser publicada. */
+const ArtPanel: React.FC<{ batchId: string; pieceId: string; art?: PieceArt; currency: string; disabled: boolean; onChanged: () => void }> = ({
+  batchId,
+  pieceId,
+  art,
+  currency,
+  disabled,
+  onChanged,
+}) => {
+  const versions = art?.versions || [];
+  const [view, setView] = useState<number>(art?.chosen ?? versions.length - 1);
+  const [working, setWorking] = useState(false);
+  const [feedback, setFeedback] = useState('');
+  useEffect(() => {
+    setView(art?.chosen ?? (art?.versions.length || 0) - 1);
+  }, [art?.chosen, art?.versions.length]);
+
+  const create = async () => {
+    setWorking(true);
+    try {
+      const r = await generatePieceArt(batchId, pieceId, feedback.trim() || undefined);
+      setFeedback('');
+      showToast(`Arte pronta. Custo da direção de arte: ${money(r.cost_cents, currency)} (imagem gratuita).`, 'success');
+      onChanged();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err), 'error');
+    } finally {
+      setWorking(false);
+    }
+  };
+  const choose = async (index: number | null) => {
+    setWorking(true);
+    try {
+      await choosePieceArt(batchId, pieceId, index);
+      onChanged();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err), 'error');
+    } finally {
+      setWorking(false);
+    }
+  };
+
+  if (!versions.length) {
+    return (
+      <div className="flex flex-wrap items-center gap-2 rounded-lg bg-zinc-50 p-2.5 dark:bg-zinc-900/60">
+        <button
+          type="button"
+          disabled={disabled || working}
+          onClick={() => void create()}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-umbu-primary px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+        >
+          {working ? <Loader2 size={13} className="animate-spin" /> : <ImageIcon size={13} />} Criar arte
+        </button>
+        <p className="flex-1 text-[11px] text-zinc-500">
+          {working ? 'A Direção Criativa está a desenhar a imagem (10 a 30 s)…' : 'Veja a imagem antes de publicar. A arte não leva texto: o texto vai na legenda.'}
+        </p>
+      </div>
+    );
+  }
+
+  const idx = Math.min(Math.max(view, 0), versions.length - 1);
+  const v = versions[idx];
+  const isChosen = art?.chosen === idx;
+  const localOnly = /\/\/(127\.0\.0\.1|localhost)[:/]/.test(v.url);
+  return (
+    <div className="space-y-2">
+      <div className="relative overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-800">
+        <img src={v.url} alt={v.description || 'Arte do post'} className="aspect-square w-full object-cover" loading="lazy" />
+        {isChosen && <span className="absolute left-2 top-2 rounded-full bg-emerald-600 px-2 py-0.5 text-[11px] font-bold text-white">✓ Arte escolhida</span>}
+        {working && (
+          <div className="absolute inset-0 flex items-center justify-center bg-black/40 text-xs font-bold text-white">
+            <Loader2 size={16} className="mr-1.5 animate-spin" /> A criar nova versão…
+          </div>
+        )}
+      </div>
+      {v.description && <p className="text-[11px] text-zinc-500">{v.description}</p>}
+      {versions.length > 1 && (
+        <div className="flex gap-1.5 overflow-x-auto">
+          {versions.map((x, i) => (
+            <button
+              key={x.url}
+              type="button"
+              onClick={() => setView(i)}
+              className={`h-12 w-12 shrink-0 overflow-hidden rounded-md border-2 ${i === idx ? 'border-umbu-primary' : 'border-transparent opacity-70 hover:opacity-100'}`}
+              title={`Versão ${i + 1}${art?.chosen === i ? ' (escolhida)' : ''}`}
+            >
+              <img src={x.url} alt={`Versão ${i + 1}`} className="h-full w-full object-cover" />
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="flex flex-wrap gap-1.5">
+        {isChosen ? (
+          <button type="button" disabled={working} onClick={() => void choose(null)} className="rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-bold text-zinc-700 dark:border-zinc-700 dark:text-zinc-300 disabled:opacity-50">
+            Não usar esta arte
+          </button>
+        ) : (
+          <button type="button" disabled={working} onClick={() => void choose(idx)} className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50">
+            Usar esta arte
+          </button>
+        )}
+        <input
+          className="min-w-0 flex-1 rounded-lg border border-zinc-300 px-2 py-1.5 text-xs dark:border-zinc-700 dark:bg-zinc-900"
+          placeholder="Pedido para a próxima versão (opcional), ex.: mais clara, sem pessoas"
+          value={feedback}
+          maxLength={300}
+          onChange={(e) => setFeedback(e.target.value)}
+        />
+        <button
+          type="button"
+          disabled={disabled || working || versions.length >= 6}
+          onClick={() => void create()}
+          className="inline-flex items-center gap-1 rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-bold text-zinc-700 dark:border-zinc-700 dark:text-zinc-300 disabled:opacity-50"
+          title={versions.length >= 6 ? 'Limite de 6 versões por post' : undefined}
+        >
+          <Sparkles size={12} /> Gerar outra
+        </button>
+      </div>
+      {localOnly && <p className="text-[11px] text-amber-700 dark:text-amber-300">Teste local: a imagem só fica acessível ao Instagram/Facebook quando o sistema estiver em produção.</p>}
+    </div>
+  );
+};
+
 const PieceCard: React.FC<{
   piece: PieceItem;
   decision?: 'approved' | 'rejected';
@@ -525,10 +652,15 @@ const PieceCard: React.FC<{
   published?: Array<{ target: 'facebook' | 'instagram'; url: string | null; at: string }>;
   canPublish?: boolean;
   onPublish?: (target: 'facebook' | 'instagram', imageUrl?: string) => void;
-}> = ({ piece, decision, busy, onDecide, published = [], canPublish = false, onPublish }) => {
+  batchId?: string;
+  art?: PieceArt;
+  currency?: string;
+  onChanged?: () => void;
+}> = ({ piece, decision, busy, onDecide, published = [], canPublish = false, onPublish, batchId, art, currency = 'EUR', onChanged }) => {
   const d = piece.details as Record<string, unknown>;
   const [igImage, setIgImage] = useState('');
   const [showIg, setShowIg] = useState(false);
+  const chosenArt = art && art.chosen != null ? art.versions[art.chosen] : undefined;
   const issues = [...piece.limit_issues, ...(piece.audit && !piece.audit.ok ? piece.audit.issues : [])];
   const copy = async () => {
     const text = [d.titulo, d.gancho, piece.body, Array.isArray(d.hashtags) ? (d.hashtags as string[]).join(' ') : '', d.cta].filter(Boolean).join('\n\n');
@@ -625,17 +757,23 @@ const PieceCard: React.FC<{
               )}
             </p>
           ))}
+          {batchId && onChanged && <ArtPanel batchId={batchId} pieceId={piece.id} art={art} currency={currency} disabled={busy} onChanged={onChanged} />}
           {canPublish ? (
             <>
               <div className="flex flex-wrap gap-1.5">
                 <button type="button" disabled={busy} onClick={() => onPublish?.('facebook')} className="rounded-lg bg-[#1877F2] px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50">
-                  Publicar no Facebook
+                  Publicar no Facebook{chosenArt ? ' (com arte)' : ''}
                 </button>
-                <button type="button" disabled={busy} onClick={() => setShowIg((v) => !v)} className="rounded-lg bg-gradient-to-r from-fuchsia-600 to-orange-500 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50">
-                  Publicar no Instagram
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => (chosenArt ? onPublish?.('instagram') : setShowIg((v) => !v))}
+                  className="rounded-lg bg-gradient-to-r from-fuchsia-600 to-orange-500 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+                >
+                  Publicar no Instagram{chosenArt ? ' (com arte)' : ''}
                 </button>
               </div>
-              {showIg && (
+              {showIg && !chosenArt && (
                 <div className="flex flex-wrap gap-1.5">
                   <input
                     className="min-w-0 flex-1 rounded-lg border border-zinc-300 px-2 py-1.5 text-xs dark:border-zinc-700 dark:bg-zinc-900"
@@ -648,7 +786,9 @@ const PieceCard: React.FC<{
                   </button>
                 </div>
               )}
-              <p className="text-[11px] text-zinc-500">Publica de verdade na sua conta, depois de confirmar. O Instagram exige uma imagem por post.</p>
+              <p className="text-[11px] text-zinc-500">
+                Publica de verdade na sua conta, depois de confirmar. O Instagram exige uma imagem: escolha uma arte acima ou cole o link de uma imagem sua.
+              </p>
             </>
           ) : (
             <p className="text-[11px] text-zinc-500">Ligue o Instagram/Facebook (coluna da esquerda) para publicar esta peça.</p>
@@ -777,6 +917,10 @@ const PiecesFolder: React.FC<{ project: ProjectRecord; onChanged: () => void }> 
                   published={batch.publications?.[p.id] || []}
                   canPublish={metaConnected}
                   onPublish={(t, img) => void publish(p.id, t, img)}
+                  batchId={batch.id}
+                  art={batch.art?.[p.id]}
+                  currency={cur}
+                  onChanged={onChanged}
                 />
               ))}
             </div>
