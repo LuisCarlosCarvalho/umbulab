@@ -879,6 +879,8 @@ const PieceCard: React.FC<{
   const [igImage, setIgImage] = useState('');
   const [showIg, setShowIg] = useState(false);
   const chosenArt = art && art.chosen != null ? art.versions[art.chosen] : undefined;
+  // Em teste local a arte fica em 127.0.0.1: a Meta não a consegue ir buscar.
+  const artLocal = Boolean(chosenArt && /\/\/(127\.0\.0\.1|localhost)[:/]/.test(chosenArt.url));
   const issues = [...piece.limit_issues, ...(piece.audit && !piece.audit.ok ? piece.audit.issues : [])];
   const copy = async () => {
     const text = [d.titulo, d.gancho, piece.body, Array.isArray(d.hashtags) ? (d.hashtags as string[]).join(' ') : '', d.cta].filter(Boolean).join('\n\n');
@@ -979,12 +981,12 @@ const PieceCard: React.FC<{
           {canPublish ? (
             <>
               <div className="flex flex-wrap gap-1.5">
-                <button type="button" disabled={busy} onClick={() => onPublish?.('facebook')} className="rounded-lg bg-[#1877F2] px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50">
+                <button type="button" disabled={busy || artLocal} onClick={() => onPublish?.('facebook')} className="rounded-lg bg-[#1877F2] px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50">
                   Publicar no Facebook{chosenArt ? ' (com arte)' : ''}
                 </button>
                 <button
                   type="button"
-                  disabled={busy}
+                  disabled={busy || artLocal}
                   onClick={() => (chosenArt ? onPublish?.('instagram') : setShowIg((v) => !v))}
                   className="rounded-lg bg-gradient-to-r from-fuchsia-600 to-orange-500 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
                 >
@@ -1003,6 +1005,12 @@ const PieceCard: React.FC<{
                     Publicar
                   </button>
                 </div>
+              )}
+              {artLocal && (
+                <p className="rounded-lg bg-amber-50 p-2 text-[11px] font-semibold text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                  Esta arte está só no seu computador (teste local) e a Meta não a consegue ler. Com imagem, a publicação funciona em produção. Para testar
+                  agora, clique em "Não usar esta arte" e publique só o texto no Facebook.
+                </p>
               )}
               <p className="text-[11px] text-zinc-500">
                 Publica de verdade na sua conta, depois de confirmar. O Instagram exige uma imagem: escolha uma arte acima ou cole o link de uma imagem sua.

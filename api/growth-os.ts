@@ -19,7 +19,7 @@ import {
   validateCommercialOrderInput,
   verifyTestPaymentWebhookSignature,
 } from './_growth_os/commercialOrders.js';
-import { collectTechnicalDiagnosticEvidence } from './_growth_os/technicalDiagnosticCollector.js';
+import { collectTechnicalDiagnosticEvidence, validatePublicHttpsUrlAgainstSsrf } from './_growth_os/technicalDiagnosticCollector.js';
 import {
   B2B_SECTORS,
   B2bSourceError,
@@ -1806,6 +1806,34 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       try {
         const artEntry = batch.metadata.art?.[piece.id] as { versions: Array<{ url: string }>; chosen?: number | null } | undefined;
         const chosenArt = artEntry && artEntry.chosen != null ? artEntry.versions[artEntry.chosen]?.url || null : null;
+        // A Meta vai buscar a imagem pelo link: tem de ser https público (o mesmo filtro anti-SSRF do diagnóstico).
+        const imageToSend = target === 'facebook' ? chosenArt : String(body.image_url || chosenArt || '').trim();
+        if (imageToSend) {
+          if (/^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])[:/]/i.test(imageToSend)) {
+            return res.status(409).json({
+              ok: false,
+              error:
+                'Esta arte está guardada só no seu computador (ambiente de teste), e a Meta não consegue ir buscá-la. Com imagem, só dá para publicar depois de o sistema estar em produção. Para testar agora: clique em "Não usar esta arte" e publique só o texto no Facebook.',
+            });
+          }
+          const check = await validatePublicHttpsUrlAgainstSsrf(imageToSend);
+          if (!check.ok) return res.status(400).json({ ok: false, error: `O link da imagem não é um endereço https público válido (${check.error}).` });
+          try {
+            const head = await fetch(check.normalizedUrl || imageToSend, { method: 'GET', redirect: 'follow', signal: AbortSignal.timeout(8000), headers: { Range: 'bytes=0-1023' } });
+            const type = head.headers.get('content-type') || '';
+            if (!head.ok || !/^image\/(jpeg|jpg|png)/i.test(type)) {
+              return res.status(400).json({
+                ok: false,
+                error: `O link não abre diretamente uma imagem JPEG${target === 'facebook' ? '/PNG' : ''} (resposta ${head.status}, tipo "${type || 'desconhecido'}"). Use o link direto do ficheiro (normalmente termina em .jpg), não o de uma página do Drive, Canva ou Instagram.`,
+              });
+            }
+            if (target === 'instagram' && !/^image\/(jpeg|jpg)/i.test(type)) {
+              return res.status(400).json({ ok: false, error: 'O Instagram só aceita JPEG. Envie a imagem com "Enviar minha imagem" (é convertida para JPEG) ou use um link .jpg.' });
+            }
+          } catch {
+            return res.status(400).json({ ok: false, error: 'Não foi possível abrir o link da imagem a partir do servidor. Confirme que é público.' });
+          }
+        }
         if (target === 'facebook') {
           result = await publishToFacebookPage(conn, String(body.page_id || ''), text, chosenArt);
         } else {
