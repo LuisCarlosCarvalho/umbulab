@@ -104,6 +104,7 @@ export const VoiceCoordinatorModal: React.FC<VoiceCoordinatorModalProps> = ({
   const [isListening, setIsListening] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [sending, setSending] = useState(false);
+  const [showVoiceSettings, setShowVoiceSettings] = useState(false);
   const [voicePrefs, setVoicePrefs] = useState<CoordinatorVoicePreferences>(() =>
     loadVoicePreferences()
   );
@@ -277,9 +278,9 @@ export const VoiceCoordinatorModal: React.FC<VoiceCoordinatorModalProps> = ({
       aria-modal="true"
       aria-labelledby="voice-coordinator-title"
     >
-      <div className="flex h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-zinc-900">
+      <div className="flex h-[calc(100dvh-2rem)] max-h-[900px] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-zinc-900">
         {/* Cabeçalho */}
-        <div className="flex items-center justify-between border-b border-zinc-200 bg-zinc-50 px-6 py-3.5 dark:border-zinc-800 dark:bg-zinc-950/60">
+        <div className="flex shrink-0 items-center justify-between border-b border-zinc-200 bg-zinc-50 px-6 py-3.5 dark:border-zinc-800 dark:bg-zinc-950/60">
           <div className="flex items-center gap-3">
             <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm">
               <Bot className="h-6 w-6" />
@@ -301,7 +302,7 @@ export const VoiceCoordinatorModal: React.FC<VoiceCoordinatorModalProps> = ({
                   {stageBadge.label}
                 </span>
               </div>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              <p className="hidden md:block text-xs text-zinc-500 dark:text-zinc-400">
                 Planeie missões B2B, Diagnósticos Digitais e pesquisas de mercado com continuidade conversacional, orçamento reconciliado com o Supabase e aprovação humana.
               </p>
             </div>
@@ -319,6 +320,16 @@ export const VoiceCoordinatorModal: React.FC<VoiceCoordinatorModalProps> = ({
                 <span>Parar Fala</span>
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => setShowVoiceSettings((v) => !v)}
+              aria-expanded={showVoiceSettings}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-300 px-2.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+              title="Mostrar ou esconder as definições de voz"
+            >
+              <Sliders className="h-4 w-4" />
+              <span className="hidden sm:inline">{showVoiceSettings ? "Fechar ajustes" : "Ajustar voz"}</span>
+            </button>
             <button
               type="button"
               onClick={() => updatePreferences({ enabled: !voicePrefs.enabled })}
@@ -347,6 +358,7 @@ export const VoiceCoordinatorModal: React.FC<VoiceCoordinatorModalProps> = ({
         </div>
 
         {/* Barra de Configuração de Voz (Idioma pt-PT/pt-BR, Género, Qualidade Neural/Local e Velocidade) */}
+        {showVoiceSettings && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 bg-zinc-50/90 px-6 py-2 text-xs dark:border-zinc-800 dark:bg-zinc-900/80">
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1 font-semibold text-zinc-600 dark:text-zinc-300">
@@ -430,11 +442,12 @@ export const VoiceCoordinatorModal: React.FC<VoiceCoordinatorModalProps> = ({
             </span>
           </div>
         </div>
+        )}
 
         {/* Painel de Continuidade Conversacional / Plano Pendente */}
         {pendingPlan && (
           <div
-            className={`flex flex-wrap items-center justify-between gap-3 border-b px-6 py-2.5 text-xs ${
+            className={`flex max-h-[38%] shrink-0 flex-wrap items-center justify-between gap-3 overflow-y-auto border-b px-6 py-2.5 text-xs ${
               isConfirmationPending
                 ? 'border-amber-200 bg-amber-50/90 text-amber-950 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200'
                 : 'border-zinc-200 bg-zinc-100/70 text-zinc-700 dark:border-zinc-800 dark:bg-zinc-900/60 dark:text-zinc-300'
@@ -453,6 +466,16 @@ export const VoiceCoordinatorModal: React.FC<VoiceCoordinatorModalProps> = ({
                   </span>
                 )}
               </div>
+              {pendingPlan.objective ? (
+                <p className="text-[12px] leading-snug">
+                  <span className="font-semibold">Objetivo:</span> {pendingPlan.objective}
+                </p>
+              ) : null}
+              {pendingPlan.supported_stage_note ? (
+                <p className="text-[11px] opacity-85">
+                  <span className="font-semibold">O que acontece ao confirmar:</span> {pendingPlan.supported_stage_note}
+                </p>
+              ) : null}
               <p className="text-[11px] opacity-85">
                 Especialistas ({pendingPlan.selected_agents.length}):{' '}
                 {pendingPlan.selected_agents.join(', ')}
@@ -500,7 +523,8 @@ export const VoiceCoordinatorModal: React.FC<VoiceCoordinatorModalProps> = ({
           </div>
         )}
 
-        {/* Atalhos Rápidos de Comando */}
+        {/* Atalhos Rápidos de Comando (escondidos enquanto há um plano em contexto, para dar espaço à conversa) */}
+        {!pendingPlan && (
         <div className="flex flex-wrap items-center gap-2 border-b border-zinc-200 bg-zinc-100/60 px-6 py-2 dark:border-zinc-800 dark:bg-zinc-950/40">
           <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
             Atalhos Operacionais:
@@ -539,9 +563,10 @@ export const VoiceCoordinatorModal: React.FC<VoiceCoordinatorModalProps> = ({
             Consultar Orçamento Real (Supabase)
           </button>
         </div>
+        )}
 
         {/* Histórico de Conversa com o Coordenador */}
-        <div className="flex-1 space-y-4 overflow-y-auto p-6">
+        <div className="min-h-[160px] flex-1 space-y-4 overflow-y-auto p-6">
           {state.coordinator_messages.map((msg) => {
             const isAdmin = msg.sender === 'admin';
             const msgStageBadge = msg.lifecycle_stage
@@ -617,7 +642,7 @@ export const VoiceCoordinatorModal: React.FC<VoiceCoordinatorModalProps> = ({
             e.preventDefault();
             handleSend();
           }}
-          className="border-t border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-800 dark:bg-zinc-950/60"
+          className="shrink-0 border-t border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-800 dark:bg-zinc-950/60"
         >
           <div className="flex items-center gap-2">
             <button
