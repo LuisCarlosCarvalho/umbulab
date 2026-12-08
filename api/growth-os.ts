@@ -127,11 +127,15 @@ async function runProjectJsonStep(
   const failTask = async () => {
     if (task) await supabase.from('ai_tasks').update({ status: 'failed' }).eq('id', task.id);
   };
-  // Modelo económico por defeito; se a Google o tiver sobrecarregado, a 2.ª tentativa usa o gemini-3.6-flash
-  // (mais caro: custo real registado e contado no teto do projeto).
+  // Modelo económico por defeito. Sobrecarga da Google (503) não gera custo: até 3 novas tentativas com espera
+  // crescente, alternando entre gemini-3.6-flash e 3.5-flash-lite. JSON inválido tem 1 nova tentativa (essa custa).
+  const OVERLOAD_MODELS = ['gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.6-flash'];
+  const OVERLOAD_WAIT_MS = [1500, 4000, 7000];
   let modelChoice = 'gemini-3.5-flash-lite';
   let lastFailure: 'none' | 'json' | 'overload' = 'none';
-  for (let attempt = 1; attempt <= 2 && !parsed; attempt++) {
+  let overloadRetries = 0;
+  let paidAttempts = 0;
+  for (let attempt = 1; paidAttempts < 2 && !parsed; attempt++) {
     const stop = checkProjectBudget(opts.spent_before_cents() + cents, opts.cap_cents, 1);
     if (stop) {
       await failTask();
@@ -160,11 +164,12 @@ async function runProjectJsonStep(
     if (exec.execution_mode !== 'live_api') {
       // Sobrecarga momentânea da Google (HTTP 503/timeout): espera 4 s e tenta outra vez (sem custo, nada foi gerado).
       const transient = /503|high demand|timeout|indispon/i.test(`${exec.error_message} ${exec.error_code}`);
-      if (transient && attempt === 1) {
+      if (transient && overloadRetries < OVERLOAD_MODELS.length) {
         resetProviderCircuitBreaker('google_gemini');
-        modelChoice = 'gemini-3.6-flash';
+        modelChoice = OVERLOAD_MODELS[overloadRetries];
+        await new Promise((r) => setTimeout(r, OVERLOAD_WAIT_MS[overloadRetries]));
+        overloadRetries++;
         lastFailure = 'overload';
-        await new Promise((r) => setTimeout(r, 1500));
         continue;
       }
       await failTask();
@@ -172,13 +177,14 @@ async function runProjectJsonStep(
         new Error(
           exec.execution_mode === 'blocked'
             ? transient
-              ? 'A Google está com o serviço de IA sobrecarregado neste momento (HTTP 503). Nada foi cobrado; tente de novo dentro de alguns minutos.'
+              ? 'A Google continua sobrecarregada (HTTP 503) depois de 4 tentativas com 2 modelos. Nada foi cobrado; tente de novo dentro de alguns minutos.'
               : `IA bloqueada: ${exec.error_message || exec.error_code}`
             : 'IA em modo de testes (sem chave Gemini válida no servidor).'
         ),
         { status: 503 }
       );
     }
+    paidAttempts++;
     const c = usdMicrosToCents(exec.raw_cost_usd_micros, opts.currency);
     cents += c;
     model = exec.executed_model;
@@ -196,7 +202,7 @@ async function runProjectJsonStep(
         estimated_cost_cents: c,
         duration_ms: exec.latency_ms,
         status: parsed ? 'success' : 'failure',
-        error_message: parsed ? null : `Tentativa ${attempt}: resposta sem JSON válido`,
+        error_message: parsed ? null : `Tentativa ${paidAttempts}: resposta sem JSON válido`,
       });
     }
   }
