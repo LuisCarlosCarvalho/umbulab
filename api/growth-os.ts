@@ -2148,12 +2148,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         ? body.allowed_tools.map((t: unknown) => String(t))
         : [];
 
-      const executionResult = await executeAgentPrompt({
+      // Sobrecarga momentânea da Google (HTTP 503/timeout) não gera custo: até 3 novas tentativas com espera
+      // crescente, alternando gemini-3.6-flash e 3.5-flash-lite (mesma regra dos passos de Projetos).
+      const STEP_OVERLOAD_MODELS = ['gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.6-flash'];
+      const STEP_OVERLOAD_WAIT_MS = [1500, 4000, 7000];
+      let stepModelOverride: string | undefined;
+      let executionResult!: Awaited<ReturnType<typeof executeAgentPrompt>>;
+      for (let overloadRetry = 0; ; overloadRetry++) {
+      executionResult = await executeAgentPrompt({
         agent_key: targetAgentKey,
         skill_key: String(body.skill_key || 'mission_decomposition_dag'),
         allowed_tools: allowedTools,
         preferred_provider: preferredProvider,
-        preferred_model: body.preferred_model ? String(body.preferred_model) : undefined,
+        preferred_model: stepModelOverride || (body.preferred_model ? String(body.preferred_model) : undefined),
         fallback_model:
           body.fallback_model === null
             ? null
@@ -2194,6 +2201,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         shared_api_key: sharedApiKey,
         enable_grounding: Boolean(body.enable_grounding),
       });
+        const overloaded =
+          executionResult.execution_mode === 'blocked' &&
+          !executionResult.error_code?.includes('BUDGET') &&
+          /503|high demand|overload|timeout|indispon|CIRCUIT_BREAKER_OPEN:(HTTP_5|NETWORK|TimeoutError|AbortError)/i.test(
+            `${executionResult.error_message || ''} ${executionResult.error_code || ''}`
+          );
+        if (!overloaded || overloadRetry >= STEP_OVERLOAD_MODELS.length || body.force_sandbox) break;
+        resetProviderCircuitBreaker(preferredProvider);
+        stepModelOverride = STEP_OVERLOAD_MODELS[overloadRetry];
+        await new Promise((r) => setTimeout(r, STEP_OVERLOAD_WAIT_MS[overloadRetry]));
+      }
 
       if (executionResult.execution_mode === 'blocked') {
         const statusCode = executionResult.error_code?.includes('BUDGET') ? 409 : 422;
