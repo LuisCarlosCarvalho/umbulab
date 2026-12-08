@@ -275,6 +275,21 @@ const PROVIDER_GUIDES: Record<string, ProviderGuideMeta> = {
     minimumPermissions: 'Gerido automaticamente no backend com isolamento de segurança.',
     securityTips: 'A chave de serviço nunca é exposta no navegador.',
   },
+  cloudflare_ai: {
+    whatIsIt: 'Serviço de IA da Cloudflare que gera imagens (modelo FLUX.1 schnell).',
+    umbulabPurpose: 'Cria a arte dos posts aprovados para ver antes de publicar no Instagram e no Facebook.',
+    usedByAgents: ['Diretor Criativo'],
+    pricingInfo: 'Plano gratuito diário da Cloudflare (Workers AI). Cada arte usa uma pequena parte da quota grátis.',
+    officialDocsUrl: 'https://dash.cloudflare.com/profile/api-tokens',
+    howToCreateSteps: [
+      'Entre em dash.cloudflare.com e abra Perfil → Tokens de API.',
+      'Clique em "Criar token" e escolha o modelo "Workers AI" (ou um token personalizado com Conta → Workers AI → Editar).',
+      'Conclua e copie o token (só aparece uma vez). Não envie o token por chat nem em print.',
+      'Copie também o Account ID (ID da conta), visível na página de Workers AI ou na página inicial da conta.',
+    ],
+    minimumPermissions: 'Conta → Workers AI → Editar (nada mais).',
+    securityTips: 'Se o token aparecer em algum print ou mensagem, role-o na Cloudflare e guarde o novo aqui.',
+  },
   upstash_qstash: {
     whatIsIt: 'Fila de tarefas em segundo plano para missões mais demoradas.',
     umbulabPurpose: 'Garantir que tarefas longas não falham por tempo limite e verificar assinaturas de segurança.',
@@ -302,6 +317,7 @@ export const IntegrationsSettingsView: React.FC = () => {
 
   // Campos de configuração no Passo 3
   const [secretInput, setSecretInput] = useState('');
+  const [cfAccountInput, setCfAccountInput] = useState('');
   const [baseUrlInput, setBaseUrlInput] = useState('');
   const [webhookInput, setWebhookInput] = useState('');
   const [rateLimitInput, setRateLimitInput] = useState(60);
@@ -332,8 +348,17 @@ export const IntegrationsSettingsView: React.FC = () => {
   const handleSaveStep3 = async () => {
     if (!wizardItem) return;
     const capCents = Math.max(0, Math.round(parseFloat(monthlyCapInput.replace(',', '.')) * 100 || 0));
+    let rawSecret = secretInput.trim() || undefined;
+    if (wizardItem.provider_key === 'cloudflare_ai' && rawSecret) {
+      // A Cloudflare precisa do Account ID junto com o token: guardados juntos e cifrados ("ID:TOKEN").
+      if (!/^[a-f0-9]{32}$/i.test(cfAccountInput)) {
+        showToast('Indique o Account ID da Cloudflare (32 caracteres) antes de guardar o token.', 'error');
+        return;
+      }
+      rawSecret = `${cfAccountInput}:${rawSecret}`;
+    }
     await saveIntegrationConfiguration(wizardItem.provider_key, {
-      raw_secret: secretInput.trim() || undefined,
+      raw_secret: rawSecret,
       base_url: baseUrlInput.trim(),
       webhook_url: webhookInput.trim(),
       rate_limit_per_min: Number(rateLimitInput) || 60,
@@ -342,6 +367,7 @@ export const IntegrationsSettingsView: React.FC = () => {
       is_active: isActiveInput,
     });
     setSecretInput('');
+    setCfAccountInput('');
     showToast('Credencial e limites guardados com segurança! Avance para o Passo 4 para testar a ligação.', 'success');
     setWizardStep(4);
   };
@@ -706,6 +732,33 @@ export const IntegrationsSettingsView: React.FC = () => {
                       className="w-full rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-3.5 py-2.5 font-mono text-xs sm:text-sm text-zinc-900 dark:text-white"
                     />
                   </div>
+
+                  {wizardItem.provider_key === 'cloudflare_ai' && (
+                    <div>
+                      <FieldLabelWithHelp
+                        label="Account ID da Cloudflare"
+                        help={{
+                          meaning: 'O identificador da sua conta Cloudflare (32 letras e números). Não é secreto.',
+                          purpose: 'Dizer à Cloudflare em que conta corre o gerador de imagens.',
+                          howToFill: 'No painel da Cloudflare, abra "Workers AI" ou a página inicial da conta e copie o "Account ID" (ID da conta). Obrigatório quando cola um token novo.',
+                          example: '0123456789abcdef0123456789abcdef',
+                          required: !wizardItem.has_saved_secret,
+                          effect: 'É guardado cifrado junto com o token.',
+                          costOrExternalImpact: 'Sem custo.',
+                        }}
+                      />
+                      <input
+                        type="text"
+                        value={cfAccountInput}
+                        onChange={(e) => setCfAccountInput(e.target.value.trim())}
+                        placeholder="Account ID (32 caracteres)"
+                        className="w-full rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-3.5 py-2.5 font-mono text-xs sm:text-sm text-zinc-900 dark:text-white"
+                      />
+                      {secretInput.trim() && !/^[a-f0-9]{32}$/i.test(cfAccountInput) && (
+                        <p className="mt-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300">Indique o Account ID (32 caracteres) para guardar o token.</p>
+                      )}
+                    </div>
+                  )}
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>

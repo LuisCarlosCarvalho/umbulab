@@ -145,6 +145,28 @@ function createInitialIntegrations(): OperationalIntegrationRecord[] {
       updated_at: now,
     },
     {
+      provider_key: 'cloudflare_ai',
+      display_name: 'Cloudflare Workers AI (artes dos posts)',
+      category: 'ai_llm',
+      category_label: '1. Fornecedores de IA (LLMs)',
+      status: 'planned',
+      auth_mode: 'api_key',
+      env_var_name: 'CLOUDFLARE_API_TOKEN',
+      has_saved_secret: false,
+      key_hint: null,
+      base_url: 'https://api.cloudflare.com/client/v4',
+      webhook_url: '',
+      rate_limit_per_min: 30,
+      monthly_cap_cents: 0,
+      currency: 'USD',
+      is_active: true,
+      last_tested_at: null,
+      last_test_status: null,
+      last_test_message: 'Pendente de configuração ou teste de ligação real.',
+      documentation_note: 'Gera a arte dos posts aprovados (modelo flux-1-schnell, plano gratuito diário). Nada é publicado sem o botão Publicar.',
+      updated_at: now,
+    },
+    {
       provider_key: 'openai',
       display_name: 'OpenAI API (GPT-4o / o3-mini)',
       category: 'ai_llm',
@@ -682,11 +704,13 @@ function sanitizeCachedIntegrations(
   defaults: OperationalIntegrationRecord[]
 ): OperationalIntegrationRecord[] {
   if (!cached?.length) return defaults;
-  return cached.map((item) => ({
+  const kept = cached.map((item) => ({
     ...item,
     readiness: null,
-    status: item.status === 'connected' ? 'configured_pending_test' : item.status,
+    status: item.status === 'connected' ? ('configured_pending_test' as const) : item.status,
   }));
+  // Serviços novos do catálogo aparecem mesmo para quem já tinha o painel guardado no browser.
+  return [...kept, ...defaults.filter((d) => !cached.some((c) => c.provider_key === d.provider_key))];
 }
 
 /** Converte o estado persistido em public.ai_integrations para o estado apresentado no painel. */

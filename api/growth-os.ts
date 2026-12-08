@@ -57,7 +57,7 @@ import { BRIEFING_QUESTIONS, buildProjectPlan, checkProjectBudget, type Briefing
 import { marketStep, parseModelJson, reviewStep, strategyStep, usdMicrosToCents } from './_growth_os/strategyEngine.js';
 import { adsSpec, applyReview, calendarSpec, normalizePieces, outreachSpec, reviewSpec as piecesReviewSpec } from './_growth_os/piecesEngine.js';
 import { buildMetaAuthUrl, completeMetaOAuth, metaAppConfigured, publicMetaSummary, publishToFacebookPage, publishToInstagram, signOAuthState, verifyOAuthState, type MetaConnection } from './_growth_os/metaConnect.js';
-import { artPromptSpec, cloudflareConfigured, finalImagePrompt, generateCloudflareImage, IMAGE_MODEL, MEDIA_BUCKET } from './_growth_os/imageStudio.js';
+import { artPromptSpec, envCloudflareCreds, finalImagePrompt, generateCloudflareImage, IMAGE_MODEL, MEDIA_BUCKET, parseCloudflareSecret, testCloudflareCreds, type CloudflareCreds } from './_growth_os/imageStudio.js';
 import { assertSupabaseTarget, checkServerSupabaseEnvironment } from './_utils/environmentGuard.js';
 
 /** URL de regresso da Meta: META_REDIRECT_URI, ou a origem deste pedido (local: http, Vercel: https). */
@@ -215,6 +215,21 @@ async function vaultGeminiKey(supabase: any): Promise<string | null> {
   } catch {
     return null;
   }
+}
+
+/** Credencial da Cloudflare: cofre (Integrações) primeiro, depois variáveis do servidor. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function cloudflareCreds(supabase: any): Promise<CloudflareCreds | null> {
+  const { data } = await supabase.from('ai_integration_secrets').select('encrypted_secret_payload').eq('provider_key', 'cloudflare_ai').maybeSingle();
+  if (data?.encrypted_secret_payload) {
+    try {
+      const fromVault = parseCloudflareSecret(decryptIntegrationSecret(data.encrypted_secret_payload));
+      if (fromVault) return fromVault;
+    } catch {
+      /* chave mestra mudou: tenta as variáveis do servidor */
+    }
+  }
+  return envCloudflareCreds();
 }
 
 /**
@@ -1580,7 +1595,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (action === 'project_piece_art' && req.method === 'POST') {
       const supabase = getServiceSupabase();
       if (!supabase) return res.status(503).json({ ok: false, error: 'Supabase service_role não configurado.' });
-      if (!cloudflareConfigured()) return res.status(503).json({ ok: false, error: 'Gerador de imagens não configurado (CLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_API_TOKEN).' });
+      const cfCreds = await cloudflareCreds(supabase);
+      if (!cfCreds) return res.status(503).json({ ok: false, error: 'Gerador de imagens não configurado: ligue a Cloudflare em Integrações.' });
       const { data: ctrl } = await supabase.from('ai_system_controls').select('pause_new_executions').eq('control_key', 'global').maybeSingle();
       if (ctrl?.pause_new_executions) return res.status(423).json({ ok: false, error: 'KILL_SWITCH_ACTIVE: execuções pausadas pelo Controlo de Emergência Global.' });
       const { data: batch } = await supabase.from('ai_missions').select('id, code, metadata').eq('id', String(body.batch_id || '')).maybeSingle();
@@ -1625,7 +1641,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const prompt = finalImagePrompt(promptEn);
       let jpeg: Buffer;
       try {
-        jpeg = await generateCloudflareImage(prompt);
+        jpeg = await generateCloudflareImage(cfCreds, prompt);
       } catch (err) {
         return res.status((err as { status?: number }).status || 502).json({ ok: false, error: (err as Error).message, cost_cents: step.cents });
       }
@@ -1850,7 +1866,23 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
 
       const testedUnsavedKey = typeof body.raw_secret === 'string' && body.raw_secret.trim() !== '';
-      const testResult = await testProviderConnection(providerKey, overrideSecret);
+      let testResult: Awaited<ReturnType<typeof testProviderConnection>>;
+      if (providerKey === 'cloudflare_ai') {
+        const t0 = Date.now();
+        const creds = parseCloudflareSecret(overrideSecret) || envCloudflareCreds();
+        const r = creds ? await testCloudflareCreds(creds).catch((e: Error) => ({ ok: false, status: 0, message: `Falha de rede: ${e.message}` })) : null;
+        testResult = {
+          provider_key: providerKey,
+          status: r?.ok ? 'ok' : r ? 'error' : 'warning',
+          diagnostic_code: r?.ok ? 'connected' : r ? 'insufficient_permission' : 'not_configured',
+          adapter_mode: r?.ok ? 'live_api' : 'sandbox_test_adapter',
+          latency_ms: Date.now() - t0,
+          message: r ? r.message : 'Credencial da Cloudflare ainda não guardada.',
+          tested_at: new Date().toISOString(),
+        } as Awaited<ReturnType<typeof testProviderConnection>>;
+      } else {
+        testResult = await testProviderConnection(providerKey, overrideSecret);
+      }
 
       // Grava o resultado no Supabase (fonte autoritativa). Um teste com chave ainda não guardada
       // não altera o estado persistido da integração.
@@ -1905,8 +1937,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!providerKey || !rawSecret) {
         return res.status(400).json({ ok: false, error: 'provider_key e raw_secret são obrigatórios.' });
       }
+      if (providerKey === 'cloudflare_ai' && !parseCloudflareSecret(rawSecret)) {
+        return res.status(400).json({ ok: false, error: 'Cloudflare: indique o Account ID (32 caracteres) e o token de API.' });
+      }
       const encryptedPayload = encryptIntegrationSecret(rawSecret);
-      const keyHint = maskSecretKey(rawSecret);
+      const keyHint = maskSecretKey(providerKey === 'cloudflare_ai' ? parseCloudflareSecret(rawSecret)!.token : rawSecret);
       const now = new Date().toISOString();
 
       const supabase = getServiceSupabase();

@@ -11,8 +11,40 @@
 export const MEDIA_BUCKET = 'growth-os-media';
 export const IMAGE_MODEL = '@cf/black-forest-labs/flux-1-schnell';
 
-export function cloudflareConfigured(): boolean {
-  return Boolean(process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_API_TOKEN);
+export interface CloudflareCreds {
+  account_id: string;
+  token: string;
+}
+
+/**
+ * Credencial guardada no cofre (Integrações → Cloudflare) no formato "ACCOUNT_ID:TOKEN".
+ * Sem cofre, usa CLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_API_TOKEN do servidor.
+ */
+export function parseCloudflareSecret(raw: string | null | undefined): CloudflareCreds | null {
+  const s = String(raw || '').trim();
+  const i = s.indexOf(':');
+  if (i > 0) {
+    const account_id = s.slice(0, i).trim();
+    const token = s.slice(i + 1).trim();
+    if (/^[a-f0-9]{32}$/i.test(account_id) && token.length >= 20) return { account_id, token };
+  }
+  return null;
+}
+
+export function envCloudflareCreds(): CloudflareCreds | null {
+  const account_id = process.env.CLOUDFLARE_ACCOUNT_ID;
+  const token = process.env.CLOUDFLARE_API_TOKEN;
+  return account_id && token ? { account_id, token } : null;
+}
+
+/** Teste de ligação leve (lista 1 modelo; não gera imagem nem gasta quota). */
+export async function testCloudflareCreds(creds: CloudflareCreds): Promise<{ ok: boolean; status: number; message: string }> {
+  const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(creds.account_id)}/ai/models/search?per_page=1`, {
+    headers: { Authorization: `Bearer ${creds.token}` },
+  });
+  const j = (await r.json().catch(() => null)) as { success?: boolean; errors?: Array<{ message?: string }> } | null;
+  if (r.ok && j?.success) return { ok: true, status: r.status, message: 'Ligação à Cloudflare Workers AI confirmada (token com permissão Workers AI).' };
+  return { ok: false, status: r.status, message: `Cloudflare recusou: ${j?.errors?.[0]?.message || `HTTP ${r.status}`}. Confirme o Account ID e a permissão "Workers AI: Editar" do token.` };
 }
 
 export interface ArtPieceInput {
@@ -54,10 +86,9 @@ export function finalImagePrompt(promptEn: string): string {
 }
 
 /** Gera a imagem na Cloudflare. Devolve o JPEG em bytes. */
-export async function generateCloudflareImage(prompt: string, timeoutMs = 45000): Promise<Buffer> {
-  const account = process.env.CLOUDFLARE_ACCOUNT_ID;
-  const token = process.env.CLOUDFLARE_API_TOKEN;
-  if (!account || !token) throw Object.assign(new Error('Gerador de imagens não configurado (CLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_API_TOKEN).'), { status: 503 });
+export async function generateCloudflareImage(creds: CloudflareCreds, prompt: string, timeoutMs = 45000): Promise<Buffer> {
+  const account = creds.account_id;
+  const token = creds.token;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
