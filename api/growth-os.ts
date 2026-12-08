@@ -1060,7 +1060,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           is_active: true,
           key_hint: `${summary.pages.length} página(s), ${summary.pages.filter((p) => p.instagram).length} Instagram`,
           last_tested_at: now,
-          last_test_status: 'success',
+          last_test_status: 'ok',
           last_test_message: `Ligado por OAuth: ${summary.pages.map((p) => p.name + (p.instagram?.username ? ` (@${p.instagram.username})` : '')).join(', ') || 'sem páginas'}`,
           updated_at: now,
         })
@@ -1200,9 +1200,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (missing.length) return res.status(400).json({ ok: false, error: `Responda às 3 perguntas. Em falta: ${missing.join(' | ')}` });
       const { data: integ } = await supabase.from('ai_integrations').select('provider_key, status').in('provider_key', ['google_gemini', 'meta_ads']);
       const statusOf = (k: string) => (integ || []).find((i: { provider_key: string }) => i.provider_key === k)?.status;
+      // A ligação Meta por OAuth fica no cofre (ai_integration_secrets); conta como ligada mesmo que o estado do catálogo não tenha sido atualizado.
+      const { data: metaSecret } = await supabase.from('ai_integration_secrets').select('provider_key').eq('provider_key', 'meta_ads').maybeSingle();
       const plan = buildProjectPlan(answers, {
         ai_enabled: statusOf('google_gemini') === 'connected',
-        meta_connected: statusOf('meta_ads') === 'connected',
+        meta_connected: statusOf('meta_ads') === 'connected' || Boolean(metaSecret),
         has_subject: Boolean(proj.metadata?.subject?.opportunity_id),
       });
       const budget = { ...(proj.metadata?.budget || {}) };
