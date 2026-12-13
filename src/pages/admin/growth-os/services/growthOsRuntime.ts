@@ -4751,7 +4751,8 @@ export async function callGrowthOsApi<T>(action: string, init?: { method?: 'GET'
   }
   const data = await resp.json().catch(() => null);
   if (!resp.ok || !data?.ok) {
-    throw new Error(data?.error || `O servidor respondeu HTTP ${resp.status}.`);
+    // details: resposta completa do servidor (ex.: lista de problemas ao confirmar uma campanha).
+    throw Object.assign(new Error(data?.error || `O servidor respondeu HTTP ${resp.status}.`), { status: resp.status, details: data });
   }
   return data as T;
 }

@@ -11,6 +11,7 @@ import {
   Sliders,
   Rocket,
   FolderKanban,
+  CalendarDays,
 } from 'lucide-react';
 import { GrowthOsSection, GrowthOsSectionMeta } from '../../../../types/growthOs';
 
@@ -27,6 +28,7 @@ const SECTION_ICONS: Record<GrowthOsSection, React.ElementType> = {
   agents: Bot,
   opportunities: Radar,
   ab_campaigns: SplitSquareVertical,
+  campaign_calendar: CalendarDays,
   creative_studio: Palette,
   tasks_approvals: ClipboardCheck,
   finance: Wallet,

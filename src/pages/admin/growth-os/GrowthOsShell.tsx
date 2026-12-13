@@ -24,6 +24,7 @@ const AutopilotView = lazy(() => import('./views/AutopilotView'));
 const ProjectsView = lazy(() => import('./views/ProjectsView'));
 const OpportunityRadarView = lazy(() => import('./views/OpportunityRadarView'));
 const AbCampaignsView = lazy(() => import('./views/AbCampaignsView'));
+const CampaignCalendarView = lazy(() => import('./views/CampaignCalendarView'));
 const CreativeStudioView = lazy(() => import('./views/CreativeStudioView'));
 const TasksApprovalsView = lazy(() => import('./views/TasksApprovalsView'));
 const FinanceLedgerView = lazy(() => import('./views/FinanceLedgerView'));
@@ -260,6 +261,7 @@ export const GrowthOsShell: React.FC<GrowthOsShellProps> = ({
             <OpportunityRadarView onNavigateSection={handleSelectSection} />
           )}
           {activeSection === 'ab_campaigns' && <AbCampaignsView />}
+          {activeSection === 'campaign_calendar' && <CampaignCalendarView />}
           {activeSection === 'creative_studio' && <CreativeStudioView />}
           {activeSection === 'tasks_approvals' && <TasksApprovalsView />}
           {activeSection === 'finance' && (

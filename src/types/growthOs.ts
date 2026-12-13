@@ -10,6 +10,7 @@ export const GROWTH_OS_SECTION_KEYS = [
   'agents',
   'opportunities',
   'ab_campaigns',
+  'campaign_calendar',
   'creative_studio',
   'tasks_approvals',
   'finance',

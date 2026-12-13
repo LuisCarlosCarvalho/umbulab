@@ -52,7 +52,7 @@ export const CampaignsPanel: React.FC = () => {
   const [voiceInfo, setVoiceInfo] = useState<string | null>(null);
   const speechRef = useRef<CoordinatorSpeechController | null>(null);
 
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const requestedCode = searchParams.get('campaign');
 
   const refresh = useCallback(async () => {
@@ -210,6 +210,20 @@ export const CampaignsPanel: React.FC = () => {
                   Aprovação humana — {STATE_LABEL[state(selected)].label}
                   {selected.approval?.decision_notes ? ` (nota: ${selected.approval.decision_notes})` : ''}
                 </p>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSearchParams((prev) => {
+                      const n = new URLSearchParams(prev);
+                      n.set('section', 'campaign_calendar');
+                      n.set('campaign', selected.id);
+                      return n;
+                    })
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-umbu-primary/60 px-3 py-1.5 text-xs font-bold text-umbu-primary dark:text-umbu-neon"
+                >
+                  Agendar publicações no calendário →
+                </button>
                 {state(selected) === 'pending' && (
                   <>
                     <input className="w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-2 py-1 text-xs" placeholder="Nota da decisão (opcional)" value={notes} onChange={(e) => setNotes(e.target.value)} />

@@ -49,6 +49,7 @@ import {
   buildLeadCampaign,
   buildProductCampaign,
   buildVoiceSummary,
+  categoryPt,
   validateOptions as validateCampaignOptions,
   type CampaignOptions,
 } from './_growth_os/campaignEngine.js';
@@ -59,6 +60,24 @@ import { adsSpec, applyReview, calendarSpec, normalizePieces, outreachSpec, revi
 import { buildMetaAuthUrl, completeMetaOAuth, metaAppConfigured, publicMetaSummary, publishToFacebookPage, publishToInstagram, signOAuthState, verifyOAuthState, type MetaConnection } from './_growth_os/metaConnect.js';
 import { artPromptSpec, decodeImagePayload, sanitizeBrand, type BrandKit, envCloudflareCreds, finalImagePrompt, generateCloudflareImage, IMAGE_MODEL, MEDIA_BUCKET, parseCloudflareSecret, testCloudflareCreds, type CloudflareCreds } from './_growth_os/imageStudio.js';
 import { assertSupabaseTarget, checkServerSupabaseEnvironment } from './_utils/environmentGuard.js';
+import {
+  ACTIVE_SCHEDULE,
+  MIN_GAP_MINUTES,
+  MIN_LEAD_MINUTES,
+  PLATFORM_LABELS,
+  SCHEDULE_TABLE,
+  ScheduleError,
+  confirmIssues,
+  conflictsFor,
+  defaultTimeZone,
+  displayState,
+  mediaRequirementIssue,
+  normalizeItemInput,
+  piecesFromCreatives,
+  suggestSchedule,
+  utcToLocal,
+  type ScheduleRow,
+} from './_growth_os/campaignScheduler.js';
 
 /** URL de regresso da Meta: META_REDIRECT_URI, ou a origem deste pedido (local: http, Vercel: https). */
 function metaRedirectUri(req: VercelRequest): string {
@@ -1905,7 +1924,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         ? await supabase.from('ai_task_runs').select('task_id, provider, model, estimated_cost_cents, created_at').in('task_id', taskIds)
         : { data: [] };
       const { data: approvals } = linkedIds.length
-        ? await supabase.from('ai_approvals').select('entity_id, status, decided_at').in('entity_id', linkedIds)
+        ? await supabase.from('ai_approvals').select('entity_id, status, decided_at').eq('entity_type', 'mission').in('entity_id', linkedIds)
         : { data: [] };
       const out = (projects || []).map((p: Record<string, any>) => {
         const mine = (linked || []).filter((m: Record<string, any>) => m.metadata?.project_id === p.id);
@@ -3184,7 +3203,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const ids = (missions || []).map((m: { id: string }) => m.id);
       const [{ data: tasks }, { data: approvals }] = await Promise.all([
         ids.length ? supabase.from('ai_tasks').select('id, mission_id, task_key, title, description, assigned_agent, status, input_payload, output_payload, created_at').in('mission_id', ids).order('task_key') : Promise.resolve({ data: [] }),
-        ids.length ? supabase.from('ai_approvals').select('id, entity_id, status, action_summary, risk_level, decision_notes, decided_at, created_at').in('entity_id', ids) : Promise.resolve({ data: [] }),
+        ids.length ? supabase.from('ai_approvals').select('id, entity_id, status, action_summary, risk_level, decision_notes, decided_at, created_at').eq('entity_type', 'mission').in('entity_id', ids) : Promise.resolve({ data: [] }),
       ]);
       const campaigns = (missions || []).map((m: Record<string, any>) => {
         const steps = ((tasks || []) as Array<Record<string, any>>).filter((t) => t.mission_id === m.id);
@@ -3238,6 +3257,338 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         .eq('id', m.id);
       if (mErr) return res.status(500).json({ ok: false, error: `CAMPAIGN_UPDATE_FAILED: ${mErr.message}` });
       return res.status(200).json({ ok: true, code: m.code, decision, publication_state: decision === 'approved' ? 'approved_not_published' : 'rejected' });
+    }
+
+    // -----------------------------------------------------------------------
+    // Calendário de campanhas: peças com data/hora, sugestões heurísticas,
+    // aprovação peça a peça e "Confirmar campanha". Confirmar NÃO publica:
+    // ao chegar a hora a peça fica "pronta para publicação".
+    // -----------------------------------------------------------------------
+    if (action.startsWith('schedule_')) {
+      const supabase = getServiceSupabase();
+      if (!supabase) return res.status(503).json({ ok: false, error: 'Supabase service_role não configurado.' });
+      const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
+      const actor = auth.email || auth.userId || auth.actorType;
+      const isAdmin = auth.actorType === 'admin';
+      const killSwitchOn = async () => {
+        const { data: ctrl } = await supabase.from('ai_system_controls').select('pause_new_executions').eq('control_key', 'global').maybeSingle();
+        return Boolean(ctrl?.pause_new_executions);
+      };
+      const loadCampaign = async (id: unknown) => {
+        const { data: m } = await supabase.from('ai_missions').select('id, code, title, status, currency_code, metadata').eq('id', String(id || '')).maybeSingle();
+        if (!m || m.metadata?.kind !== 'campaign') throw new ScheduleError('Campanha não encontrada.', 404);
+        return m as { id: string; code: string; title: string; status: string; currency_code: string; metadata: Record<string, any> };
+      };
+      const loadItem = async (id: unknown) => {
+        const { data: it } = await supabase.from(SCHEDULE_TABLE).select('*').eq('id', String(id || '')).maybeSingle();
+        if (!it) throw new ScheduleError('Publicação não encontrada.', 404);
+        return it as ScheduleRow & Record<string, any>;
+      };
+      const activeOthers = async (excludeCampaignId?: string) => {
+        let q = supabase.from(SCHEDULE_TABLE).select('id, campaign_mission_id, platform, scheduled_at, title, schedule_status, approval_status, publication_type, timezone_name, body_text, media_url, media_kind, piece_key, opportunity_id, responsible_agent, suggestion').in('schedule_status', ACTIVE_SCHEDULE);
+        if (excludeCampaignId) q = q.neq('campaign_mission_id', excludeCampaignId);
+        const { data } = await q;
+        return (data || []) as ScheduleRow[];
+      };
+      const friendlyDbError = (msg: string) =>
+        /uq_ai_scheduled_publications_platform_slot|duplicate key/i.test(msg)
+          ? 'Já existe outra publicação ativa nessa plataforma exatamente à mesma hora. Escolha outro horário.'
+          : msg;
+      const decorate = (it: Record<string, any>): Record<string, any> => ({
+        ...it,
+        display_state: displayState(it as ScheduleRow),
+        ...(it.scheduled_at ? utcToLocal(it.scheduled_at, it.timezone_name) : { local_date: null, local_time: null }),
+      });
+      // Peças cuja hora chegou: passam UMA vez de "agendada" a "pronta para publicação" (UPDATE condicional).
+      // Sem integração externa autorizada nada é publicado nem marcado como publicado.
+      const processDue = async () => {
+        if (await killSwitchOn()) return { paused: true, ready: 0, ids: [] as string[] };
+        const { data: due } = await supabase.from(SCHEDULE_TABLE).select('id').eq('schedule_status', 'scheduled').lte('scheduled_at', nowIso).limit(200);
+        const ids: string[] = [];
+        for (const d of (due || []) as Array<{ id: string }>) {
+          const { data: upd } = await supabase
+            .from(SCHEDULE_TABLE)
+            .update({ schedule_status: 'ready_to_publish', ready_at: nowIso, updated_at: nowIso, last_error: null })
+            .eq('id', d.id)
+            .eq('schedule_status', 'scheduled')
+            .select('id');
+          if (upd && upd.length) ids.push(d.id);
+        }
+        return { paused: false, ready: ids.length, ids };
+      };
+
+      try {
+        if (action === 'schedule_tick') {
+          const r = await processDue();
+          return res.status(200).json({ ok: true, server_now: nowIso, kill_switch: r.paused, ready_now: r.ready, ids: r.ids, external_publications: 0 });
+        }
+
+        if (action === 'schedule_list') {
+          const tick = await processDue();
+          const { data: missions, error } = await supabase
+            .from('ai_missions')
+            .select('id, code, title, status, currency_code, metadata, created_at')
+            .eq('metadata->>kind', 'campaign')
+            .order('created_at', { ascending: false })
+            .limit(100);
+          if (error) return res.status(500).json({ ok: false, error: `CAMPAIGNS_QUERY_FAILED: ${error.message}` });
+          const ids = (missions || []).map((m: { id: string }) => m.id);
+          const { data: approvals } = ids.length
+            ? await supabase.from('ai_approvals').select('entity_id, status, created_at').eq('entity_type', 'mission').in('entity_id', ids).order('created_at', { ascending: false })
+            : { data: [] };
+          const { data: items, error: iErr } = await supabase.from(SCHEDULE_TABLE).select('*').order('scheduled_at', { ascending: true, nullsFirst: true }).limit(1000);
+          if (iErr) return res.status(500).json({ ok: false, error: `SCHEDULE_QUERY_FAILED: ${iErr.message}` });
+          const campaigns = (missions || []).map((m: Record<string, any>) => ({
+            id: m.id,
+            code: m.code,
+            title: m.title,
+            status: m.status,
+            created_at: m.created_at,
+            opportunity_id: m.metadata?.opportunity_id || null,
+            opportunity_title: m.metadata?.opportunity_title || null,
+            campaign_kind: m.metadata?.campaign_kind || 'lead',
+            channels: m.metadata?.options?.channels || [],
+            objective: m.metadata?.options?.objective || 'leads',
+            market: m.metadata?.options?.market || 'PT',
+            approval_status: ((approvals || []) as Array<Record<string, any>>).find((a) => a.entity_id === m.id)?.status || 'pending',
+            schedule: m.metadata?.schedule || null,
+          }));
+          return res.status(200).json({
+            ok: true,
+            server_now: nowIso,
+            kill_switch: tick.paused,
+            ready_now: tick.ready,
+            campaigns,
+            items: ((items || []) as Array<Record<string, any>>).map(decorate),
+          });
+        }
+
+        if (!isAdmin) return res.status(403).json({ ok: false, error: 'Só um administrador pode alterar o calendário.' });
+
+        if (action === 'schedule_from_creatives' && req.method === 'POST') {
+          const camp = await loadCampaign(body.campaign_id);
+          const { data: tasks } = await supabase.from('ai_tasks').select('assigned_agent, output_payload').eq('mission_id', camp.id).eq('assigned_agent', 'creative_director');
+          const creatives = ((tasks || [])[0]?.output_payload || {}) as Record<string, unknown>;
+          const pieces = piecesFromCreatives(creatives, (camp.metadata?.options?.channels || []) as string[]);
+          if (!pieces.length) return res.status(409).json({ ok: false, error: 'Esta campanha não tem criativos para os canais de publicação (Instagram, Facebook, Google). Crie as publicações manualmente.' });
+          const tz = defaultTimeZone(camp.metadata?.options?.market);
+          const rows = pieces.map((p) => ({ ...p, campaign_mission_id: camp.id, opportunity_id: camp.metadata?.opportunity_id || null, timezone_name: tz, approval_status: 'pending_approval', schedule_status: 'unscheduled', created_by: auth.userId || null }));
+          const { data: created, error } = await supabase.from(SCHEDULE_TABLE).upsert(rows, { onConflict: 'campaign_mission_id,piece_key', ignoreDuplicates: true }).select('id');
+          if (error) return res.status(500).json({ ok: false, error: `SCHEDULE_CREATE_FAILED: ${error.message}` });
+          return res.status(200).json({ ok: true, created: (created || []).length, already_existing: pieces.length - (created || []).length });
+        }
+
+        if (action === 'schedule_item_save' && req.method === 'POST') {
+          const existing = body.id ? await loadItem(body.id) : null;
+          const camp = await loadCampaign(existing?.campaign_mission_id || body.campaign_id);
+          if (existing && ['publishing', 'published', 'cancelled'].includes(existing.schedule_status)) {
+            throw new ScheduleError(`Esta publicação está "${displayState(existing)}" e já não pode ser alterada.`, 409);
+          }
+          const input = normalizeItemInput(body as Record<string, unknown>, existing?.timezone_name || defaultTimeZone(camp.metadata?.options?.market));
+          const agents = ['marketing_seo', 'creative_director', 'traffic_manager', 'commercial_analyst', 'b2b_prospector', 'affiliate_ecom'];
+          const responsible = agents.includes(String(body.responsible_agent)) ? String(body.responsible_agent) : existing?.responsible_agent || 'marketing_seo';
+          const warnings: string[] = [];
+          const mediaIssue = mediaRequirementIssue(input.platform, input.publication_type, input.media_url, input.media_kind);
+          if (mediaIssue) warnings.push(mediaIssue);
+          const others = [...(await activeOthers()), ...(((await supabase.from(SCHEDULE_TABLE).select('id, campaign_mission_id, platform, scheduled_at, title, schedule_status').eq('campaign_mission_id', camp.id).neq('schedule_status', 'cancelled')).data || []) as ScheduleRow[])];
+          const clash = conflictsFor({ id: existing?.id || '', platform: input.platform, scheduled_at: input.scheduled_at }, others);
+          if (clash.length) warnings.push(`Conflito: menos de ${MIN_GAP_MINUTES} min de "${clash[0].title}" no ${PLATFORM_LABELS[input.platform]}.`);
+          if (input.scheduled_at && new Date(input.scheduled_at).getTime() < nowMs + MIN_LEAD_MINUTES * 60000) warnings.push('A data/hora escolhida já passou: escolha uma data futura antes de confirmar.');
+
+          if (!existing) {
+            const row = {
+              ...input,
+              campaign_mission_id: camp.id,
+              opportunity_id: camp.metadata?.opportunity_id || null,
+              piece_key: `manual-${nowMs.toString(36)}-${crypto.randomBytes(2).toString('hex')}`,
+              responsible_agent: responsible,
+              approval_status: body.as_draft === true ? 'draft' : 'pending_approval',
+              schedule_status: 'unscheduled',
+              created_by: auth.userId || null,
+            };
+            const { data: created, error } = await supabase.from(SCHEDULE_TABLE).insert(row).select('*').single();
+            if (error || !created) throw new ScheduleError(friendlyDbError(error?.message || 'Falha ao guardar.'), error?.code === '23505' ? 409 : 500);
+            return res.status(200).json({ ok: true, item: decorate(created), warnings });
+          }
+
+          const contentChanged =
+            existing.platform !== input.platform ||
+            existing.publication_type !== input.publication_type ||
+            existing.title !== input.title ||
+            (existing.body_text || '') !== input.body_text ||
+            (existing.media_url || null) !== input.media_url;
+          const patch: Record<string, unknown> = { ...input, responsible_agent: responsible, updated_at: nowIso };
+          if (contentChanged && ['approved', 'rejected'].includes(existing.approval_status)) {
+            patch.approval_status = 'pending_approval';
+            patch.approved_by = null;
+            patch.approved_at = null;
+          }
+          if (['scheduled', 'ready_to_publish', 'failed'].includes(existing.schedule_status)) {
+            if (contentChanged || !input.scheduled_at || existing.schedule_status === 'failed') {
+              patch.schedule_status = 'unscheduled';
+              patch.ready_at = null;
+              if (existing.schedule_status !== 'failed') warnings.push('A publicação saiu do agendamento: volte a aprovar (se mudou o conteúdo) e confirme a campanha outra vez.');
+            } else {
+              if (new Date(input.scheduled_at).getTime() < nowMs + MIN_LEAD_MINUTES * 60000) throw new ScheduleError('Para reagendar, escolha uma data/hora futura.', 422);
+              if (clash.length) throw new ScheduleError(`Conflito: menos de ${MIN_GAP_MINUTES} min de "${clash[0].title}" no ${PLATFORM_LABELS[input.platform]}. Escolha outro horário.`, 409);
+              patch.schedule_status = 'scheduled';
+              patch.ready_at = null;
+            }
+          }
+          const { data: updated, error } = await supabase.from(SCHEDULE_TABLE).update(patch).eq('id', existing.id).select('*').single();
+          if (error || !updated) throw new ScheduleError(friendlyDbError(error?.message || 'Falha ao guardar.'), error?.code === '23505' ? 409 : 500);
+          return res.status(200).json({ ok: true, item: decorate(updated), warnings });
+        }
+
+        if (action === 'schedule_item_decide' && req.method === 'POST') {
+          const it = await loadItem(body.id);
+          if (['publishing', 'published', 'cancelled'].includes(it.schedule_status)) throw new ScheduleError('Esta publicação já não pode ser decidida.', 409);
+          const decision = body.decision === 'approved' ? 'approved' : body.decision === 'rejected' ? 'rejected' : body.decision === 'submit' ? 'submit' : null;
+          if (!decision) throw new ScheduleError('decision deve ser approved, rejected ou submit.');
+          const notes = String(body.notes || '').slice(0, 500) || null;
+          const patch: Record<string, unknown> = { updated_at: nowIso, approval_notes: notes };
+          if (decision === 'submit') {
+            if (!['draft', 'rejected'].includes(it.approval_status)) throw new ScheduleError('Só rascunhos ou peças rejeitadas podem ser submetidos.', 409);
+            patch.approval_status = 'pending_approval';
+          } else if (decision === 'approved') {
+            if (!it.title?.trim() || !it.body_text?.trim()) throw new ScheduleError('Não se aprova uma peça sem título e texto.', 422);
+            patch.approval_status = 'approved';
+            patch.approved_by = auth.userId || null;
+            patch.approved_at = nowIso;
+          } else {
+            patch.approval_status = 'rejected';
+            patch.approved_by = null;
+            patch.approved_at = null;
+            if (ACTIVE_SCHEDULE.includes(it.schedule_status)) {
+              patch.schedule_status = 'unscheduled';
+              patch.ready_at = null;
+            }
+          }
+          const { data: updated, error } = await supabase.from(SCHEDULE_TABLE).update(patch).eq('id', it.id).select('*').single();
+          if (error || !updated) throw new ScheduleError(error?.message || 'Falha ao decidir.', 500);
+          return res.status(200).json({ ok: true, item: decorate(updated), decided_by: actor });
+        }
+
+        if (action === 'schedule_item_cancel' && req.method === 'POST') {
+          const it = await loadItem(body.id);
+          if (['publishing', 'published'].includes(it.schedule_status)) throw new ScheduleError('Uma publicação em curso ou publicada não pode ser cancelada aqui.', 409);
+          if (it.schedule_status === 'cancelled') return res.status(200).json({ ok: true, item: decorate(it) });
+          const { data: updated, error } = await supabase
+            .from(SCHEDULE_TABLE)
+            .update({ schedule_status: 'cancelled', cancelled_at: nowIso, ready_at: null, updated_at: nowIso, approval_notes: String(body.reason || '').slice(0, 300) || it.approval_notes || null })
+            .eq('id', it.id)
+            .select('*')
+            .single();
+          if (error || !updated) throw new ScheduleError(error?.message || 'Falha ao cancelar.', 500);
+          return res.status(200).json({ ok: true, item: decorate(updated) });
+        }
+
+        if (action === 'schedule_suggest' && req.method === 'POST') {
+          const camp = await loadCampaign(body.campaign_id);
+          const { data: mine } = await supabase.from(SCHEDULE_TABLE).select('*').eq('campaign_mission_id', camp.id).neq('schedule_status', 'cancelled');
+          const all = (mine || []) as ScheduleRow[];
+          const requested = Array.isArray(body.item_ids) ? (body.item_ids as unknown[]).map(String) : null;
+          // Por omissão só as peças ainda sem data (não mexe nas horas que o administrador já escolheu);
+          // se todas tiverem data, sugere para todas as que não estão agendadas.
+          const unscheduled = all.filter((i) => i.schedule_status === 'unscheduled');
+          const undated = unscheduled.filter((i) => !i.scheduled_at);
+          const targets = requested ? all.filter((i) => requested.includes(i.id)) : undated.length ? undated : unscheduled;
+          if (!targets.length) throw new ScheduleError('Não há publicações por agendar nesta campanha.', 409);
+          const { data: opp } = camp.metadata?.opportunity_id
+            ? await supabase.from('ai_opportunities').select('raw_signals').eq('id', camp.metadata.opportunity_id).maybeSingle()
+            : { data: null };
+          const signals = ((opp as { raw_signals?: Record<string, any> } | null)?.raw_signals || {}) as Record<string, any>;
+          const market = (camp.metadata?.options?.market === 'BR' ? 'BR' : 'PT') as 'PT' | 'BR';
+          const { count: publishedCount } = await supabase.from(SCHEDULE_TABLE).select('id', { count: 'exact', head: true }).eq('schedule_status', 'published').in('platform', [...new Set(targets.map((t) => t.platform))]);
+          const ctx = {
+            market,
+            campaign_kind: (camp.metadata?.campaign_kind === 'product' ? 'product' : 'lead') as 'lead' | 'product',
+            sector: signals.kind === 'b2b_company' ? categoryPt(signals.category, market) : signals.category || null,
+            city: signals.city || signals.search_params?.city || null,
+            objective: (camp.metadata?.options?.objective || 'leads') as 'leads' | 'sales' | 'traffic' | 'awareness',
+            // Ainda não há métricas de desempenho guardadas: as sugestões são heurísticas.
+            history: { published_same_platform: publishedCount || 0, with_metrics: 0 },
+          };
+          const existing = [...(await activeOthers(camp.id)), ...all.filter((i) => !targets.some((t) => t.id === i.id) && i.scheduled_at)];
+          const suggestions = suggestSchedule(targets, existing, ctx, nowMs);
+          for (const [id, s] of Object.entries(suggestions)) {
+            await supabase.from(SCHEDULE_TABLE).update({ suggestion: s, updated_at: nowIso }).eq('id', id);
+          }
+          return res.status(200).json({ ok: true, suggestions, context: { ...ctx, agents: ['marketing_seo', 'commercial_analyst'] }, without_slot: targets.filter((t) => !suggestions[t.id]).map((t) => t.id) });
+        }
+
+        if (action === 'schedule_campaign_confirm' && req.method === 'POST') {
+          if (await killSwitchOn()) return res.status(423).json({ ok: false, error: 'KILL_SWITCH_ACTIVE: agendamentos pausados pelo Controlo de Emergência Global.' });
+          const camp = await loadCampaign(body.campaign_id);
+          const { data: approvals } = await supabase.from('ai_approvals').select('status, created_at').eq('entity_type', 'mission').eq('entity_id', camp.id).order('created_at', { ascending: false }).limit(1);
+          const packageApproved = (approvals || [])[0]?.status === 'approved';
+          const { data: mine } = await supabase.from(SCHEDULE_TABLE).select('*').eq('campaign_mission_id', camp.id).neq('schedule_status', 'cancelled');
+          const items = (mine || []) as ScheduleRow[];
+          const campaignIssues: string[] = [];
+          if (!packageApproved) campaignIssues.push('O pacote da campanha (proposta, públicos, orçamento) ainda não foi aprovado em Campanhas A/B.');
+          if (!items.length) campaignIssues.push('A campanha não tem publicações: crie-as a partir dos criativos ou manualmente.');
+          const others = [...(await activeOthers(camp.id)), ...items];
+          const itemIssues = items
+            .filter((i) => i.schedule_status !== 'published' && i.schedule_status !== 'publishing' && i.schedule_status !== 'ready_to_publish')
+            .map((i) => ({ id: i.id, title: i.title, issues: i.schedule_status === 'failed' ? ['A publicação falhou: reagende-a.'] : confirmIssues(i, others, nowMs) }))
+            .filter((x) => x.issues.length);
+          if (campaignIssues.length || itemIssues.length) {
+            return res.status(422).json({
+              ok: false,
+              code: 'CAMPAIGN_NOT_READY',
+              error: `A campanha ainda não pode ser confirmada: ${campaignIssues.length + itemIssues.length} ponto(s) a resolver.`,
+              campaign_issues: campaignIssues,
+              item_issues: itemIssues,
+            });
+          }
+          const toSchedule = items.filter((i) => i.schedule_status === 'unscheduled');
+          for (const i of toSchedule) {
+            const { error } = await supabase
+              .from(SCHEDULE_TABLE)
+              .update({ schedule_status: 'scheduled', updated_at: nowIso, ready_at: null, last_error: null })
+              .eq('id', i.id)
+              .eq('schedule_status', 'unscheduled')
+              .eq('approval_status', 'approved');
+            if (error) throw new ScheduleError(`"${i.title}": ${friendlyDbError(error.message)}`, error.code === '23505' ? 409 : 500);
+          }
+          const { data: persisted } = await supabase.from(SCHEDULE_TABLE).select('*').eq('campaign_mission_id', camp.id).neq('schedule_status', 'cancelled').order('scheduled_at');
+          const rows = ((persisted || []) as Array<Record<string, any>>).map(decorate);
+          const times = rows.map((r) => r.scheduled_at).filter(Boolean).sort();
+          const schedule = {
+            status: 'confirmed',
+            confirmed_at: nowIso,
+            confirmed_by: actor,
+            items_total: rows.length,
+            first_at: times[0] || null,
+            last_at: times[times.length - 1] || null,
+            auto_publish_authorized: false,
+            note: 'Agendamento confirmado. Não autoriza publicação automática: ao chegar a hora, cada peça fica pronta para publicação.',
+          };
+          await supabase
+            .from('ai_missions')
+            .update({ metadata: { ...camp.metadata, schedule, publication_state: 'scheduled_not_published' }, updated_at: nowIso })
+            .eq('id', camp.id);
+          await supabase.from('ai_approvals').insert({
+            entity_type: 'action_execution',
+            entity_id: camp.id,
+            requested_by_agent: 'ops_director',
+            action_summary: `Agendamento confirmado: ${rows.length} publicações da campanha ${camp.code}. Não autoriza publicação automática.`,
+            proposed_payload: { campaign_code: camp.code, items: rows.map((r) => ({ id: r.id, platform: r.platform, scheduled_at: r.scheduled_at })) },
+            risk_level: 'medium',
+            status: 'approved',
+            decided_by: auth.userId || null,
+            decided_at: nowIso,
+            decision_notes: 'Confirmado pelo administrador no botão "Confirmar campanha".',
+          });
+          return res.status(200).json({ ok: true, code: camp.code, confirmed_at: nowIso, newly_scheduled: toSchedule.length, schedule, items: rows, external_publications: 0 });
+        }
+
+        return res.status(400).json({ ok: false, error: `Ação de calendário desconhecida: ${action}` });
+      } catch (err) {
+        if (err instanceof ScheduleError) return res.status(err.status).json({ ok: false, error: err.message });
+        throw err;
+      }
     }
 
     if (action === 'hydrate_state') {
