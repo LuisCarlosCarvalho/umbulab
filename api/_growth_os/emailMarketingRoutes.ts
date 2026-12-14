@@ -3,7 +3,7 @@
  * a remoção (email_unsubscribe) é pública e assinada.
  */
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { decryptIntegrationSecret } from './vault.js';
+import { decryptIntegrationSecret, encryptIntegrationSecret, maskSecretKey } from './vault.js';
 import { externalSideEffectsAllowed, getServerDeployEnvironment } from '../_utils/environmentGuard.js';
 import {
   buildLeadEmail,
@@ -63,6 +63,24 @@ async function resendKey(db: Db): Promise<string | null> {
     }
   }
   return process.env.RESEND_API_KEY?.trim() || null;
+}
+
+/** Valida uma chave na Resend sem enviar nada: GET /domains. Uma chave só de envio responde 401 "restricted_api_key" (válida). */
+async function checkResendKey(key: string): Promise<{ valid: boolean; restricted: boolean; domain_status: string | null; message: string }> {
+  try {
+    const resp = await fetch('https://api.resend.com/domains', { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(10_000) });
+    const json = (await resp.json().catch(() => ({}))) as { name?: string; message?: string; data?: Array<{ name: string; status: string }> };
+    if (resp.ok) {
+      const d = (json.data || []).find((x) => x.name === 'umbulab.com' || x.name.endsWith('.umbulab.com'));
+      return { valid: true, restricted: false, domain_status: d?.status || null, message: d ? `Chave válida. Domínio ${d.name}: ${d.status}.` : 'Chave válida, mas o domínio umbulab.com não aparece nesta conta da Resend.' };
+    }
+    if (resp.status === 401 && /restricted/i.test(String(json.name || json.message || ''))) {
+      return { valid: true, restricted: true, domain_status: null, message: 'Chave válida (só de envio).' };
+    }
+    return { valid: false, restricted: false, domain_status: null, message: `A Resend recusou a chave (HTTP ${resp.status}: ${String(json.message || json.name || 'erro').slice(0, 160)}).` };
+  } catch (err) {
+    return { valid: false, restricted: false, domain_status: null, message: `Sem resposta da Resend: ${err instanceof Error ? err.message : String(err)}` };
+  }
 }
 
 async function sentToday(db: Db): Promise<number> {
@@ -168,12 +186,13 @@ export async function handleEmailAction(action: string, req: VercelRequest, res:
     }
 
     if (action === 'email_overview') {
-      const [settings, key, today, list, supp] = await Promise.all([
+      const [settings, key, today, list, supp, integ] = await Promise.all([
         loadSettings(db),
         resendKey(db),
         sentToday(db),
         db.from('ai_email_messages').select(MSG_COLS).order('created_at', { ascending: false }).limit(300),
         db.from('ai_email_suppressions').select('email, reason, created_at').order('created_at', { ascending: false }).limit(200),
+        db.from('ai_integrations').select('key_hint, last_test_message').eq('provider_key', 'resend').maybeSingle(),
       ]);
       if (list.error) throw new EmailError(500, `EMAIL_QUERY_FAILED: ${list.error.message}`);
       const live = externalSideEffectsAllowed('email_resend');
@@ -184,6 +203,8 @@ export async function handleEmailAction(action: string, req: VercelRequest, res:
           environment: getServerDeployEnvironment(),
           real_sending_enabled: live,
           resend_configured: Boolean(key),
+          resend_key_hint: key ? integ.data?.key_hint || maskSecretKey(key) : null,
+          resend_last_check: integ.data?.last_test_message || null,
           sender_configured: Boolean(settings.from_email),
           sent_today: today,
           daily_limit: settings.daily_limit,
@@ -233,6 +254,64 @@ export async function handleEmailAction(action: string, req: VercelRequest, res:
       const { error } = await db.from('ai_email_settings').upsert(patch);
       if (error) throw new EmailError(500, `SETTINGS_SAVE_FAILED: ${error.message}`);
       return res.status(200).json({ ok: true, settings: await loadSettings(db) });
+    }
+
+    // Chave da Resend guardada no cofre cifrado, validada antes de gravar (sem enviar e-mails).
+    if (action === 'email_resend_key_save') {
+      const raw = String(body.api_key || '').trim();
+      if (!/^re_[A-Za-z0-9_]{10,}$/.test(raw)) throw new EmailError(400, 'A chave da Resend começa por "re_". Copie-a completa da Resend → API Keys.');
+      const check = await checkResendKey(raw);
+      if (!check.valid) throw new EmailError(422, check.message);
+      const now = new Date().toISOString();
+      await db.from('ai_integrations').upsert(
+        { provider_key: 'resend', display_name: 'Resend Transactional Email', category: 'messaging_email', status: 'not_configured', auth_mode: 'api_key', env_var_name: 'RESEND_API_KEY', currency_code: 'USD' },
+        { onConflict: 'provider_key', ignoreDuplicates: true }
+      );
+      const { error: sErr } = await db.from('ai_integration_secrets').upsert({ provider_key: 'resend', encrypted_secret_payload: encryptIntegrationSecret(raw), updated_by: auth.userId || null, updated_at: now });
+      if (sErr) throw new EmailError(500, `Não foi possível guardar a chave: ${sErr.message}`);
+      await db
+        .from('ai_integrations')
+        .update({ has_saved_secret: true, key_hint: maskSecretKey(raw), status: 'connected', is_active: true, last_test_status: 'ok', last_test_message: check.message, last_tested_at: now, updated_at: now })
+        .eq('provider_key', 'resend');
+      return res.status(200).json({ ok: true, key_hint: maskSecretKey(raw), message: check.message, domain_status: check.domain_status });
+    }
+
+    // E-mail de teste para o próprio administrador (envio real só em produção; fora dela fica simulado).
+    if (action === 'email_send_test') {
+      const to = normalizeEmail(body.to_email);
+      if (!to) throw new EmailError(400, 'Indique o seu e-mail para receber o teste.');
+      const settings = await loadSettings(db);
+      const live = externalSideEffectsAllowed('email_resend');
+      const key = await resendKey(db);
+      if (!settings.from_email) throw new EmailError(412, 'Preencha primeiro o e-mail do remetente e guarde.');
+      if (live && !key) throw new EmailError(412, 'Guarde primeiro a chave da Resend.');
+      const br = body.language === 'pt-BR';
+      const unsubscribeUrl = buildUnsubscribeUrl(origin, to);
+      const rendered = renderEmail({
+        subject: 'Teste do e-mail marketing UmbuLab',
+        body_format: 'text',
+        body: br
+          ? 'Olá,\n\nEste é um e-mail de teste do painel da UmbuLab. Se o está a ler na caixa de entrada, o envio está configurado corretamente.\n\nEquipe UmbuLab'
+          : 'Olá,\n\nEste é um e-mail de teste do painel da UmbuLab. Se o está a ler na caixa de entrada, o envio está configurado corretamente.\n\nEquipa UmbuLab',
+        language: br ? 'pt-BR' : 'pt-PT',
+        to_email: to,
+        settings,
+        unsubscribe_url: unsubscribeUrl,
+        mode: 'manual',
+      });
+      if (!live) return res.status(200).json({ ok: true, simulated: true, message: 'Ambiente de testes: o e-mail de teste não foi enviado.' });
+      const sent = await sendViaResend(key!, {
+        id: `test-${Date.now()}`,
+        from: `${settings.from_name} <${settings.from_email}>`,
+        reply_to: settings.reply_to,
+        to,
+        subject: 'Teste do e-mail marketing UmbuLab',
+        html: rendered.html,
+        text: rendered.text,
+        unsubscribe_url: unsubscribeUrl,
+      });
+      if (!sent.ok) throw new EmailError(502, sent.error || 'A Resend recusou o envio.');
+      return res.status(200).json({ ok: true, simulated: false, message: `E-mail de teste aceite pela Resend (id ${sent.provider_message_id}). Veja a caixa de entrada de ${to} (e o spam).` });
     }
 
     // Pré-visualização de um rascunho ainda não gravado (mesmo motor de renderização do envio).

@@ -47,6 +47,8 @@ export interface EmailOverview {
     environment: string;
     real_sending_enabled: boolean;
     resend_configured: boolean;
+    resend_key_hint: string | null;
+    resend_last_check: string | null;
     sender_configured: boolean;
     sent_today: number;
     daily_limit: number;
@@ -108,6 +110,10 @@ export const APPROVAL_LABELS: Record<EmailApproval, string> = {
 };
 
 export const getEmailOverview = () => callGrowthOsApi<EmailOverview>('email_overview');
+export const saveResendKey = (apiKey: string) =>
+  callGrowthOsApi<{ key_hint: string; message: string; domain_status: string | null }>('email_resend_key_save', { method: 'POST', body: { api_key: apiKey } });
+export const sendTestEmail = (toEmail: string) =>
+  callGrowthOsApi<{ simulated: boolean; message: string }>('email_send_test', { method: 'POST', body: { to_email: toEmail } });
 export const getEmailLeads = async () => (await callGrowthOsApi<{ leads: EmailLead[] }>('email_leads')).leads;
 export const saveEmailSettings = (s: EmailSettings) => callGrowthOsApi<{ settings: EmailSettings }>('email_settings_save', { method: 'POST', body: s });
 export const renderEmailPreview = (input: { subject: string; body: string; body_format: 'text' | 'html'; language: 'pt-PT' | 'pt-BR'; to_email?: string }) =>

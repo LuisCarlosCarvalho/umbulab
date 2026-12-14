@@ -14,7 +14,9 @@ import {
   renderEmailPreview,
   saveEmail,
   saveEmailSettings,
+  saveResendKey,
   sendEmails,
+  sendTestEmail,
   suppressEmail,
   updateLeadContact,
   type EmailLead,
@@ -136,7 +138,7 @@ export function EmailMarketingTab() {
           </span>
           {overview.sending.real_sending_enabled && (!overview.sending.resend_configured || !overview.sending.sender_configured) && (
             <span className="block text-xs mt-1">
-              {!overview.sending.resend_configured && 'Falta ligar a Resend (AI Growth OS → Integrações → Resend). '}
+              {!overview.sending.resend_configured && 'Falta a chave da Resend (em "Remetente e limites"). '}
               {!overview.sending.sender_configured && 'Falta o e-mail do remetente em "Remetente e limites".'}
             </span>
           )}
@@ -221,6 +223,7 @@ export function EmailMarketingTab() {
       {settingsOpen && overview && (
         <SettingsModal
           settings={overview.settings}
+          sending={overview.sending}
           onClose={() => setSettingsOpen(false)}
           onSaved={async () => {
             setSettingsOpen(false);
@@ -843,13 +846,19 @@ function SuppressionsView({ overview, onReload }: { overview: EmailOverview; onR
   );
 }
 
-function SettingsModal({ settings, onClose, onSaved }: { settings: EmailSettings; onClose: () => void; onSaved: () => Promise<void> }) {
+function SettingsModal({ settings, sending, onClose, onSaved }: { settings: EmailSettings; sending: EmailOverview['sending']; onClose: () => void; onSaved: () => Promise<void> }) {
   const [form, setForm] = useState<EmailSettings>(settings);
   const [busy, setBusy] = useState(false);
+  const [apiKey, setApiKey] = useState('');
+  const [keyHint, setKeyHint] = useState<string | null>(sending.resend_key_hint);
+  const [keyMsg, setKeyMsg] = useState<string | null>(sending.resend_last_check);
+  const [testTo, setTestTo] = useState(settings.reply_to || settings.from_email || '');
+  const [testMsg, setTestMsg] = useState<string | null>(null);
+  const [keyBusy, setKeyBusy] = useState<'key' | 'test' | null>(null);
   const set = (k: keyof EmailSettings, v: string) => setForm((f) => ({ ...f, [k]: k === 'daily_limit' ? Number(v) : v || null }));
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4" onKeyDown={(e) => e.key === 'Escape' && onClose()} role="dialog" aria-modal="true">
-      <div className="w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl bg-white dark:bg-zinc-900 p-5 space-y-3 shadow-2xl">
+    <div className="fixed inset-0 z-[10000] flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4" onKeyDown={(e) => e.key === 'Escape' && onClose()} role="dialog" aria-modal="true">
+      <div className="w-full sm:max-w-lg max-h-[92vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl bg-white dark:bg-zinc-900 p-5 space-y-3 shadow-2xl">
         <div className="flex items-center justify-between">
           <h3 className="text-lg font-black">Remetente e limites</h3>
           <button className={btnGhost} onClick={onClose} aria-label="Fechar">
@@ -894,6 +903,64 @@ function SettingsModal({ settings, onClose, onSaved }: { settings: EmailSettings
         >
           {busy ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />} Guardar
         </button>
+
+        <div className="border-t border-zinc-200 dark:border-zinc-800 pt-3 space-y-2">
+          <h4 className="text-sm font-black">Chave da Resend</h4>
+          <p className="text-xs text-zinc-500">
+            {keyHint ? <>Chave guardada: <strong>{keyHint}</strong>. Para trocar, cole uma nova.</> : 'Cole a chave criada em resend.com → API Keys (começa por re_). Fica cifrada no servidor; ninguém a consegue ler depois.'}
+          </p>
+          <div className="flex gap-2">
+            <input type="password" autoComplete="off" className={inputCls} value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="re_…" data-testid="resend-key" />
+            <button
+              className={btnPrimary}
+              disabled={keyBusy !== null || !apiKey.trim()}
+              onClick={async () => {
+                setKeyBusy('key');
+                try {
+                  const r = await saveResendKey(apiKey.trim());
+                  setKeyHint(r.key_hint);
+                  setKeyMsg(r.message);
+                  setApiKey('');
+                  showToast('Chave da Resend validada e guardada.', 'success');
+                } catch (e) {
+                  setKeyMsg(errMsg(e));
+                  showToast(errMsg(e), 'error');
+                } finally {
+                  setKeyBusy(null);
+                }
+              }}
+            >
+              {keyBusy === 'key' ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />} Validar e guardar
+            </button>
+          </div>
+          {keyMsg && <p className="text-xs text-zinc-600 dark:text-zinc-400">{keyMsg}</p>}
+        </div>
+
+        <div className="border-t border-zinc-200 dark:border-zinc-800 pt-3 space-y-2">
+          <h4 className="text-sm font-black">E-mail de teste</h4>
+          <p className="text-xs text-zinc-500">Guarde primeiro as definições acima. O teste vai só para o endereço que indicar.</p>
+          <div className="flex gap-2">
+            <input className={inputCls} value={testTo} onChange={(e) => setTestTo(e.target.value)} placeholder="o-seu-email@…" />
+            <button
+              className={btnGhost}
+              disabled={keyBusy !== null || !testTo.trim()}
+              onClick={async () => {
+                setKeyBusy('test');
+                try {
+                  const r = await sendTestEmail(testTo.trim());
+                  setTestMsg(r.message);
+                } catch (e) {
+                  setTestMsg(errMsg(e));
+                } finally {
+                  setKeyBusy(null);
+                }
+              }}
+            >
+              {keyBusy === 'test' ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />} Enviar teste
+            </button>
+          </div>
+          {testMsg && <p className="text-xs text-zinc-600 dark:text-zinc-400">{testMsg}</p>}
+        </div>
       </div>
     </div>
   );
