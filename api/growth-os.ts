@@ -107,6 +107,62 @@ async function projectSpentCents(supabase: any, projectId: string): Promise<numb
   return ((runs || []) as Array<{ estimated_cost_cents: number }>).reduce((s, r) => s + Number(r.estimated_cost_cents || 0), 0);
 }
 
+/** Orçamento global ativo da agência para a moeda (o mesmo que as missões da Sala de Comando usam). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function agencyBudget(supabase: any, currency: string): Promise<{ id: string; available: number } | null> {
+  const { data } = await supabase
+    .from('fin_budgets')
+    .select('id, scope_type, scope_id, allocated_amount_cents, spent_amount_cents, reserved_amount_cents')
+    .eq('is_active', true)
+    .eq('currency_code', currency)
+    .order('created_at', { ascending: false });
+  const rows = (data || []) as Array<{ id: string; scope_type: string; scope_id: string; allocated_amount_cents: number; spent_amount_cents: number; reserved_amount_cents: number }>;
+  const b = rows.find((r) => r.scope_type === 'global' && r.scope_id === 'agency_total') || rows[0];
+  if (!b) return null;
+  return { id: b.id, available: Number(b.allocated_amount_cents) - Number(b.spent_amount_cents) - Number(b.reserved_amount_cents) };
+}
+
+/** Bloqueio antes de cada chamada paga: o orçamento global de IA tem de ter saldo para o pior caso da chamada. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function agencyBudgetStop(supabase: any, currency: string, worstCaseCents: number): Promise<string | null> {
+  const b = await agencyBudget(supabase, currency);
+  if (!b) return null; // sem orçamento configurado nesta moeda: vale o teto do projeto
+  if (b.available < worstCaseCents) {
+    return `Orçamento global de IA esgotado (saldo ${(Math.max(0, b.available) / 100).toFixed(2)} ${currency}). Aumente-o em Controladoria antes de continuar.`;
+  }
+  return null;
+}
+
+/**
+ * Lança o custo real de uma chamada de IA no orçamento global (reserva + liquidação atómicas via RPC),
+ * para que o painel financeiro e o fluxo de caixa mostrem o gasto. Nunca interrompe o fluxo: se falhar, regista aviso.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function recordAiSpend(supabase: any, p: { cents: number; currency: string; agent_key: string; mission_id: string | null; description: string }): Promise<void> {
+  if (!p.cents || p.cents <= 0) return;
+  try {
+    const b = await agencyBudget(supabase, p.currency);
+    if (!b) return;
+    const key = `ai-spend-${crypto.randomUUID()}`;
+    const { data: r, error: rErr } = await supabase.rpc('reserve_ai_budget', {
+      p_budget_id: b.id,
+      p_amount_cents: p.cents,
+      p_reservation_key: key,
+      p_agent_key: p.agent_key,
+      p_mission_id: p.mission_id,
+      p_currency_code: p.currency,
+    });
+    if (rErr || !r?.success) {
+      console.warn('[finops] custo de IA não lançado no orçamento:', rErr?.message || r?.error);
+      return;
+    }
+    const { data: st, error: sErr } = await supabase.rpc('settle_ai_budget', { p_reservation_key: key, p_actual_spent_cents: p.cents, p_description: p.description.slice(0, 200) });
+    if (sErr || !st?.success) console.warn('[finops] liquidação falhou:', sErr?.message || st?.error);
+  } catch (err) {
+    console.warn('[finops] erro ao lançar custo de IA:', err instanceof Error ? err.message : err);
+  }
+}
+
 /**
  * Uma etapa de agente com IA real e resposta JSON: cria a tarefa, faz até 2 tentativas
  * (modo JSON do Gemini), regista o custo de cada tentativa em ai_task_runs e respeita o teto
@@ -156,7 +212,7 @@ async function runProjectJsonStep(
   let overloadRetries = 0;
   let paidAttempts = 0;
   for (let attempt = 1; paidAttempts < 2 && !parsed; attempt++) {
-    const stop = checkProjectBudget(opts.spent_before_cents() + cents, opts.cap_cents, 1);
+    const stop = checkProjectBudget(opts.spent_before_cents() + cents, opts.cap_cents, 1) || (await agencyBudgetStop(supabase, opts.currency, 2));
     if (stop) {
       await failTask();
       throw Object.assign(new Error(stop), { status: 402 });
@@ -207,6 +263,7 @@ async function runProjectJsonStep(
     paidAttempts++;
     const c = usdMicrosToCents(exec.raw_cost_usd_micros, opts.currency);
     cents += c;
+    await recordAiSpend(supabase, { cents: c, currency: opts.currency, agent_key: spec.agent_key, mission_id: opts.mission_id, description: `IA — ${spec.title} (${spec.agent_key})` });
     model = exec.executed_model;
     parsed = parseModelJson(exec.output_text);
     if (!parsed) lastFailure = 'json';
@@ -476,6 +533,20 @@ export function verifyQStashJwtWithKey(
   }
 
   return { valid: true, jti: claims.jti.trim(), sub: normalizedSub };
+}
+
+/**
+ * Tarefa diária da Vercel (Cron Jobs): a Vercel envia "Authorization: Bearer <CRON_SECRET>".
+ * Só vale para a ação schedule_tick (marcar como "pronta para publicação" o que já chegou à hora); fail-closed sem CRON_SECRET.
+ */
+function isVercelCronTick(req: VercelRequest, action: string): boolean {
+  if (action !== 'schedule_tick') return false;
+  const secret = process.env.CRON_SECRET;
+  const header = req.headers.authorization;
+  if (!secret || typeof header !== 'string') return false;
+  const expected = Buffer.from(`Bearer ${secret}`);
+  const given = Buffer.from(header);
+  return expected.length === given.length && crypto.timingSafeEqual(expected, given);
 }
 
 async function verifyAdminOrWorkerAuth(req: VercelRequest): Promise<{
@@ -1096,7 +1167,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return handleEmailUnsubscribe(req, res, getServiceSupabase());
   }
 
-  const auth = await verifyAdminOrWorkerAuth(req);
+  const auth: Awaited<ReturnType<typeof verifyAdminOrWorkerAuth>> = isVercelCronTick(req, action)
+    ? { authorized: true, actorType: 'worker' }
+    : await verifyAdminOrWorkerAuth(req);
   if (!auth.authorized) {
     return res.status(403).json({ ok: false, error: auth.error || 'Não autorizado.' });
   }
@@ -1376,7 +1449,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         let chainOverloadRetries = 0;
         for (let attempt = 1; attempt <= 2 && !parsed; attempt++) {
           // Regra de gastos antes de cada chamada
-          const stop = checkProjectBudget(spent + totalCents, cap, 1);
+          const stop = checkProjectBudget(spent + totalCents, cap, 1) || (await agencyBudgetStop(supabase, currency, 2));
           if (stop) throw Object.assign(new Error(stop), { status: 402 });
           const exec = await executeAgentPrompt({
             agent_key: spec.agent_key,
@@ -1413,6 +1486,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           const cents = usdMicrosToCents(exec.raw_cost_usd_micros, currency);
           totalCents += cents;
           stepCents += cents;
+          await recordAiSpend(supabase, { cents, currency, agent_key: spec.agent_key, mission_id: mission.id, description: `IA — ${spec.title} (${spec.agent_key})` });
           model = exec.executed_model;
           parsed = parseModelJson(exec.output_text);
           if (task) {

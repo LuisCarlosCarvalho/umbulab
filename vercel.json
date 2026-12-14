@@ -36,5 +36,11 @@
       "source": "/(.*)",
       "destination": "/index.html"
     }
+  ],
+  "crons": [
+    {
+      "path": "/api/growth-os?action=schedule_tick",
+      "schedule": "0 7 * * *"
+    }
   ]
 }
