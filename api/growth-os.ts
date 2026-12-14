@@ -78,6 +78,7 @@ import {
   utcToLocal,
   type ScheduleRow,
 } from './_growth_os/campaignScheduler.js';
+import { handleEmailAction, handleEmailUnsubscribe } from './_growth_os/emailMarketingRoutes.js';
 
 /** URL de regresso da Meta: META_REDIRECT_URI, ou a origem deste pedido (local: http, Vercel: https). */
 function metaRedirectUri(req: VercelRequest): string {
@@ -1088,6 +1089,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     } catch (err) {
       return back('error', (err as Error).message);
     }
+  }
+
+  // Remoção de e-mail marketing: pública, assinada por HMAC (ligação no rodapé de cada e-mail).
+  if (action === 'email_unsubscribe') {
+    return handleEmailUnsubscribe(req, res, getServiceSupabase());
   }
 
   const auth = await verifyAdminOrWorkerAuth(req);
@@ -3589,6 +3595,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (err instanceof ScheduleError) return res.status(err.status).json({ ok: false, error: err.message });
         throw err;
       }
+    }
+
+    if (action.startsWith('email_')) {
+      const supabase = getServiceSupabase();
+      if (!supabase) return res.status(503).json({ ok: false, error: 'Supabase service_role não configurado.' });
+      return handleEmailAction(action, req, res, supabase, auth, body as Record<string, any>);
     }
 
     if (action === 'hydrate_state') {

@@ -50,6 +50,9 @@ async function getConnection(): Promise<Conn> {
       }
       const db = await mod.DuckDBInstance.create(':memory:');
       const c = await db.connect();
+      // Em serverless (Vercel) não há HOME: o DuckDB precisa de uma pasta gravável para as extensões.
+      const home = (process.env.DUCKDB_HOME_DIR || os.tmpdir()).replace(/\\/g, '/').replace(/'/g, '');
+      await c.run(`SET home_directory='${home}'; SET extension_directory='${home}/duckdb_extensions';`);
       await c.run('INSTALL httpfs; LOAD httpfs;');
       await c.run(`CREATE OR REPLACE SECRET fsq_hf (TYPE huggingface, TOKEN '${token}')`);
       return c;

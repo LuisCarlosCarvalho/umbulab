@@ -80,8 +80,10 @@ export const B2B_SECTORS: Record<string, { label: string; filters: string[] }> =
 
 const USER_AGENT = 'UmbuLab-GrowthOS/0.2 (prospecao B2B; https://umbulab.com)';
 const NOMINATIM_URL = 'https://nominatim.openstreetmap.org/search';
-// Instância principal + espelhos públicos listados na wiki do OpenStreetMap (Overpass API → Public instances).
+// Instâncias públicas listadas na wiki do OpenStreetMap (Overpass API → Public instances).
+// A da VK (maps.mail.ru) vem primeiro: em dezembro de 2026 respondia em ~12 s quando a principal levava 40 s ou mais.
 const OVERPASS_ENDPOINTS = [
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
   'https://overpass-api.de/api/interpreter',
   'https://overpass.private.coffee/api/interpreter',
   'https://overpass.kumi.systems/api/interpreter',
@@ -417,17 +419,22 @@ export async function searchCompaniesInOsm(
   // Pedimos mais elementos do que o máximo para poder excluir fora do setor/raio e manter o limite pedido.
   const query = `[out:json][timeout:25];(${clauses});out center tags ${Math.min(150, params.max_results * 4)};`;
 
-  // Uma tentativa por instância pública, por ordem, sem esperas nem ciclos; orçamento total de 75 s.
-  let resp: Response | null = null;
+  // Uma tentativa por instância pública, por ordem, sem esperas nem ciclos; orçamento total de 52 s
+  // (a função da Vercel termina aos 60 s).
+  type OverpassJson = {
+    elements?: Array<{ type: string; id: number; lat?: number; lon?: number; center?: { lat: number; lon: number }; tags?: Record<string, string> }>;
+    remark?: string;
+  };
+  let json: OverpassJson | null = null;
   let usedEndpoint: string | null = null;
   const failures: string[] = [];
-  const deadline = Date.now() + 75_000;
+  const deadline = Date.now() + 52_000;
   for (const endpoint of OVERPASS_ENDPOINTS) {
     const remaining = deadline - Date.now();
     if (remaining < 5_000) break;
     if (signal?.aborted) throw new B2bSourceError('Pesquisa cancelada pelo utilizador.', 'CANCELLED');
     try {
-      const timeout = AbortSignal.timeout(Math.min(40_000, remaining));
+      const timeout = AbortSignal.timeout(Math.min(30_000, remaining));
       const attempt = await fetchFn(endpoint, {
         method: 'POST',
         headers: { 'User-Agent': USER_AGENT, 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -435,8 +442,27 @@ export async function searchCompaniesInOsm(
         signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       });
       if (attempt.ok) {
-        resp = attempt;
-        usedEndpoint = new URL(endpoint).hostname;
+        // Algumas instâncias respondem 200 com XML/HTML (erro, limite ou manutenção) em vez de JSON:
+        // nesse caso passamos à instância seguinte em vez de falhar a pesquisa inteira.
+        const text = await attempt.text();
+        let parsed: OverpassJson | null = null;
+        try {
+          parsed = JSON.parse(text) as OverpassJson;
+        } catch {
+          parsed = null;
+        }
+        const host = new URL(endpoint).hostname;
+        if (!parsed || !Array.isArray(parsed.elements)) {
+          const hint = /rate_limited|Too Many/i.test(text) ? 'limite de pedidos' : /timed? ?out|timeout/i.test(text) ? 'consulta demasiado longa' : 'resposta não é JSON';
+          failures.push(`${host}: ${hint}`);
+          continue;
+        }
+        if (parsed.remark && /runtime error|timed out|out of memory/i.test(parsed.remark) && parsed.elements.length === 0) {
+          failures.push(`${host}: ${/timed out/i.test(parsed.remark) ? 'consulta demasiado longa' : 'erro no servidor'}`);
+          continue;
+        }
+        json = parsed;
+        usedEndpoint = host;
         break;
       }
       failures.push(`${new URL(endpoint).hostname}: HTTP ${attempt.status}${attempt.status === 502 || attempt.status === 504 ? ' (servidor sobrecarregado)' : ''}`);
@@ -445,15 +471,12 @@ export async function searchCompaniesInOsm(
       failures.push(`${new URL(endpoint).hostname}: sem resposta a tempo`);
     }
   }
-  if (!resp) {
+  if (!json) {
     throw new B2bSourceError(
       `Os servidores públicos do OpenStreetMap estão sobrecarregados neste momento (${failures.join('; ')}). Tente novamente dentro de alguns minutos — nenhum resultado foi inventado.`,
       'SOURCE_UNAVAILABLE'
     );
   }
-  const json = (await resp.json()) as {
-    elements?: Array<{ type: string; id: number; lat?: number; lon?: number; center?: { lat: number; lon: number }; tags?: Record<string, string> }>;
-  };
   const tOverpass = Date.now();
 
   const fetchedAt = new Date().toISOString();

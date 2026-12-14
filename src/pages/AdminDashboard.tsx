@@ -7,7 +7,7 @@ import { Project, Service, Profile, QuoteRequest, MarketingProduct, Portfolio, P
 import { getErrorMessage } from '../lib/errors';
 import { GlobalPaymentSettings, PaymentMethodsState } from '../types';
 import { isValidGrowthOsSection } from '../types/growthOs';
-import { Users, FolderOpen, MessageSquare, CheckSquare, Settings, Briefcase, TrendingUp, Lock, BarChart3, MessageCircle, FileText, ShoppingCart, Activity, AlertTriangle, Loader2, Sparkles } from 'lucide-react';
+import { Users, FolderOpen, MessageSquare, CheckSquare, Settings, Briefcase, TrendingUp, Lock, BarChart3, MessageCircle, FileText, ShoppingCart, Activity, AlertTriangle, Loader2, Sparkles, Mail } from 'lucide-react';
 import { generateContractPDF } from '../lib/contracts';
 import { useAdminData } from '../hooks/useAdminData';
 
@@ -21,6 +21,7 @@ const ServicesTab = lazy(() => import('./admin/components/ServicesTab').then(m =
 const MessagesTab = lazy(() => import('./admin/components/MessagesTab').then(m => ({ default: m.MessagesTab })));
 const BlogTab = lazy(() => import('./admin/components/BlogTab').then(m => ({ default: m.BlogTab })));
 const LogosTab = lazy(() => import('./admin/components/LogosTab').then(m => ({ default: m.LogosTab })));
+const EmailMarketingTab = lazy(() => import('./admin/email-marketing/EmailMarketingTab').then(m => ({ default: m.EmailMarketingTab })));
 const OverviewTab = lazy(() => import('./admin/components/OverviewTab').then(m => ({ default: m.OverviewTab })));
 const PaymentConfigTab = lazy(() => import('./admin/components/PaymentConfigTab').then(m => ({ default: m.PaymentConfigTab })));
 const Dashboard = lazy(() => import('./admin/Dashboard'));
@@ -41,11 +42,12 @@ const ReplyModal = lazy(() => import('./admin/modals/ReplyModal').then(m => ({ d
 const PortfolioModal = lazy(() => import('./admin/modals/PortfolioModal').then(m => ({ default: m.PortfolioModal })));
 const ServiceModal = lazy(() => import('./admin/modals/ServiceModal').then(m => ({ default: m.ServiceModal })));
 
-type Tab = 'overview' | 'growth_os' | 'engine_control' | 'financial_intelligence' | 'projects' | 'clients' | 'messages' | 'quotes' | 'infoproducts' | 'portfolio' | 'blog' | 'logos' | 'services' | 'checkout_config';
+type Tab = 'overview' | 'growth_os' | 'email_marketing' | 'engine_control' | 'financial_intelligence' | 'projects' | 'clients' | 'messages' | 'quotes' | 'infoproducts' | 'portfolio' | 'blog' | 'logos' | 'services' | 'checkout_config';
 
 const ADMIN_TABS: readonly Tab[] = [
   'overview',
   'growth_os',
+  'email_marketing',
   'engine_control',
   'financial_intelligence',
   'projects',
@@ -1078,6 +1080,18 @@ export function AdminDashboard() {
                 Preview
               </span>
             </button>
+            <button
+              onClick={() => setActiveTab('email_marketing')}
+              data-testid="sidebar-email-marketing"
+              className={`w-full px-4 py-3 rounded-xl font-bold text-sm flex items-center gap-3 transition-all ${
+                activeTab === 'email_marketing'
+                  ? 'bg-blue-50 text-blue-700 shadow-sm ring-1 ring-blue-100'
+                  : 'text-gray-500 hover:bg-gray-50 hover:text-gray-900'
+              }`}
+            >
+              <Mail size={20} />
+              E-mail marketing
+            </button>
 
             <div className="pt-4 pb-2 px-4 text-xs font-black text-gray-400 uppercase tracking-widest">
               Gestão
@@ -1336,6 +1350,9 @@ export function AdminDashboard() {
                 )}
                 {activeTab === 'financial_intelligence' && (
                   <FinancialIntelligence />
+                )}
+                {activeTab === 'email_marketing' && (
+                  <EmailMarketingTab />
                 )}
                 {activeTab === 'growth_os' && (
                   <GrowthOsShell onNavigateAdminTab={(tab) => setActiveTab(tab)} />

@@ -32,6 +32,7 @@ import {
 } from '../services/growthOsRuntime';
 import { showToast } from '../../../../components/ui/Toast';
 import { GenerateCampaignForm } from './GenerateCampaignForm';
+import { enrichLeadsInBatches } from '../../email-marketing/emailMarketingRuntime';
 
 const SERVICE_OPTIONS = [
   { key: 'website', label: 'Criação de website' },
@@ -75,6 +76,8 @@ export const B2bProspectingPanel: React.FC = () => {
   const [sourcesOn] = useState<{ overture_maps: boolean; foursquare_os_places: boolean; openstreetmap: boolean }>({ overture_maps: true, foursquare_os_places: true, openstreetmap: true });
   const [sourceStatus, setSourceStatus] = useState<Record<string, { state: 'running' | 'done' | 'error'; detail: string }>>({});
   const [currentError, setCurrentError] = useState<string | null>(null);
+  // Depois de cada pesquisa: procurar os e-mails publicados nos sites das empresas (alimenta o E-mail marketing).
+  const [contactNote, setContactNote] = useState<string | null>(null);
   const [view, setView] = useState<'current' | 'base'>('current');
   const [elapsed, setElapsed] = useState(0);
   const abortRef = useRef<AbortController | null>(null);
@@ -115,6 +118,7 @@ export const B2bProspectingPanel: React.FC = () => {
     const controller = new AbortController();
     abortRef.current = controller;
     setSearching(true);
+    setContactNote(null);
     setCurrentError(null);
     setView('current');
     const chosen = (['overture_maps', 'foursquare_os_places', 'openstreetmap'] as const).filter((k) => sourcesOn[k]);
@@ -137,6 +141,7 @@ export const B2bProspectingPanel: React.FC = () => {
         return { ...prev, leads: leadsMerged, timing: { ...prev.timing, total_ms: Math.max(prev.timing.total_ms, r.timing.total_ms) } };
       });
     const failures: string[] = [];
+    const foundLeads: B2bLeadRecord[] = [];
     let succeeded = 0;
     try {
       await Promise.all(
@@ -144,6 +149,7 @@ export const B2bProspectingPanel: React.FC = () => {
           try {
             const r = await searchB2bCompanies(form, { signal: controller.signal, forceRefresh, source: src });
             succeeded++;
+            foundLeads.push(...r.leads);
             merge(r);
             setSourceStatus((st) => ({
               ...st,
@@ -165,6 +171,20 @@ export const B2bProspectingPanel: React.FC = () => {
         setCurrentError(`A pesquisa não obteve resposta de nenhuma base de dados. Tente de novo dentro de alguns minutos. Detalhe técnico: ${failures.join(' | ')}`);
       }
       await refresh();
+      const signals = (l: B2bLeadRecord) => l.raw_signals as unknown as Record<string, any>;
+      const toEnrich = Array.from(new Map(foundLeads.map((l) => [l.id, l])).values()).filter(
+        (l) => !signals(l).email && signals(l).website && (signals(l).website_kind || 'own') === 'own' && !signals(l).contacts?.enrichment
+      );
+      if (toEnrich.length && !controller.signal.aborted) {
+        setContactNote(`A procurar e-mails nos sites de ${toEnrich.length} empresa(s)…`);
+        void enrichLeadsInBatches(toEnrich.map((l) => l.id), (d, t) => setContactNote(`A procurar e-mails nos sites… ${d}/${t}`))
+          .then(async (res) => {
+            const found = res.filter((x) => x.status === 'found').length;
+            setContactNote(`Contactos: ${found} de ${res.length} empresas com e-mail publicado no site. Veja-os em "E-mail marketing".`);
+            await refresh();
+          })
+          .catch((e) => setContactNote(`Não foi possível procurar os e-mails nos sites: ${e instanceof Error ? e.message : String(e)}`));
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       setCurrentError(msg);
@@ -320,6 +340,11 @@ export const B2bProspectingPanel: React.FC = () => {
 
           {view === 'current' && (
             <div className="space-y-2">
+              {contactNote && (
+                <p className="rounded-lg border border-sky-200 bg-sky-50 p-2 text-xs text-sky-900 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-200" data-testid="b2b-contact-note">
+                  {contactNote}
+                </p>
+              )}
               {currentError && (
                 <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
                   {currentError}
