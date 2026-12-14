@@ -38,6 +38,7 @@ export interface EmailSettings {
   from_email: string | null;
   reply_to: string | null;
   postal_address: string | null;
+  postal_address_br: string | null;
   daily_limit: number;
 }
 

@@ -206,8 +206,16 @@ export interface EmailSettings {
   from_name: string;
   from_email: string | null;
   reply_to: string | null;
+  /** Morada de Portugal (e-mails em pt-PT). */
   postal_address: string | null;
+  /** Morada do Brasil (e-mails em pt-BR). */
+  postal_address_br: string | null;
   daily_limit: number;
+}
+
+/** Morada do rodapé conforme o país do e-mail; se faltar a do país, usa a outra. */
+export function footerAddress(settings: EmailSettings, language: 'pt-PT' | 'pt-BR'): string | null {
+  return language === 'pt-BR' ? settings.postal_address_br || settings.postal_address : settings.postal_address || settings.postal_address_br;
 }
 
 export interface RenderInput {
@@ -225,7 +233,8 @@ export interface RenderInput {
 function footerHtml(input: RenderInput): string {
   const br = input.language === 'pt-BR';
   const sender = escapeHtml(input.settings.from_name || 'UmbuLab');
-  const address = input.settings.postal_address ? ` · ${escapeHtml(input.settings.postal_address)}` : '';
+  const addr = footerAddress(input.settings, input.language);
+  const address = addr ? ` · ${escapeHtml(addr)}` : '';
   const why = input.mode === 'lead'
     ? br
       ? `Você recebeu este e-mail porque o endereço ${escapeHtml(input.to_email)} está publicado como contato comercial da empresa.`
@@ -264,7 +273,7 @@ ${textToHtmlParagraphs(input.body)}
 ${footer}
 </td></tr></table></td></tr></table></body></html>`;
   }
-  const text = `${input.body_format === 'html' ? htmlToText(sanitizeEmailHtml(input.body)) : input.body.trim()}\n\n--\n${input.settings.from_name || 'UmbuLab'} — umbulab.com${input.settings.postal_address ? ` · ${input.settings.postal_address}` : ''}\n${br ? 'Para não receber mais e-mails' : 'Para não receber mais e-mails'}: ${input.unsubscribe_url}`;
+  const text = `${input.body_format === 'html' ? htmlToText(sanitizeEmailHtml(input.body)) : input.body.trim()}\n\n--\n${input.settings.from_name || 'UmbuLab'} — umbulab.com${footerAddress(input.settings, input.language) ? ` · ${footerAddress(input.settings, input.language)}` : ''}\n${br ? 'Para não receber mais e-mails' : 'Para não receber mais e-mails'}: ${input.unsubscribe_url}`;
   return { html, text };
 }
 

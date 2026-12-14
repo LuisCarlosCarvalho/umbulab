@@ -878,9 +878,14 @@ function SettingsModal({ settings, sending, onClose, onSaved }: { settings: Emai
           <input className={inputCls} value={form.reply_to || ''} onChange={(e) => set('reply_to', e.target.value)} />
         </label>
         <label className="block">
-          <span className="text-xs font-bold text-zinc-600 dark:text-zinc-400">Morada ou cidade da empresa (aparece no rodapé)</span>
-          <input className={inputCls} value={form.postal_address || ''} onChange={(e) => set('postal_address', e.target.value)} />
+          <span className="text-xs font-bold text-zinc-600 dark:text-zinc-400">Morada em Portugal (rodapé dos e-mails em português de Portugal)</span>
+          <input className={inputCls} value={form.postal_address || ''} onChange={(e) => set('postal_address', e.target.value)} data-testid="address-pt" />
         </label>
+        <label className="block">
+          <span className="text-xs font-bold text-zinc-600 dark:text-zinc-400">Endereço no Brasil (rodapé dos e-mails em português do Brasil)</span>
+          <input className={inputCls} value={form.postal_address_br || ''} onChange={(e) => set('postal_address_br', e.target.value)} data-testid="address-br" />
+        </label>
+        <p className="text-[11px] text-zinc-500">Cada e-mail mostra só o endereço do país do lead. Se um dos campos ficar vazio, usa o outro.</p>
         <label className="block">
           <span className="text-xs font-bold text-zinc-600 dark:text-zinc-400">Limite de envios por dia (protege a reputação do domínio)</span>
           <input type="number" min={1} max={500} className={inputCls} value={form.daily_limit} onChange={(e) => set('daily_limit', e.target.value)} />

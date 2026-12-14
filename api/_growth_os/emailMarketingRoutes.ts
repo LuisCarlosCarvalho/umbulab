@@ -41,12 +41,14 @@ function publicOrigin(req: VercelRequest): string {
 }
 
 async function loadSettings(db: Db): Promise<EmailSettings> {
-  const { data } = await db.from('ai_email_settings').select('from_name, from_email, reply_to, postal_address, daily_limit').eq('id', 'global').maybeSingle();
+  // select('*') para continuar a funcionar se a coluna postal_address_br ainda não existir.
+  const { data } = await db.from('ai_email_settings').select('*').eq('id', 'global').maybeSingle();
   return {
     from_name: data?.from_name || 'UmbuLab',
     from_email: data?.from_email || null,
     reply_to: data?.reply_to || null,
     postal_address: data?.postal_address || null,
+    postal_address_br: data?.postal_address_br || null,
     daily_limit: Number(data?.daily_limit || 30),
   };
 }
@@ -247,11 +249,15 @@ export async function handleEmailAction(action: string, req: VercelRequest, res:
         from_email: fromEmail,
         reply_to: replyTo,
         postal_address: body.postal_address ? String(body.postal_address).replace(/[\r\n]+/g, ' ').slice(0, 200) : null,
+        postal_address_br: body.postal_address_br ? String(body.postal_address_br).replace(/[\r\n]+/g, ' ').slice(0, 200) : null,
         daily_limit: limit,
         updated_by: actor,
         updated_at: new Date().toISOString(),
       };
       const { error } = await db.from('ai_email_settings').upsert(patch);
+      if (error && /postal_address_br/.test(error.message)) {
+        throw new EmailError(412, 'Falta aplicar a migração 20261214150000_growth_os_email_settings_br_address.sql (morada do Brasil).');
+      }
       if (error) throw new EmailError(500, `SETTINGS_SAVE_FAILED: ${error.message}`);
       return res.status(200).json({ ok: true, settings: await loadSettings(db) });
     }
