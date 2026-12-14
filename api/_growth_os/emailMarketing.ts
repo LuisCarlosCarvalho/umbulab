@@ -249,9 +249,28 @@ ${sender} — umbulab.com${address}<br>${why}<br>
 </div>`;
 }
 
+/** Contactos comerciais da UmbuLab mostrados em todos os e-mails (telefone do país + WhatsApp por link). */
+export const UMBULAB_CONTACTS = {
+  phone: { 'pt-PT': { display: '+351 928 485 483', tel: '+351928485483' }, 'pt-BR': { display: '+55 77 99809-2910', tel: '+5577998092910' } },
+  whatsappNumber: '351928485483',
+  whatsappText: { 'pt-PT': 'Olá! Recebi o vosso e-mail da UmbuLab e gostaria de saber mais.', 'pt-BR': 'Olá! Recebi o e-mail da UmbuLab e gostaria de saber mais.' },
+} as const;
+
+export function whatsappLink(language: 'pt-PT' | 'pt-BR'): string {
+  return `https://wa.me/${UMBULAB_CONTACTS.whatsappNumber}?text=${encodeURIComponent(UMBULAB_CONTACTS.whatsappText[language])}`;
+}
+
+function contactBlockHtml(language: 'pt-PT' | 'pt-BR'): string {
+  const phone = UMBULAB_CONTACTS.phone[language];
+  return `<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:24px;"><tr>
+<td style="padding-right:10px;"><a href="${escapeHtml(whatsappLink(language))}" style="display:inline-block;background:#25d366;color:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:14px;font-weight:bold;text-decoration:none;padding:10px 18px;border-radius:8px;">Falar no WhatsApp</a></td>
+<td style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#374151;">ou ligue <a href="tel:${phone.tel}" style="color:#2e7d32;text-decoration:none;font-weight:bold;">${phone.display}</a></td>
+</tr></table>`;
+}
+
 /** HTML final enviado (e mostrado na pré-visualização) + versão em texto simples. */
 export function renderEmail(input: RenderInput): { html: string; text: string } {
-  const footer = footerHtml(input);
+  const footer = contactBlockHtml(input.language) + footerHtml(input);
   const br = input.language === 'pt-BR';
   let html: string;
   if (input.body_format === 'html') {
@@ -273,7 +292,7 @@ ${textToHtmlParagraphs(input.body)}
 ${footer}
 </td></tr></table></td></tr></table></body></html>`;
   }
-  const text = `${input.body_format === 'html' ? htmlToText(sanitizeEmailHtml(input.body)) : input.body.trim()}\n\n--\n${input.settings.from_name || 'UmbuLab'} — umbulab.com${footerAddress(input.settings, input.language) ? ` · ${footerAddress(input.settings, input.language)}` : ''}\n${br ? 'Para não receber mais e-mails' : 'Para não receber mais e-mails'}: ${input.unsubscribe_url}`;
+  const text = `${input.body_format === 'html' ? htmlToText(sanitizeEmailHtml(input.body)) : input.body.trim()}\n\nWhatsApp: ${whatsappLink(input.language)}\n${br ? 'Telefone' : 'Telefone'}: ${UMBULAB_CONTACTS.phone[input.language].display}\n\n--\n${input.settings.from_name || 'UmbuLab'} — umbulab.com${footerAddress(input.settings, input.language) ? ` · ${footerAddress(input.settings, input.language)}` : ''}\n${br ? 'Para não receber mais e-mails' : 'Para não receber mais e-mails'}: ${input.unsubscribe_url}`;
   return { html, text };
 }
 
