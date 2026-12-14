@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, Eye, Inbox, Loader2, Mail, PenLine, RefreshCw, Search, Send, Settings, ShieldOff, Sparkles, Users, X, XCircle } from 'lucide-react';
 import { showToast } from '../../../components/ui/Toast';
+import { EMAIL_TEMPLATES } from './emailTemplates';
 import {
   APPROVAL_LABELS,
   SECTOR_LABELS,
@@ -496,6 +497,25 @@ function ComposeView({
   const [format, setFormat] = useState<'text' | 'html'>(editing?.body_format || 'text');
   const [body, setBody] = useState(editing?.body || '');
   const [language, setLanguage] = useState<'pt-PT' | 'pt-BR'>(editing?.language || 'pt-PT');
+  const [templateKey, setTemplateKey] = useState('');
+  const applyTemplate = (key: string, lang: 'pt-PT' | 'pt-BR') => {
+    const t = EMAIL_TEMPLATES.find((x) => x.key === key);
+    if (!t) return;
+    if (body.trim() && !EMAIL_TEMPLATES.some((x) => Object.values(x.content).some((c) => c.body === body)) && !window.confirm('Substituir o texto que já escreveu pelo modelo?')) return;
+    setTemplateKey(key);
+    setFormat('text');
+    setSubject(t.content[lang].subject);
+    setBody(t.content[lang].body);
+  };
+  const changeLanguage = (lang: 'pt-PT' | 'pt-BR') => {
+    setLanguage(lang);
+    // Se o texto ainda é o do modelo, troca para a versão do outro país.
+    const t = EMAIL_TEMPLATES.find((x) => x.key === templateKey);
+    if (t && Object.values(t.content).some((c) => c.body === body)) {
+      setSubject(t.content[lang].subject);
+      setBody(t.content[lang].body);
+    }
+  };
   const [preview, setPreview] = useState<string | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -550,6 +570,25 @@ function ComposeView({
             </button>
           </div>
         )}
+        {!editing && (
+          <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 p-3 space-y-2">
+            <span className="text-xs font-bold text-zinc-600 dark:text-zinc-400">Modelos prontos (pode editar depois)</span>
+            <div className="grid gap-2 sm:grid-cols-3">
+              {EMAIL_TEMPLATES.map((t) => (
+                <button
+                  key={t.key}
+                  type="button"
+                  onClick={() => applyTemplate(t.key, language)}
+                  className={`text-left rounded-lg border p-2 text-xs transition ${templateKey === t.key ? 'border-green-700 bg-green-50 dark:bg-green-950' : 'border-zinc-200 dark:border-zinc-700 hover:border-green-600'}`}
+                  data-testid={`template-${t.key}`}
+                >
+                  <strong className="block text-zinc-900 dark:text-zinc-100">{t.label}</strong>
+                  <span className="text-zinc-500">{t.description}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         <label className="block">
           <span className="text-xs font-bold text-zinc-600 dark:text-zinc-400">Para {editing ? '' : '(um ou vários e-mails, separados por vírgula)'}</span>
           <input className={inputCls} value={to} disabled={Boolean(editing)} onChange={(e) => setTo(e.target.value)} placeholder="contacto@empresa.pt, outro@empresa.com" data-testid="compose-to" />
@@ -580,8 +619,8 @@ function ComposeView({
             <input className={inputCls} value={subject} maxLength={200} onChange={(e) => setSubject(e.target.value)} data-testid="compose-subject" />
           </label>
           <label>
-            <span className="text-xs font-bold text-zinc-600 dark:text-zinc-400">Idioma do rodapé</span>
-            <select className={inputCls} value={language} onChange={(e) => setLanguage(e.target.value as 'pt-PT' | 'pt-BR')}>
+            <span className="text-xs font-bold text-zinc-600 dark:text-zinc-400">País (texto e rodapé)</span>
+            <select className={inputCls} value={language} onChange={(e) => changeLanguage(e.target.value as 'pt-PT' | 'pt-BR')} data-testid="compose-language">
               <option value="pt-PT">Português (PT)</option>
               <option value="pt-BR">Português (BR)</option>
             </select>
