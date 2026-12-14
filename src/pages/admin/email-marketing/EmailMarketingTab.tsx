@@ -503,7 +503,7 @@ function ComposeView({
     if (!t) return;
     if (body.trim() && !EMAIL_TEMPLATES.some((x) => Object.values(x.content).some((c) => c.body === body)) && !window.confirm('Substituir o texto que já escreveu pelo modelo?')) return;
     setTemplateKey(key);
-    setFormat('text');
+    setFormat(t.format);
     setSubject(t.content[lang].subject);
     setBody(t.content[lang].body);
   };
@@ -573,7 +573,7 @@ function ComposeView({
         {!editing && (
           <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 p-3 space-y-2">
             <span className="text-xs font-bold text-zinc-600 dark:text-zinc-400">Modelos prontos (pode editar depois)</span>
-            <div className="grid gap-2 sm:grid-cols-3">
+            <div className="grid gap-2 sm:grid-cols-2">
               {EMAIL_TEMPLATES.map((t) => (
                 <button
                   key={t.key}

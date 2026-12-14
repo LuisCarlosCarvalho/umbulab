@@ -270,7 +270,9 @@ function contactBlockHtml(language: 'pt-PT' | 'pt-BR'): string {
 
 /** HTML final enviado (e mostrado na pré-visualização) + versão em texto simples. */
 export function renderEmail(input: RenderInput): { html: string; text: string } {
-  const footer = contactBlockHtml(input.language) + footerHtml(input);
+  // Os modelos ricos já trazem o botão de WhatsApp; não repetir.
+  const hasOwnContact = /wa\.me\//i.test(input.body);
+  const footer = (hasOwnContact ? '' : contactBlockHtml(input.language)) + footerHtml(input);
   const br = input.language === 'pt-BR';
   let html: string;
   if (input.body_format === 'html') {
@@ -283,11 +285,11 @@ export function renderEmail(input: RenderInput): { html: string; text: string } 
     }
   } else {
     html = `<!DOCTYPE html><html lang="${br ? 'pt-BR' : 'pt-PT'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(input.subject)}</title></head>
-<body style="margin:0;padding:0;background:#f3f4f6;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f4f6;"><tr><td align="center" style="padding:24px 12px;">
-<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:12px;overflow:hidden;">
-<tr><td style="background:#2e7d32;padding:18px 28px;font-family:Arial,Helvetica,sans-serif;font-size:20px;font-weight:bold;color:#ffffff;">UmbuLab<span style="font-size:12px;font-weight:normal;color:#c8e6c9;"> · SEO &amp; Performance</span></td></tr>
-<tr><td style="padding:28px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.6;color:#111827;">
+<body style="margin:0;padding:0;background:#f0f3ef;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f0f3ef;"><tr><td align="center" style="padding:28px 12px;">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:16px;overflow:hidden;">
+<tr><td style="padding:22px 28px;border-bottom:4px solid #103d30;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="font-family:Arial,Helvetica,sans-serif;font-size:27px;font-weight:bold;letter-spacing:-1.2px;color:#134c38;">Umbu<span style="color:#478a42;">Lab</span><span style="color:#e4b83a;">.</span></td><td align="right" style="font-family:Arial,Helvetica,sans-serif;font-size:11px;letter-spacing:1px;font-weight:bold;color:#567062;">SOLUÇÕES DIGITAIS</td></tr></table></td></tr>
+<tr><td style="padding:28px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.7;color:#20352c;">
 ${textToHtmlParagraphs(input.body)}
 ${footer}
 </td></tr></table></td></tr></table></body></html>`;
