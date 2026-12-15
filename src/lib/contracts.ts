@@ -43,7 +43,7 @@ export const generateContractPDF = async (data: ContractData) => {
 
   // --- Header Match Image ---
   try {
-    doc.addImage('/logo.png', 'PNG', 15, 12, 28, 12);
+    doc.addImage('/logo.png', 'PNG', 15, 12, 40, 12);
   } catch (e) { /* ignore */ }
 
   doc.setFontSize(18);

@@ -29,8 +29,9 @@ export function Logo({
     );
   }
 
-  const lightLogoUrl = 'https://i.imgur.com/iDzNCWJ.png'; // Logo with dark text for light mode
-  const darkLogoUrl = 'https://i.imgur.com/OX24qjP.png'; // Logo with white text for dark mode
+  // Logótipos alojados no próprio site (public/brand), com o texto "SEO & PERFORMANCE" corrigido.
+  const lightLogoUrl = '/brand/umbulab-logo-light.png'; // texto escuro, para o tema claro
+  const darkLogoUrl = '/brand/umbulab-logo-dark.png'; // texto branco, para o tema escuro
 
   // If a specific variant is forced, render only that variant
   if (variant === 'light' || variant === 'dark') {
@@ -40,7 +41,7 @@ export function Logo({
         <img
           src={url}
           alt="UmbuLab Logo"
-          style={{ height: variant === 'dark' ? iconSize * 1.25 : iconSize }}
+          style={{ height: iconSize }}
           className="object-contain max-w-full"
         />
       </div>
@@ -61,7 +62,7 @@ export function Logo({
       <img
         src={darkLogoUrl}
         alt="UmbuLab Logo"
-        style={{ height: iconSize * 1.25 }}
+        style={{ height: iconSize }}
         className="object-contain max-w-full hidden dark:block"
       />
     </div>
