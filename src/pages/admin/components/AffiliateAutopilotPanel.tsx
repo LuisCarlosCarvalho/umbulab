@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Check, Copy, ExternalLink, Loader2, Rocket, Sparkles, X } from 'lucide-react';
 import { supabase } from '../../../lib/supabase';
+import { HelpTip } from '../../../components/ui/HelpTip';
 import { callGrowthOsApi } from '../growth-os/services/growthOsRuntime';
 
 type AutopilotResult = {
@@ -133,33 +134,33 @@ export function AffiliateAutopilotPanel({ onCreated }: { onCreated: () => void }
       {!result && (
         <div className="p-5 space-y-4">
           <label className="block">
-            <span className="block text-sm font-semibold text-gray-800">1. Link da página do produto</span>
+            <span className="block text-sm font-semibold text-gray-800">1. Link da página do produto <HelpTip text="Na Hotmart, na página de links do produto: Página do Produto → Copiar link (go.hotmart.com/…?dp=1). Também serve o endereço da página do produto no marketplace. Os agentes leem daqui o nome, a descrição e a imagem." /></span>
             <span className="block text-xs text-gray-500 mb-1">A página pública de venda (ex.: a página do produto na Hotmart).</span>
             <input value={productUrl} onChange={(e) => setProductUrl(e.target.value)} placeholder="https://hotmart.com/pt-br/marketplace/produtos/..." className="w-full border rounded-lg px-3 py-2 text-sm" />
           </label>
           <label className="block">
-            <span className="block text-sm font-semibold text-gray-800">2. O seu link de afiliado</span>
+            <span className="block text-sm font-semibold text-gray-800">2. O seu link de afiliado <HelpTip text="Na Hotmart, na página de links do produto: Página de Vendas → Copiar link (go.hotmart.com/… sem ?dp nem ?ap). É o link que dá a comissão a si. Não use o Encurtar link: a UmbuLab cria o link curto umbulab.com/r/…" /></span>
             <span className="block text-xs text-gray-500 mb-1">Copiado da plataforma depois de se afiliar (ex.: https://go.hotmart.com/...).</span>
             <input value={affiliateLink} onChange={(e) => setAffiliateLink(e.target.value)} placeholder="https://go.hotmart.com/..." className="w-full border rounded-lg px-3 py-2 text-sm" />
           </label>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <label className="block">
-              <span className="block text-sm font-semibold text-gray-800">País do público</span>
+              <span className="block text-sm font-semibold text-gray-800">País do público <HelpTip text="O país das pessoas a quem vai divulgar. Os textos saem em português do Brasil ou de Portugal." /></span>
               <select value={destination} onChange={(e) => setDestination(e.target.value as 'BR' | 'PT')} className="w-full border rounded-lg px-3 py-2 text-sm">
                 <option value="BR">Brasil</option>
                 <option value="PT">Portugal</option>
               </select>
             </label>
             <label className="block">
-              <span className="block text-sm font-semibold text-gray-800">Preço (opcional)</span>
+              <span className="block text-sm font-semibold text-gray-800">Preço (opcional) <HelpTip text="O preço que o cliente paga, só o número (ex.: 197). A Hotmart não mostra o preço na página pública, por isso escreva-o aqui para calcular a comissão." /></span>
               <input value={price} onChange={(e) => setPrice(e.target.value)} inputMode="decimal" placeholder="ex.: 197" className="w-full border rounded-lg px-3 py-2 text-sm" />
             </label>
             <label className="block">
-              <span className="block text-sm font-semibold text-gray-800">Comissão (%)</span>
+              <span className="block text-sm font-semibold text-gray-800">Comissão (%) <HelpTip text="A percentagem que recebe por venda, indicada na página de afiliação do produto (ex.: 40)." /></span>
               <input value={commission} onChange={(e) => setCommission(e.target.value)} inputMode="decimal" placeholder="ex.: 50" className="w-full border rounded-lg px-3 py-2 text-sm" />
             </label>
             <label className="block">
-              <span className="block text-sm font-semibold text-gray-800">Depois de criar</span>
+              <span className="block text-sm font-semibold text-gray-800">Depois de criar <HelpTip text="Guardar para eu rever: a página fica em rascunho até clicar em Publicar agora. Publicar logo: fica visível no site assim que é criada." /></span>
               <select value={publishMode} onChange={(e) => setPublishMode(e.target.value as 'review' | 'auto')} className="w-full border rounded-lg px-3 py-2 text-sm">
                 <option value="review">Guardar para eu rever</option>
                 <option value="auto">Publicar logo</option>
@@ -168,7 +169,7 @@ export function AffiliateAutopilotPanel({ onCreated }: { onCreated: () => void }
           </div>
           {needName && (
             <label className="block">
-              <span className="block text-sm font-semibold text-gray-800">Nome do produto</span>
+              <span className="block text-sm font-semibold text-gray-800">Nome do produto <HelpTip text="Escreva o nome tal como aparece na plataforma. Só é pedido quando a página do produto não deixa ler o nome." /></span>
               <span className="block text-xs text-gray-500 mb-1">Não consegui ler o nome nessa página. Escreva-o aqui.</span>
               <input value={name} onChange={(e) => setName(e.target.value)} className="w-full border rounded-lg px-3 py-2 text-sm" />
             </label>
@@ -232,7 +233,7 @@ export function AffiliateAutopilotPanel({ onCreated }: { onCreated: () => void }
 
           {result.social_posts.length > 0 && (
             <div>
-              <p className="text-sm font-semibold text-gray-800 mb-2">Posts prontos (cada um com a sua ligação rastreada)</p>
+              <p className="text-sm font-semibold text-gray-800 mb-2">Posts prontos (cada um com a sua ligação rastreada) <HelpTip text="Clique em Copiar e cole na rede indicada. Cada post tem a ligação curta do seu canal, para saber de onde vêm os cliques." /></p>
               <div className="space-y-2">
                 {result.social_posts.map((p, i) => (
                   <div key={`${p.channel}-${i}`} className="border rounded-lg p-3 bg-gray-50">

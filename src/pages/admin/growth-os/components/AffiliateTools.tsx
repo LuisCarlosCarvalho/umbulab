@@ -3,6 +3,7 @@ import { Copy, Link2, Loader2, MousePointerClick, Plus, Wallet } from 'lucide-re
 import type { CommerceProductRecord } from '../../../../types/growthOs';
 import { importCommerceProducts, recordAffiliateCommission, updateCommerceProduct } from '../services/growthOsRuntime';
 import { showToast } from '../../../../components/ui/Toast';
+import { HelpTip } from '../../../../components/ui/HelpTip';
 
 /**
  * Ferramentas de afiliado (affiliate_ecom): registo rápido de um produto, ligação rastreada
@@ -84,17 +85,17 @@ export const AddAffiliateProductForm: React.FC<{ onAdded: () => void }> = ({ onA
       <h4 id="add-affiliate-title" className="text-sm font-extrabold text-zinc-900 dark:text-white flex items-center gap-1.5"><Plus size={14} /> Adicionar produto de afiliado</h4>
       <p className="text-xs text-zinc-600 dark:text-zinc-400">Encontrou um produto numa plataforma e já se afiliou? Cole aqui os dados. A comissão é calculada e a UmbuLab cria uma ligação rastreada para divulgar.</p>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-        <div className="sm:col-span-2"><label className={label} htmlFor="af-name">Nome do produto *</label><input id="af-name" required minLength={3} className={input} value={f.name} onChange={set('name')} /></div>
-        <div><label className={label} htmlFor="af-platform">Plataforma *</label>
+        <div className="sm:col-span-2"><label className={label} htmlFor="af-name">Nome do produto * <HelpTip text="O nome do produto tal como aparece na plataforma. Ex.: Curso de Hambúrguer Artesanal." /></label><input id="af-name" required minLength={3} className={input} value={f.name} onChange={set('name')} /></div>
+        <div><label className={label} htmlFor="af-platform">Plataforma * <HelpTip text="Onde se afiliou ao produto (Hotmart, Kiwify, Amazon…). Se não estiver na lista, escolha Outra." /></label>
           <select id="af-platform" className={input} value={f.platform} onChange={set('platform')}>{PLATFORMS.map((p) => <option key={p}>{p}</option>)}</select></div>
-        <div><label className={label} htmlFor="af-category">Categoria</label><input id="af-category" className={input} placeholder="ex.: Marketing digital, Saúde" value={f.category} onChange={set('category')} /></div>
-        <div className="sm:col-span-2"><label className={label} htmlFor="af-url">Página do produto (https) *</label><input id="af-url" required type="url" className={input} placeholder="https://..." value={f.product_url} onChange={set('product_url')} /></div>
-        <div className="sm:col-span-2"><label className={label} htmlFor="af-link">O seu link de afiliado (https)</label><input id="af-link" type="url" className={input} placeholder="Copie da plataforma (ex.: o seu hotlink da Hotmart)" value={f.affiliate_link} onChange={set('affiliate_link')} /></div>
-        <div><label className={label} htmlFor="af-price">Preço ao cliente</label><input id="af-price" inputMode="decimal" className={input} placeholder="ex.: 197" value={f.sale_price} onChange={set('sale_price')} /></div>
-        <div><label className={label} htmlFor="af-cur">Moeda</label>
+        <div><label className={label} htmlFor="af-category">Categoria <HelpTip text="O tema do produto, para organizar e escolher o público. Ex.: Culinária, Finanças, Saúde." /></label><input id="af-category" className={input} placeholder="ex.: Marketing digital, Saúde" value={f.category} onChange={set('category')} /></div>
+        <div className="sm:col-span-2"><label className={label} htmlFor="af-url">Página do produto (https) * <HelpTip text="O endereço público onde o produto é vendido. Na Hotmart: o link da Página do Produto (go.hotmart.com/…?dp=1) ou a página do marketplace." /></label><input id="af-url" required type="url" className={input} placeholder="https://..." value={f.product_url} onChange={set('product_url')} /></div>
+        <div className="sm:col-span-2"><label className={label} htmlFor="af-link">O seu link de afiliado (https) <HelpTip text="O link que identifica a comissão como sua. Na Hotmart, na página de links do produto: Página de Vendas → Copiar link (go.hotmart.com/…). Não use o Encurtar link: a UmbuLab cria o link curto." /></label><input id="af-link" type="url" className={input} placeholder="Copie da plataforma (ex.: o seu hotlink da Hotmart)" value={f.affiliate_link} onChange={set('affiliate_link')} /></div>
+        <div><label className={label} htmlFor="af-price">Preço ao cliente <HelpTip text="O preço que o cliente paga, só o número. Ex.: 197. Serve para calcular a sua comissão por venda." /></label><input id="af-price" inputMode="decimal" className={input} placeholder="ex.: 197" value={f.sale_price} onChange={set('sale_price')} /></div>
+        <div><label className={label} htmlFor="af-cur">Moeda <HelpTip text="A moeda do preço: BRL (reais), EUR (euros) ou USD (dólares)." /></label>
           <select id="af-cur" className={input} value={f.currency} onChange={set('currency')}><option>BRL</option><option>EUR</option><option>USD</option></select></div>
-        <div><label className={label} htmlFor="af-pct">Comissão (%)</label><input id="af-pct" inputMode="decimal" className={input} placeholder="ex.: 50" value={f.commission_pct} onChange={set('commission_pct')} /></div>
-        <div><label className={label} htmlFor="af-dest">Público</label>
+        <div><label className={label} htmlFor="af-pct">Comissão (%) <HelpTip text="A percentagem que recebe por venda, indicada na página de afiliação do produto. Ex.: 50." /></label><input id="af-pct" inputMode="decimal" className={input} placeholder="ex.: 50" value={f.commission_pct} onChange={set('commission_pct')} /></div>
+        <div><label className={label} htmlFor="af-dest">Público <HelpTip text="O país das pessoas a quem vai divulgar. Muda a língua dos textos (português do Brasil ou de Portugal)." /></label>
           <select id="af-dest" className={input} value={f.destination} onChange={set('destination')}><option value="BR">Brasil</option><option value="PT">Portugal</option></select></div>
       </div>
       <button type="submit" disabled={saving} className="inline-flex items-center gap-1.5 rounded-lg bg-umbu-primary px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50">
@@ -127,7 +128,7 @@ export const AffiliateLinkBox: React.FC<{ product: CommerceProductRecord; onSave
 
   return (
     <section className="rounded-lg border border-zinc-200 dark:border-zinc-800 p-3 space-y-2" aria-labelledby={`aff-link-${product.id}`}>
-      <h5 id={`aff-link-${product.id}`} className="text-xs font-extrabold text-zinc-900 dark:text-white flex items-center gap-1"><Link2 size={12} /> Link de afiliado</h5>
+      <h5 id={`aff-link-${product.id}`} className="text-xs font-extrabold text-zinc-900 dark:text-white flex items-center gap-1"><Link2 size={12} /> Link de afiliado <HelpTip text="Cole o seu link de afiliado da plataforma e clique em Guardar. Depois copie as ligações curtas da UmbuLab de cada canal para divulgar: elas contam os cliques." /></h5>
       <div className="flex gap-1.5">
         <input aria-label="O seu link de afiliado" type="url" className="flex-1 min-w-0 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-2 py-1 text-xs" placeholder="Cole o seu link de afiliado (https)" value={link} onChange={(e) => setLink(e.target.value)} />
         <button type="button" disabled={saving || !changed} onClick={save} className="rounded-lg bg-umbu-primary px-2.5 py-1 text-[11px] font-bold text-white disabled:opacity-50">
@@ -189,7 +190,7 @@ export const CommissionBox: React.FC<{ product: CommerceProductRecord; onSaved: 
 
   return (
     <section className="rounded-lg border border-zinc-200 dark:border-zinc-800 p-3 space-y-2" aria-labelledby={`aff-com-${product.id}`}>
-      <h5 id={`aff-com-${product.id}`} className="text-xs font-extrabold text-zinc-900 dark:text-white flex items-center gap-1"><Wallet size={12} /> Comissões recebidas</h5>
+      <h5 id={`aff-com-${product.id}`} className="text-xs font-extrabold text-zinc-900 dark:text-white flex items-center gap-1"><Wallet size={12} /> Comissões recebidas <HelpTip text="Quando a plataforma confirmar uma venda, escreva o valor da comissão, se já recebeu, e o número da venda. Entra no fluxo de caixa da Controladoria." /></h5>
       {list.length > 0 ? (
         <>
           <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
