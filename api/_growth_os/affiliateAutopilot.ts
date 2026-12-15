@@ -201,7 +201,7 @@ export function extractProductPageData(html: string, sourceUrl: string, finalUrl
   }
   const rawTitle = clean(ldName || meta(html, ['og:title', 'twitter:title']) || titleTag, 200);
   // Tira o sufixo da plataforma (" | Hotmart", " - Kiwify")
-  const title = rawTitle ? rawTitle.replace(/\s*[|–-]\s*(Hotmart|Kiwify|Eduzz|Monetizze|Braip|Amazon[^|]*|Shopee)\s*$/i, '').trim().slice(0, 160) || rawTitle : null;
+  const title = rawTitle ? rawTitle.replace(/\s*[|–-]\s*(Hotmart|Kiwify|Eduzz|Monetizze|Braip|Cakto|Perfect ?Pay|Amazon[^|]*|Shopee|Mercado Livre|Magalu|Magazine Luiza|TikTok Shop|ClickBank|Digistore24|AliExpress|Hostinger)\s*$/i, '').trim().slice(0, 160) || rawTitle : null;
   const description = clean(ldDesc || meta(html, ['og:description', 'description', 'twitter:description']), 600);
   const excerpt = clean(body, 3500);
   return {
@@ -218,6 +218,50 @@ export function extractProductPageData(html: string, sourceUrl: string, finalUrl
     readable: Boolean(title || description || excerpt),
     note: null,
   };
+}
+
+/** As 25 plataformas e programas de afiliados com que a UmbuLab trabalha (lista do Luis, 15/12/2026). */
+export const AFFILIATE_PLATFORMS: Array<{ label: string; segment: string; hosts: RegExp }> = [
+  { label: 'Hotmart', segment: 'Produtos digitais e cursos', hosts: /(^|\.)(hotmart\.com|hotm\.art|hotmart\.net)$/ },
+  { label: 'Kiwify', segment: 'Infoprodutos', hosts: /(^|\.)kiwify\.(com|com\.br|app)$/ },
+  { label: 'Eduzz', segment: 'Produtos digitais e físicos', hosts: /(^|\.)(eduzz\.com|sun\.eduzz\.com|edzz\.la)$/ },
+  { label: 'Monetizze', segment: 'Produtos digitais e físicos', hosts: /(^|\.)monetizze\.com\.br$/ },
+  { label: 'Braip', segment: 'Produtos digitais e físicos', hosts: /(^|\.)braip\.com$/ },
+  { label: 'Cakto', segment: 'Infoprodutos', hosts: /(^|\.)cakto\.com\.br$/ },
+  { label: 'Perfect Pay', segment: 'Infoprodutos', hosts: /(^|\.)perfectpay\.com\.br$/ },
+  { label: 'Amazon Associates', segment: 'Produtos físicos', hosts: /(^|\.)(amazon\.[a-z.]+|amzn\.to|amzn\.eu)$/ },
+  { label: 'Shopee Afiliados', segment: 'Produtos físicos', hosts: /(^|\.)(shopee\.[a-z.]+|shope\.ee)$/ },
+  { label: 'Mercado Livre', segment: 'Produtos físicos', hosts: /(^|\.)(mercadolivre\.com\.br|mercadolibre\.[a-z.]+|meli\.la)$/ },
+  { label: 'Magalu', segment: 'Produtos físicos', hosts: /(^|\.)(magazineluiza\.com\.br|magazinevoce\.com\.br|magalu\.com)$/ },
+  { label: 'TikTok Shop', segment: 'Comércio social', hosts: /(^|\.)(tiktok\.com|shop\.tiktok\.com|vt\.tiktok\.com)$/ },
+  { label: 'Awin', segment: 'E-commerce e grandes marcas', hosts: /(^|\.)(awin\.com|awin1\.com)$/ },
+  { label: 'Impact', segment: 'Tecnologia e serviços', hosts: /(^|\.)(impact\.com|sjv\.io|pxf\.io|ojrq\.net)$/ },
+  { label: 'CJ Affiliate', segment: 'Grandes marcas internacionais', hosts: /(^|\.)(cj\.com|anrdoezrs\.net|dpbolvw\.net|jdoqocy\.com|kqzyfj\.com|tkqlhce\.com)$/ },
+  { label: 'Rakuten Advertising', segment: 'Varejo internacional', hosts: /(^|\.)(rakutenadvertising\.com|linksynergy\.com|click\.linksynergy\.com)$/ },
+  { label: 'ClickBank', segment: 'Produtos digitais e físicos', hosts: /(^|\.)(clickbank\.com|clickbank\.net|hop\.clickbank\.net)$/ },
+  { label: 'PartnerStack', segment: 'Softwares, SaaS e IA', hosts: /(^|\.)(partnerstack\.com|partnerlinks\.io)$/ },
+  { label: 'Digistore24', segment: 'Produtos digitais', hosts: /(^|\.)(digistore24\.com|digistore24-app\.com)$/ },
+  { label: 'TradeTracker', segment: 'E-commerce e serviços', hosts: /(^|\.)(tradetracker\.com|tc\.tradetracker\.net)$/ },
+  { label: 'Kwanko', segment: 'Publicidade e afiliação', hosts: /(^|\.)(kwanko\.com|metaffiliation\.com)$/ },
+  { label: 'Hostinger Afiliados', segment: 'Hospedagem e tecnologia', hosts: /(^|\.)(hostinger\.[a-z.]+|hostg\.xyz)$/ },
+  { label: 'Admitad', segment: 'E-commerce e serviços digitais', hosts: /(^|\.)(admitad\.com|ad\.admitad\.com|alitems\.com|lenkmio\.com)$/ },
+  { label: 'FlexOffers', segment: 'Produtos e serviços variados', hosts: /(^|\.)(flexoffers\.com|flexlinkspro\.com|track\.flexlinks\.com)$/ },
+  { label: 'AliExpress Portals', segment: 'Produtos físicos internacionais', hosts: /(^|\.)(aliexpress\.[a-z.]+|s\.click\.aliexpress\.com|a\.aliexpress\.com)$/ },
+];
+
+/** Reconhece a plataforma pelo endereço (do produto ou do link de afiliado). */
+export function detectAffiliatePlatform(...urls: Array<string | null | undefined>): string | null {
+  for (const u of urls) {
+    let host = '';
+    try {
+      host = new URL(String(u || '')).hostname.toLowerCase().replace(/^www\./, '');
+    } catch {
+      continue;
+    }
+    const hit = AFFILIATE_PLATFORMS.find((p) => p.hosts.test(host));
+    if (hit) return hit.label;
+  }
+  return null;
 }
 
 /** Código público (URL) do SEO de Gestão: minúsculas, sem acentos, só letras, números e hífens. */

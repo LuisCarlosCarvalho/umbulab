@@ -11,7 +11,13 @@ import { showToast } from '../../../../components/ui/Toast';
  * quando acontecem de verdade.
  */
 
-const PLATFORMS = ['Hotmart', 'Kiwify', 'Eduzz', 'Monetizze', 'Braip', 'Amazon', 'Shopee', 'Mercado Livre', 'AliExpress', 'Temu', 'Outra'];
+// As 25 plataformas e programas de afiliados (Brasil, Portugal e internacional), mais "Outra".
+const PLATFORMS = [
+  'Hotmart', 'Kiwify', 'Eduzz', 'Monetizze', 'Braip', 'Cakto', 'Perfect Pay',
+  'Amazon Associates', 'Shopee Afiliados', 'Mercado Livre', 'Magalu', 'TikTok Shop',
+  'Awin', 'Impact', 'CJ Affiliate', 'Rakuten Advertising', 'ClickBank', 'PartnerStack', 'Digistore24',
+  'TradeTracker', 'Kwanko', 'Hostinger Afiliados', 'Admitad', 'FlexOffers', 'AliExpress Portals', 'Outra',
+];
 export const AFFILIATE_CHANNELS = [
   { key: 'instagram', label: 'Instagram' },
   { key: 'facebook', label: 'Facebook' },

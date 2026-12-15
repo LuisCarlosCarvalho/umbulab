@@ -86,6 +86,7 @@ import { handleEmailAction, handleEmailUnsubscribe } from './_growth_os/emailMar
 import {
   AFFILIATE_DISCLOSURE,
   AffiliateAutopilotError,
+  detectAffiliatePlatform,
   buildAffiliatePagePrompt,
   extractProductPageData,
   fetchPublicProductPage,
@@ -3190,7 +3191,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(400).json({ ok: false, error: 'Link da página do produto inválido.' });
       }
       const platform = String(body.platform || '').trim().slice(0, 60) ||
-        (/hotmart/.test(host) ? 'Hotmart' : /kiwify/.test(host) ? 'Kiwify' : /eduzz/.test(host) ? 'Eduzz' : /monetizze/.test(host) ? 'Monetizze' : /amazon/.test(host) ? 'Amazon' : /shopee/.test(host) ? 'Shopee' : host);
+        detectAffiliatePlatform(productUrl, affiliateLink) || host.replace(/^www\./, '');
 
       // 1) Página pública do produto
       let page: ProductPageData;
