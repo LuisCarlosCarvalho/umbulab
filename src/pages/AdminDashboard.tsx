@@ -1644,6 +1644,7 @@ export function AdminDashboard() {
                     onCopyLink={copyProductLink}
                     isSeoGestaoActive={isSeoGestaoActive}
                     onToggleSeoGestaoActive={handleToggleSeoGestaoActive}
+                    onProductsChanged={loadData}
                   />
                 )}
 

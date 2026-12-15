@@ -83,6 +83,19 @@ import {
   type ScheduleRow,
 } from './_growth_os/campaignScheduler.js';
 import { handleEmailAction, handleEmailUnsubscribe } from './_growth_os/emailMarketingRoutes.js';
+import {
+  AFFILIATE_DISCLOSURE,
+  AffiliateAutopilotError,
+  buildAffiliatePagePrompt,
+  extractProductPageData,
+  fetchPublicProductPage,
+  slugifyPublicCode,
+  templateAffiliatePage,
+  validateGeneratedPage,
+  visibilityScore,
+  type GeneratedAffiliatePage,
+  type ProductPageData,
+} from './_growth_os/affiliateAutopilot.js';
 
 /** URL de regresso da Meta: META_REDIRECT_URI, ou a origem deste pedido (local: http, Vercel: https). */
 function metaRedirectUri(req: VercelRequest): string {
@@ -3146,6 +3159,211 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         .single();
       if (error) return res.status(500).json({ ok: false, error: `PRODUCT_UPDATE_FAILED: ${error.message}` });
       return res.status(200).json({ ok: true, product: data, cashflow_entry_id: entry.id });
+    }
+
+    // -------------------------------------------------------------------------
+    // PILOTO DE AFILIADOS: link do produto + link de afiliado → produto, página SEO de Gestão e posts.
+    // Lê só a página PÚBLICA do produto (anti-SSRF). Nunca pede nem usa senhas das plataformas.
+    // -------------------------------------------------------------------------
+    if (action === 'affiliate_autopilot_run' && req.method === 'POST') {
+      if (auth.actorType !== 'admin') return res.status(403).json({ ok: false, error: 'Só um administrador pode criar páginas de afiliado.' });
+      const supabase = getServiceSupabase();
+      if (!supabase) return res.status(503).json({ ok: false, error: 'Supabase service_role não configurado.' });
+      const { data: ctrl } = await supabase.from('ai_system_controls').select('pause_new_executions').eq('control_key', 'global').maybeSingle();
+      if (ctrl?.pause_new_executions) return res.status(423).json({ ok: false, error: 'KILL_SWITCH_ACTIVE: automações pausadas pelo Controlo de Emergência Global.' });
+
+      const notes: string[] = [];
+      let affiliateLink: string | null;
+      try {
+        affiliateLink = validateAffiliateLink(body.affiliate_link);
+      } catch (err) {
+        return res.status(400).json({ ok: false, error: (err as Error).message });
+      }
+      if (!affiliateLink) return res.status(400).json({ ok: false, error: 'Cole o seu link de afiliado (https), copiado da plataforma.' });
+      const productUrl = String(body.product_url || '').trim();
+      const destination: 'PT' | 'BR' = body.destination === 'PT' ? 'PT' : 'BR';
+      const publishMode = body.publish_mode === 'auto' ? 'auto' : 'review';
+      let host = '';
+      try {
+        host = new URL(productUrl).hostname.toLowerCase();
+      } catch {
+        return res.status(400).json({ ok: false, error: 'Link da página do produto inválido.' });
+      }
+      const platform = String(body.platform || '').trim().slice(0, 60) ||
+        (/hotmart/.test(host) ? 'Hotmart' : /kiwify/.test(host) ? 'Kiwify' : /eduzz/.test(host) ? 'Eduzz' : /monetizze/.test(host) ? 'Monetizze' : /amazon/.test(host) ? 'Amazon' : /shopee/.test(host) ? 'Shopee' : host);
+
+      // 1) Página pública do produto
+      let page: ProductPageData;
+      try {
+        const fetched = await fetchPublicProductPage(productUrl);
+        page = fetched.html
+          ? extractProductPageData(fetched.html, productUrl, fetched.final_url)
+          : { source_url: productUrl, final_url: fetched.final_url, title: null, description: null, image_url: null, price: null, currency: null, headings: [], text_excerpt: null, fetched_at: new Date().toISOString(), readable: false, note: fetched.note };
+      } catch (err) {
+        const st = err instanceof AffiliateAutopilotError ? err.status : 400;
+        return res.status(st).json({ ok: false, error: (err as Error).message });
+      }
+      if (!page.readable) notes.push(`Não consegui ler a página do produto (${page.note || 'sem conteúdo'}). Usei só os dados que indicou.`);
+      const name = String(body.name || '').trim() || page.title || '';
+      if (name.length < 3) {
+        return res.status(422).json({ ok: false, code: 'NAME_REQUIRED', error: 'Não consegui ler o nome do produto nessa página. Escreva o nome do produto e tente de novo.', page });
+      }
+      const currency = (['EUR', 'BRL', 'USD'].includes(String(body.currency)) ? String(body.currency) : page.currency || (destination === 'BR' ? 'BRL' : 'EUR')) as 'EUR' | 'BRL' | 'USD';
+      const priceIn = body.sale_price !== undefined && body.sale_price !== '' ? Number(String(body.sale_price).replace(',', '.')) : page.price;
+      const commissionIn = body.commission_pct !== undefined && body.commission_pct !== '' ? Number(String(body.commission_pct).replace(',', '.')) : null;
+
+      // 2) Produto de afiliado (Oportunidades), com ligação rastreada
+      let input: CommerceProductInput;
+      try {
+        input = validateProductRow(
+          {
+            name, platform, product_url: page.final_url || productUrl, model: 'infoproduct_affiliate', currency,
+            sale_price: priceIn, commission_pct: commissionIn, destination, category: body.category || null,
+            affiliation_status: 'affiliation_authorized', affiliate_link: affiliateLink,
+            evidence_note: page.readable ? `Página pública do produto lida em ${new Date().toLocaleDateString('pt-PT')}` : 'Dados indicados pelo administrador',
+          },
+          0
+        );
+      } catch (err) {
+        return res.status(400).json({ ok: false, error: (err as Error).message.replace(/^Linha 1: /, '') });
+      }
+      const nowIso = new Date().toISOString();
+      const scoring = scoreProduct(input, DEFAULT_WEIGHTS);
+      const { data: prevRows } = await supabase.from('ai_opportunities').select('id, raw_signals').in('raw_signals->>product_url', [input.product_url, productUrl]).neq('status', 'archived').order('updated_at', { ascending: false }).limit(1);
+      const prev = prevRows?.[0] as { id: string; raw_signals: Record<string, any> } | undefined;
+      const affiliateCode: string = prev?.raw_signals?.affiliate_code || newAffiliateCode();
+      const signals: Record<string, any> = {
+        ...(prev?.raw_signals || {}),
+        kind: 'commerce_product',
+        ...input,
+        stage: prev?.raw_signals?.stage === 'sale_proven' ? 'sale_proven' : 'affiliation_authorized',
+        affiliate_link: affiliateLink,
+        affiliate_code: affiliateCode,
+        provenance: prev?.raw_signals?.provenance || { source: 'user_import', source_label: `Piloto de afiliados — ${platform}`, import_id: `AUTO-${Date.now().toString(36).toUpperCase()}`, imported_at: nowIso, imported_by: auth.email || auth.userId || 'admin' },
+        scoring: { ...scoring, weights: DEFAULT_WEIGHTS, computed_at: nowIso },
+        product_page: { title: page.title, description: page.description, image_url: page.image_url, price: page.price, currency: page.currency, fetched_at: page.fetched_at, readable: page.readable },
+      };
+      const oppPayload = {
+        title: input.name, domain_niche: `${input.category || 'Sem categoria'} — ${platform}`, opportunity_type: 'affiliate_product',
+        potential_score: scoring.score ?? 0, estimated_effort_hours: 1, raw_signals: signals, discovered_by_agent: 'affiliate_ecom', updated_at: nowIso,
+      };
+      const oppQ = prev
+        ? supabase.from('ai_opportunities').update(oppPayload).eq('id', prev.id)
+        : supabase.from('ai_opportunities').insert({ ...oppPayload, estimated_revenue_cents: 0, status: 'evaluating' });
+      const { data: opp, error: oppErr } = await oppQ.select('id').single();
+      if (oppErr || !opp) return res.status(500).json({ ok: false, error: `PRODUCT_PERSIST_FAILED: ${oppErr?.message}` });
+
+      // 3) Missão (rasto de custos) + texto da página pela IA; sem IA → página básica sem custo
+      const year = new Date().getFullYear();
+      const { count } = await supabase.from('ai_missions').select('id', { count: 'exact', head: true }).like('code', `AFF-${year}-%`);
+      const { data: mission } = await supabase
+        .from('ai_missions')
+        .insert({
+          code: `AFF-${year}-${String((count || 0) + 1).padStart(3, '0')}`,
+          title: `Página de afiliado — ${input.name}`.slice(0, 200),
+          objective: 'Ler a página pública do produto e criar a página de recomendação (SEO de Gestão) e os posts.',
+          status: 'running', mission_type: 'content_creation', assigned_agents: ['affiliate_ecom', 'marketing_seo', 'creative_director'],
+          budget_cap_cents: 5, spent_amount_cents: 0, currency_code: currency, progress_percent: 10,
+          created_by: auth.userId || null, started_at: nowIso, metadata: { kind: 'affiliate_page', opportunity_id: opp.id },
+        })
+        .select('id, code')
+        .single();
+      let generated: GeneratedAffiliatePage;
+      let generation: 'ai' | 'template' = 'ai';
+      let aiCents = 0;
+      let aiModel = '';
+      try {
+        if (!mission) throw Object.assign(new Error('Missão não criada.'), { status: 500 });
+        const sharedApiKey = await vaultGeminiKey(supabase);
+        const spec = buildAffiliatePagePrompt({ page: { ...page, title: page.title || input.name }, platform, destination, extra_notes: body.notes ? String(body.notes) : null });
+        const step = await runProjectJsonStep(supabase, { mission_id: mission.id, order: 1, spec, currency, cap_cents: 5, spent_before_cents: () => 0, shared_api_key: sharedApiKey });
+        aiCents = step.cents;
+        aiModel = step.model;
+        generated = validateGeneratedPage(step.parsed);
+      } catch (err) {
+        generation = 'template';
+        generated = templateAffiliatePage(page, destination, input.name);
+        notes.push(`Texto feito sem IA (página básica, custo zero): ${(err as Error).message}`);
+      }
+
+      // 4) Página do SEO de Gestão (marketing_products)
+      const reqHost = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+      const origin = /^[a-z0-9.-]+(:\d+)?$/i.test(reqHost) ? `https://${reqHost}` : 'https://www.umbulab.com';
+      const tracked = (c: string) => `${origin}/r/${affiliateCode}?c=${c}`;
+      const RESERVED = new Set(['admin', 'login', 'blog', 'api', 'r', 'servicos', 'portfolio', 'contato', 'seo-de-gestao', 'infoprodutos', 'dashboard', 'checkout', 'cadastro', 'registo', 'perfil']);
+      const base = slugifyPublicCode(generated.primary_keyword && generated.primary_keyword.length > 6 ? generated.primary_keyword : input.name);
+      let existingPageId: string | null = prev?.raw_signals?.landing_page_id || null;
+      if (existingPageId) {
+        const { data: still } = await supabase.from('marketing_products').select('id').eq('id', existingPageId).maybeSingle();
+        if (!still) existingPageId = null; // página apagada no painel: cria-se uma nova
+      }
+      let publicCode: string = existingPageId ? prev?.raw_signals?.landing_page_code || '' : '';
+      if (!publicCode) {
+        const { data: taken } = await supabase.from('marketing_products').select('public_code').like('public_code', `${base}%`);
+        const used = new Set((taken || []).map((t: { public_code: string }) => t.public_code));
+        publicCode = RESERVED.has(base) ? `${base}-oferta` : base;
+        for (let i = 2; used.has(publicCode); i++) publicCode = `${base}-${i}`;
+      }
+      const images = page.image_url ? [page.image_url] : [];
+      const technical = {
+        affiliate: {
+          opportunity_id: opp.id, platform, source_url: productUrl, affiliate_code: affiliateCode,
+          generation, mission_code: mission?.code || null, disclosure: true, created_by_autopilot_at: nowIso,
+        },
+        ...(input.sale_price != null ? { preco_na_fonte: `${input.sale_price} ${currency}` } : {}),
+      };
+      const pagePayload = {
+        title: generated.title,
+        public_code: publicCode,
+        subtitle: generated.subtitle,
+        description: `${generated.description}\n\n${AFFILIATE_DISCLOSURE[destination]}`,
+        image_url: images[0] || null,
+        image_urls: images,
+        status: publishMode === 'auto' ? 'active' : 'draft',
+        cta_label: generated.cta_label,
+        cta_url: tracked('site'),
+        category: 'seo_gestao',
+        publish_to_social: false,
+        seo_metadata: { primary_keyword: generated.primary_keyword, secondary_keywords: generated.secondary_keywords, target_audience: generated.target_audience, search_intent: generated.search_intent },
+        copy_metadata: { headline: generated.headline, benefits: generated.benefits, pain_points: generated.pain_points, faq: generated.faq },
+        market_intel: { niche: generated.niche, competitor_urls: [], root_keyword: generated.primary_keyword },
+        technical_attributes: technical,
+        quality_score: visibilityScore({ title: generated.title, image_count: images.length, primary_keyword: generated.primary_keyword, secondary: generated.secondary_keywords.length, headline: generated.headline, benefits: generated.benefits.length, faq: generated.faq.length, technical_keys: Object.keys(technical).length }),
+        updated_at: nowIso,
+      };
+      const pageQ = existingPageId
+        ? supabase.from('marketing_products').update(pagePayload).eq('id', existingPageId)
+        : supabase.from('marketing_products').insert(pagePayload);
+      const { data: landing, error: pageErr } = await pageQ.select('id, public_code, status').single();
+      if (pageErr || !landing) {
+        if (mission) await supabase.from('ai_missions').update({ status: 'failed', spent_amount_cents: aiCents, result_summary: `Página não gravada: ${pageErr?.message}`.slice(0, 300), updated_at: new Date().toISOString() }).eq('id', mission.id);
+        return res.status(500).json({ ok: false, error: `LANDING_PERSIST_FAILED: ${pageErr?.message}` });
+      }
+
+      // 5) Posts com a ligação rastreada de cada canal
+      const socialPosts = generated.social_posts.map((p) => ({ ...p, link: tracked(p.channel), text_with_link: `${p.text}\n\n${tracked(p.channel)}` }));
+      await supabase
+        .from('ai_opportunities')
+        .update({ raw_signals: { ...signals, landing_page_id: landing.id, landing_page_code: landing.public_code, social_posts: socialPosts, autopilot_generation: generation }, updated_at: new Date().toISOString() })
+        .eq('id', opp.id);
+      if (mission) {
+        await supabase
+          .from('ai_missions')
+          .update({ status: 'completed', progress_percent: 100, spent_amount_cents: aiCents, completed_at: new Date().toISOString(), result_summary: `Página /${landing.public_code} (${landing.status === 'active' ? 'publicada' : 'rascunho'}) e ${socialPosts.length} posts; texto ${generation === 'ai' ? `por IA (${aiModel})` : 'básico sem IA'}.`, updated_at: new Date().toISOString() })
+          .eq('id', mission.id);
+      }
+      return res.status(200).json({
+        ok: true,
+        generation,
+        ai_cost_cents: aiCents,
+        currency,
+        notes,
+        mission_code: mission?.code || null,
+        product: { id: opp.id, name: input.name, platform, affiliate_code: affiliateCode, tracked_links: { site: tracked('site'), instagram: tracked('instagram'), facebook: tracked('facebook'), whatsapp: tracked('whatsapp'), email: tracked('email') } },
+        page: { id: landing.id, public_code: landing.public_code, status: landing.status, url: `${origin}/${landing.public_code}`, title: generated.title, image_url: images[0] || null },
+        social_posts: socialPosts,
+        source: { title: page.title, price: page.price, currency: page.currency, image_url: page.image_url, readable: page.readable },
+      });
     }
 
     // -------------------------------------------------------------------------

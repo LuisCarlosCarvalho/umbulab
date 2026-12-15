@@ -1,6 +1,7 @@
 import { Plus, Edit, Trash2, CheckSquare, X, Check, Rocket } from 'lucide-react';
 import { useState } from 'react';
 import { MarketingProduct } from '../../../types';
+import { AffiliateAutopilotPanel } from './AffiliateAutopilotPanel';
 
 type MarketingTabProps = {
   products: MarketingProduct[];
@@ -10,6 +11,7 @@ type MarketingTabProps = {
   onCopyLink: (code: string) => void;
   isSeoGestaoActive?: boolean;
   onToggleSeoGestaoActive?: () => void;
+  onProductsChanged?: () => void;
 };
 
 export function MarketingTab({
@@ -19,7 +21,8 @@ export function MarketingTab({
   onDeleteProduct,
   onCopyLink,
   isSeoGestaoActive = true,
-  onToggleSeoGestaoActive
+  onToggleSeoGestaoActive,
+  onProductsChanged
 }: MarketingTabProps) {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
@@ -49,6 +52,8 @@ export function MarketingTab({
           </button>
         </div>
       </div>
+
+      <AffiliateAutopilotPanel onCreated={() => onProductsChanged?.()} />
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {products.map((product) => (
