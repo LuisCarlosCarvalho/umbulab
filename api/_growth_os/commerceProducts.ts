@@ -51,6 +51,7 @@ export interface CommerceProductInput {
   competition_level?: number | null; // 0–100 (100 = muita concorrência)
   rating?: number | null; // 0–5 reputação na fonte
   evidence_note?: string | null; // de onde veio o dado (ex.: "página do produto consultada em 24/11")
+  affiliate_link?: string | null; // o link de afiliado do próprio Luis (hotlink), para onde a ligação rastreada redireciona
 }
 
 export interface ScoringWeights {
@@ -133,7 +134,43 @@ export function validateProductRow(raw: Record<string, unknown>, index: number):
       return r === null ? null : Math.max(0, Math.min(5, r));
     })(),
     evidence_note: raw.evidence_note ? String(raw.evidence_note).slice(0, 300) : null,
+    affiliate_link: validateAffiliateLink(raw.affiliate_link, where),
   };
+}
+
+/** Link de afiliado: opcional, mas quando existe tem de ser https (é para lá que o cliente é enviado). */
+export function validateAffiliateLink(value: unknown, where = 'Link de afiliado'): string | null {
+  const v = String(value ?? '').trim();
+  if (!v) return null;
+  let u: URL;
+  try {
+    u = new URL(v);
+  } catch {
+    throw new CommerceValidationError(`${where}: link de afiliado inválido.`);
+  }
+  if (u.protocol !== 'https:') throw new CommerceValidationError(`${where}: o link de afiliado tem de ser https.`);
+  if (v.length > 1000) throw new CommerceValidationError(`${where}: link de afiliado demasiado longo.`);
+  return u.href;
+}
+
+/** Código curto da ligação rastreada (umbulab.com/r/<código>): 8 caracteres sem ambiguidades. */
+export function newAffiliateCode(): string {
+  const alphabet = 'abcdefghjkmnpqrstuvwxyz23456789';
+  const bytes = new Uint8Array(8);
+  globalThis.crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => alphabet[b % alphabet.length]).join('');
+}
+
+/** Canal indicado na ligação (?c=instagram). Valores fora do formato contam como "direto". */
+export function normalizeClickChannel(value: unknown): string {
+  const v = String(value ?? '').trim().toLowerCase();
+  return /^[a-z0-9_-]{1,40}$/.test(v) ? v : 'direto';
+}
+
+const BOT_UA = /bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|telegram|discord|skype|linkedinbot|embedly|headless/i;
+/** Pré-visualizações de links (WhatsApp, Facebook, robôs) não contam como cliques. */
+export function isBotUserAgent(ua: unknown): boolean {
+  return BOT_UA.test(String(ua ?? ''));
 }
 
 /**

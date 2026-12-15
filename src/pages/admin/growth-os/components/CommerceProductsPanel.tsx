@@ -10,11 +10,12 @@ import {
 } from '../services/growthOsRuntime';
 import { showToast } from '../../../../components/ui/Toast';
 import { GenerateCampaignForm } from './GenerateCampaignForm';
+import { AddAffiliateProductForm, AffiliateLinkBox, CommissionBox, trackedLinkFor } from './AffiliateTools';
 
 const TEMPLATE_CSV = [
-  'name;platform;product_url;model;currency;sale_price;commission_pct;supplier;supplier_cost;shipping_cost;shipping_days;destination;category;affiliation_status;demand_signal;competition_level;rating;evidence_note',
-  'Nome do produto;Hotmart;https://...;infoproduct_affiliate;BRL;197;50;;;;;BR;Marketing digital;affiliation_available;;;4.6;Página do produto consultada em 24/11/2026',
-  'Nome do produto;AliExpress;https://...;dropshipping;EUR;29.9;;Fornecedor X;8.5;2.1;12;PT;Casa;found;;;4.7;Preço e portes vistos na página do fornecedor em 24/11/2026',
+  'name;platform;product_url;model;currency;sale_price;commission_pct;supplier;supplier_cost;shipping_cost;shipping_days;destination;category;affiliation_status;demand_signal;competition_level;rating;evidence_note;affiliate_link',
+  'Nome do produto;Hotmart;https://...;infoproduct_affiliate;BRL;197;50;;;;;BR;Marketing digital;affiliation_available;;;4.6;Página do produto consultada em 24/11/2026;https://go.hotmart.com/...',
+  'Nome do produto;AliExpress;https://...;dropshipping;EUR;29.9;;Fornecedor X;8.5;2.1;12;PT;Casa;found;;;4.7;Preço e portes vistos na página do fornecedor em 24/11/2026;',
 ].join('\n');
 
 const STAGE_ORDER: CommerceStage[] = ['found', 'affiliation_available', 'affiliation_authorized', 'ready_for_promotion', 'sale_proven'];
@@ -111,17 +112,19 @@ export const CommerceProductsPanel: React.FC = () => {
         <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white/70 dark:bg-zinc-900/60 p-3 text-xs sm:text-sm text-zinc-700 dark:text-zinc-300 leading-relaxed">
           <p className="font-bold text-zinc-900 dark:text-white mb-1">Como funciona:</p>
           <ol className="list-decimal pl-5 space-y-0.5">
-            <li>As plataformas (Hotmart, Kiwify, Mercado Livre, AliExpress, Amazon, Shopee, Temu) só dão catálogo com conta e credenciais — por isso aparecem em "Aguardando conexão".</li>
-            <li>Enquanto isso, importe produtos reais que encontrou (CSV ou JSON) indicando a origem. Cada produto guarda a fonte, a data e quem importou.</li>
+            <li>Afilie-se ao produto na plataforma (Hotmart, Kiwify, Amazon…) e registe-o em "Adicionar produto de afiliado" com o seu link de afiliado. Para muitos produtos, use a importação CSV.</li>
+            <li>A UmbuLab cria uma ligação rastreada (umbulab.com/r/…) por canal: divulgue-a nas campanhas, posts e e-mails e veja quantos cliques cada canal traz.</li>
             <li>O sistema calcula a comissão ou a margem (com impostos PT/BR estimados e identificados) e uma pontuação explicada. Dados em falta ficam "desconhecidos" e não pontuam.</li>
-            <li>Encaminhe o produto para planeamento comercial e criativo. "Venda comprovada" só com evidência real.</li>
+            <li>Gere a campanha do produto e, quando a plataforma confirmar uma venda, registe a comissão: entra no fluxo de caixa da Controladoria.</li>
           </ol>
         </div>
       </div>
 
+      <AddAffiliateProductForm onAdded={() => void refresh()} />
+
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="space-y-2">
-          <h4 className="text-sm font-extrabold text-zinc-900 dark:text-white flex items-center gap-1.5"><Upload size={14} /> Importar produtos reais</h4>
+        <details className="space-y-2">
+          <summary className="cursor-pointer text-sm font-extrabold text-zinc-900 dark:text-white inline-flex items-center gap-1.5"><Upload size={14} /> Importar vários produtos (CSV ou JSON)</summary>
           <input
             className="w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-sm"
             placeholder='Origem dos dados (obrigatório), ex.: "Marketplace Hotmart consultado em 24/11"'
@@ -156,7 +159,7 @@ export const CommerceProductsPanel: React.FC = () => {
               {rejected.map((r) => <li key={r.line}>{r.error}</li>)}
             </ul>
           )}
-        </div>
+        </details>
 
         <div className="space-y-2">
           <h4 className="text-sm font-extrabold text-zinc-900 dark:text-white flex items-center gap-1.5"><Plug size={14} /> Conectores das plataformas</h4>
@@ -205,6 +208,14 @@ export const CommerceProductsPanel: React.FC = () => {
                       <span className="rounded-full px-2 py-0.5 bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
                         {econ?.kind === 'commission' ? 'Comissão' : 'Lucro/un.'}: {fmt(econ?.unit_profit, s.currency)}{econ?.margin_pct != null ? ` (${econ.margin_pct}%)` : ''}
                       </span>
+                      {s.affiliate_code ? (
+                        <span className="rounded-full px-2 py-0.5 bg-violet-100 text-violet-800 dark:bg-violet-950/60 dark:text-violet-300">{p.click_stats?.total || 0} {p.click_stats?.total === 1 ? "clique" : "cliques"}</span>
+                      ) : (
+                        <span className="rounded-full px-2 py-0.5 bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">Sem link de afiliado</span>
+                      )}
+                      {(s.commissions?.length || 0) > 0 && (
+                        <span className="rounded-full px-2 py-0.5 bg-emerald-600 text-white">{s.commissions!.length} {s.commissions!.length === 1 ? 'venda' : 'vendas'}</span>
+                      )}
                     </div>
                   </button>
                 </li>
@@ -286,7 +297,9 @@ const ProductDetail: React.FC<{
           </button>
         </div>
       </div>
-      <GenerateCampaignForm opportunityId={product.id} kind="product" existingCodes={s.campaign_codes || []} onGenerated={onCampaignGenerated} />
+      <AffiliateLinkBox key={`${product.id}-${s.affiliate_link || ''}`} product={product} onSaved={onCampaignGenerated} />
+      <CommissionBox key={`${product.id}-c`} product={product} onSaved={onCampaignGenerated} />
+      <GenerateCampaignForm key={`${product.id}-${s.affiliate_code || ''}`} opportunityId={product.id} kind="product" defaultLandingUrl={s.affiliate_code && s.affiliate_link ? trackedLinkFor(s.affiliate_code, 'campanha') : undefined} existingCodes={s.campaign_codes || []} onGenerated={onCampaignGenerated} />
       <button type="button" disabled={busy || Boolean(s.planning_mission_code)} onClick={onPlanning}
         className="inline-flex items-center gap-1.5 rounded-lg bg-umbu-primary px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50">
         {busy ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />}

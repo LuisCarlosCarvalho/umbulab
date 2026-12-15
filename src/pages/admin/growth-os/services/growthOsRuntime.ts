@@ -4978,11 +4978,23 @@ export async function importCommerceProducts(
 
 export async function updateCommerceProduct(
   id: string,
-  changes: { stage?: CommerceStage; sale_evidence?: string; weights?: Record<string, number>; planning_mission_code?: string }
+  changes: { stage?: CommerceStage; sale_evidence?: string; weights?: Record<string, number>; planning_mission_code?: string; affiliate_link?: string }
 ): Promise<CommerceProductRecord> {
   const data = await callGrowthOsApi<{ product: CommerceProductRecord }>('commerce_update_product', {
     method: 'POST',
     body: { opportunity_id: id, ...changes },
+  });
+  return data.product;
+}
+
+/** Regista uma comissão de afiliado real: entra no fluxo de caixa (receita) e marca o produto como venda comprovada. */
+export async function recordAffiliateCommission(
+  id: string,
+  input: { amount: number; currency: 'EUR' | 'BRL' | 'USD'; evidence: string; status: 'pending' | 'settled' }
+): Promise<CommerceProductRecord> {
+  const data = await callGrowthOsApi<{ product: CommerceProductRecord }>('commerce_record_commission', {
+    method: 'POST',
+    body: { opportunity_id: id, ...input },
   });
   return data.product;
 }

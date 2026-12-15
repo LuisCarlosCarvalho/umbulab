@@ -36,6 +36,10 @@ import {
 } from './_growth_os/b2bProspecting.js';
 import {
   COMMERCE_CONNECTORS,
+  validateAffiliateLink,
+  newAffiliateCode,
+  normalizeClickChannel,
+  isBotUserAgent,
   COMMERCE_STAGE_LABELS,
   DEFAULT_WEIGHTS,
   scoreProduct,
@@ -1160,6 +1164,41 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     } catch (err) {
       return back('error', (err as Error).message);
     }
+  }
+
+  // Ligação rastreada de afiliado (umbulab.com/r/<código>): pública. Só redireciona para o link de afiliado
+  // guardado no produto (nunca para um URL vindo do pedido) e regista o clique sem dados pessoais.
+  if (action === 'affiliate_go') {
+    const code = String(req.query.code || '').trim().toLowerCase();
+    const notFound = () =>
+      res.status(404).setHeader('Content-Type', 'text/html; charset=utf-8').setHeader('Cache-Control', 'no-store')
+        .send('<!DOCTYPE html><html lang="pt"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Ligação indisponível</title></head><body style="font-family:Arial,sans-serif;padding:40px;text-align:center"><h1 style="color:#2e7d32">UmbuLab</h1><p>Esta ligação já não está disponível.</p><p><a href="https://www.umbulab.com">Ir para umbulab.com</a></p></body></html>');
+    if (!/^[a-z0-9]{6,16}$/.test(code)) return notFound();
+    const db = getServiceSupabase();
+    if (!db) return notFound();
+    const { data: prod } = await db
+      .from('ai_opportunities')
+      .select('id, status, raw_signals')
+      .eq('raw_signals->>affiliate_code', code)
+      .eq('raw_signals->>kind', 'commerce_product')
+      .maybeSingle();
+    const target = prod?.status !== 'archived' ? String(prod?.raw_signals?.affiliate_link || '') : '';
+    if (!prod || !target.startsWith('https://')) return notFound();
+    if (!isBotUserAgent(req.headers['user-agent'])) {
+      let referrerHost: string | null = null;
+      try {
+        referrerHost = req.headers.referer ? new URL(String(req.headers.referer)).hostname.slice(0, 120) : null;
+      } catch {
+        referrerHost = null;
+      }
+      const { error: clickErr } = await db.from('ai_affiliate_clicks').insert({ opportunity_id: prod.id, channel: normalizeClickChannel(req.query.c || req.query.utm_source), referrer_host: referrerHost });
+      if (clickErr) console.warn('[affiliate_go] clique não registado:', clickErr.message);
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.statusCode = 302;
+    res.setHeader('Location', target);
+    return res.end();
   }
 
   // Remoção de e-mail marketing: pública, assinada por HMAC (ligação no rodapé de cada e-mail).
@@ -2946,7 +2985,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           ...(prev?.raw_signals || {}),
           kind: 'commerce_product',
           ...p,
-          stage: prev?.raw_signals?.stage === 'sale_proven' ? 'sale_proven' : p.affiliation_status,
+          stage: prev?.raw_signals?.stage === 'sale_proven' ? 'sale_proven' : p.affiliate_link && (p.affiliation_status === 'found' || p.affiliation_status === 'affiliation_available') ? 'affiliation_authorized' : p.affiliation_status,
+          affiliate_link: p.affiliate_link || prev?.raw_signals?.affiliate_link || null,
+          affiliate_code: prev?.raw_signals?.affiliate_code || (p.affiliate_link ? newAffiliateCode() : undefined),
           provenance: { source: 'user_import', source_label: sourceLabel, import_id: importId, imported_at: nowIso, imported_by: auth.email || auth.userId || 'admin' },
           scoring: { ...scoring, weights, computed_at: nowIso },
         };
@@ -2982,7 +3023,27 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         .order('potential_score', { ascending: false })
         .limit(300);
       if (error) return res.status(500).json({ ok: false, error: `PRODUCTS_QUERY_FAILED: ${error.message}` });
-      return res.status(200).json({ ok: true, products: data || [], connectors: COMMERCE_CONNECTORS, stages: COMMERCE_STAGE_LABELS, default_weights: DEFAULT_WEIGHTS });
+      const ids = (data || []).map((p: { id: string }) => p.id);
+      const stats = new Map<string, { total: number; last_7d: number; by_channel: Record<string, number>; last_click_at: string | null }>();
+      if (ids.length) {
+        const { data: clicks } = await supabase
+          .from('ai_affiliate_clicks')
+          .select('opportunity_id, channel, clicked_at')
+          .in('opportunity_id', ids)
+          .order('clicked_at', { ascending: false })
+          .limit(20000);
+        const weekAgo = Date.now() - 7 * 86400000;
+        for (const c of clicks || []) {
+          const st = stats.get(c.opportunity_id) || { total: 0, last_7d: 0, by_channel: {}, last_click_at: null };
+          st.total += 1;
+          if (new Date(c.clicked_at).getTime() >= weekAgo) st.last_7d += 1;
+          st.by_channel[c.channel] = (st.by_channel[c.channel] || 0) + 1;
+          st.last_click_at = st.last_click_at || c.clicked_at;
+          stats.set(c.opportunity_id, st);
+        }
+      }
+      const products = (data || []).map((p: { id: string }) => ({ ...p, click_stats: stats.get(p.id) || { total: 0, last_7d: 0, by_channel: {}, last_click_at: null } }));
+      return res.status(200).json({ ok: true, products, connectors: COMMERCE_CONNECTORS, stages: COMMERCE_STAGE_LABELS, default_weights: DEFAULT_WEIGHTS });
     }
 
     if (action === 'commerce_update_product' && req.method === 'POST') {
@@ -3013,6 +3074,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const weights = { ...DEFAULT_WEIGHTS, ...body.weights } as ScoringWeights;
         signals.scoring = { ...scoreProduct(signals as CommerceProductInput, weights), weights, computed_at: nowIso };
       }
+      if (typeof body.affiliate_link === 'string') {
+        let link: string | null;
+        try {
+          link = validateAffiliateLink(body.affiliate_link);
+        } catch (err) {
+          return res.status(400).json({ ok: false, error: (err as Error).message });
+        }
+        signals.affiliate_link = link;
+        if (link && !signals.affiliate_code) signals.affiliate_code = newAffiliateCode();
+        if (link && (signals.stage === 'found' || signals.stage === 'affiliation_available')) signals.stage = 'affiliation_authorized';
+      }
       if (typeof body.planning_mission_code === 'string') {
         signals.planning_mission_code = body.planning_mission_code.slice(0, 40);
         status = 'in_execution';
@@ -3025,6 +3097,55 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         .single();
       if (error) return res.status(500).json({ ok: false, error: `PRODUCT_UPDATE_FAILED: ${error.message}` });
       return res.status(200).json({ ok: true, product: data });
+    }
+
+    if (action === 'commerce_record_commission' && req.method === 'POST') {
+      const supabase = getServiceSupabase();
+      if (!supabase) return res.status(503).json({ ok: false, error: 'Supabase service_role não configurado.' });
+      const { data: row } = await supabase.from('ai_opportunities').select('id, status, raw_signals').eq('id', String(body.opportunity_id || '')).maybeSingle();
+      if (!row || row.raw_signals?.kind !== 'commerce_product') return res.status(404).json({ ok: false, error: 'Produto não encontrado.' });
+      const amount = Number(String(body.amount ?? '').replace(',', '.'));
+      if (!Number.isFinite(amount) || amount <= 0 || amount > 1_000_000) return res.status(400).json({ ok: false, error: 'Indique o valor da comissão (maior que zero).' });
+      const currency = String(body.currency || row.raw_signals.currency || 'EUR').toUpperCase();
+      if (!['EUR', 'BRL', 'USD'].includes(currency)) return res.status(400).json({ ok: false, error: 'Moeda deve ser EUR, BRL ou USD.' });
+      const evidence = String(body.evidence || '').trim();
+      if (evidence.length < 6) return res.status(400).json({ ok: false, error: 'Indique a evidência da venda (nº da venda ou relatório da plataforma).' });
+      const received = body.status === 'settled';
+      const today = new Date().toISOString().slice(0, 10);
+      const amountCents = Math.round(amount * 100);
+      const createdBy = typeof auth.userId === 'string' && /^[0-9a-f-]{36}$/i.test(auth.userId) ? auth.userId : null;
+      const { data: entry, error: cfErr } = await supabase
+        .from('fin_cashflow_entries')
+        .insert({
+          entry_type: 'income',
+          category: 'affiliate_commission',
+          amount_cents: amountCents,
+          currency_code: currency,
+          due_date: today,
+          settlement_date: received ? today : null,
+          status: received ? 'settled' : 'pending',
+          source_reference: `afiliado:${row.id}:${evidence.slice(0, 80)}`,
+          description: `Comissão de afiliado — ${String(row.raw_signals.name).slice(0, 120)} (${row.raw_signals.platform})`,
+          created_by: createdBy,
+        })
+        .select('id')
+        .single();
+      if (cfErr) return res.status(500).json({ ok: false, error: `COMMISSION_CASHFLOW_FAILED: ${cfErr.message}` });
+      const nowIso = new Date().toISOString();
+      const signals = { ...(row.raw_signals as Record<string, any>) };
+      const commissions = Array.isArray(signals.commissions) ? signals.commissions : [];
+      commissions.unshift({ cashflow_entry_id: entry.id, amount_cents: amountCents, currency, status: received ? 'settled' : 'pending', evidence: evidence.slice(0, 300), recorded_at: nowIso, recorded_by: auth.email || auth.userId || 'admin' });
+      signals.commissions = commissions.slice(0, 200);
+      signals.stage = 'sale_proven';
+      signals.sale_evidence = signals.sale_evidence || { text: evidence.slice(0, 300), recorded_by: auth.email || auth.userId, recorded_at: nowIso };
+      const { data, error } = await supabase
+        .from('ai_opportunities')
+        .update({ raw_signals: signals, status: 'approved_for_action', estimated_revenue_cents: commissions.reduce((t: number, c: { amount_cents: number }) => t + c.amount_cents, 0), updated_at: nowIso })
+        .eq('id', row.id)
+        .select('id, title, status, potential_score, raw_signals, created_at, updated_at')
+        .single();
+      if (error) return res.status(500).json({ ok: false, error: `PRODUCT_UPDATE_FAILED: ${error.message}` });
+      return res.status(200).json({ ok: true, product: data, cashflow_entry_id: entry.id });
     }
 
     // -------------------------------------------------------------------------

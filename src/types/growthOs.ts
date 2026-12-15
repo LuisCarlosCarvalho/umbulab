@@ -977,6 +977,27 @@ export interface CommerceProductSignals {
   planning_mission_code?: string;
   campaign_codes?: string[];
   sale_evidence?: { text: string; recorded_by: string; recorded_at: string };
+  /** Link de afiliado do próprio Luis; a ligação rastreada umbulab.com/r/<affiliate_code> redireciona para ele. */
+  affiliate_link?: string | null;
+  affiliate_code?: string;
+  commissions?: AffiliateCommission[];
+}
+
+export interface AffiliateCommission {
+  cashflow_entry_id: string;
+  amount_cents: number;
+  currency: 'EUR' | 'BRL' | 'USD';
+  status: 'pending' | 'settled';
+  evidence: string;
+  recorded_at: string;
+  recorded_by: string;
+}
+
+export interface AffiliateClickStats {
+  total: number;
+  last_7d: number;
+  by_channel: Record<string, number>;
+  last_click_at: string | null;
 }
 
 export interface CommerceProductRecord {
@@ -987,6 +1008,7 @@ export interface CommerceProductRecord {
   raw_signals: CommerceProductSignals;
   created_at: string;
   updated_at?: string;
+  click_stats?: AffiliateClickStats;
 }
 
 export interface CommerceConnector {

@@ -27,18 +27,20 @@ const CHANNELS: Array<{ key: CampaignChannelKey; label: string }> = [
 export const GenerateCampaignForm: React.FC<{
   opportunityId: string;
   kind: 'lead' | 'product';
+  /** URL de destino sugerido (ex.: ligação rastreada do afiliado). */
+  defaultLandingUrl?: string;
   defaultChannels?: CampaignChannelKey[];
   existingCodes?: string[];
   projectId?: string | null;
   onGenerated?: (code: string) => void;
-}> = ({ opportunityId, kind, defaultChannels, existingCodes = [], projectId, onGenerated }) => {
+}> = ({ opportunityId, kind, defaultLandingUrl, defaultChannels, existingCodes = [], projectId, onGenerated }) => {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [opts, setOpts] = useState<CampaignOptionsInput>({
     channels: defaultChannels || (kind === 'lead' ? ['meta_instagram', 'meta_facebook', 'google_search', 'email'] : ['meta_instagram', 'meta_facebook', 'google_search']),
     objective: kind === 'lead' ? 'leads' : 'sales',
     monthly_budget_cents: 0,
-    landing_url: kind === 'lead' ? 'https://umbulab.com/diagnostico-digital' : '',
+    landing_url: defaultLandingUrl || (kind === 'lead' ? 'https://umbulab.com/diagnostico-digital' : ''),
     image_urls: [],
   });
   const [imagesText, setImagesText] = useState('');
