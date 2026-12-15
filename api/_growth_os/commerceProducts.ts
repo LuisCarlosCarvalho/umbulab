@@ -162,8 +162,23 @@ export function newAffiliateCode(): string {
 }
 
 /** Canal indicado na ligação (?c=instagram). Valores fora do formato contam como "direto". */
+/** Abreviaturas dos canais nas ligações curtas (umbulab.com/r/<código>/ig). */
+export const CHANNEL_ALIASES: Record<string, string> = {
+  ig: 'instagram', fb: 'facebook', wa: 'whatsapp', em: 'email', tt: 'tiktok', yt: 'youtube', si: 'site', cp: 'campanha', li: 'linkedin',
+};
+const ALIAS_BY_CHANNEL: Record<string, string> = Object.fromEntries(Object.entries(CHANNEL_ALIASES).map(([k, v]) => [v, k]));
+/** Abreviatura do canal para a ligação curta (canais sem abreviatura ficam com o nome). */
+export function shortChannel(channel: string): string {
+  return ALIAS_BY_CHANNEL[channel] || channel;
+}
+/** Ligação curta pública: https://umbulab.com/r/<código>[/<canal>]. */
+export function shortAffiliateLink(code: string, channel?: string, origin = 'https://umbulab.com'): string {
+  return `${origin}/r/${code}${channel ? `/${shortChannel(channel)}` : ''}`;
+}
+
 export function normalizeClickChannel(value: unknown): string {
   const v = String(value ?? '').trim().toLowerCase();
+  if (CHANNEL_ALIASES[v]) return CHANNEL_ALIASES[v];
   return /^[a-z0-9_-]{1,40}$/.test(v) ? v : 'direto';
 }
 

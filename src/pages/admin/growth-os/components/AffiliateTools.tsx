@@ -30,8 +30,13 @@ export const AFFILIATE_CHANNELS = [
 const input = 'w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-2.5 py-1.5 text-sm';
 const label = 'block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-0.5';
 
-export const trackedLinkFor = (code: string, channel?: string) =>
-  `${typeof window !== 'undefined' ? window.location.origin : 'https://www.umbulab.com'}/r/${code}${channel ? `?c=${channel}` : ''}`;
+const CHANNEL_SHORT: Record<string, string> = { instagram: 'ig', facebook: 'fb', whatsapp: 'wa', email: 'em', tiktok: 'tt', youtube: 'yt', site: 'si', campanha: 'cp', linkedin: 'li' };
+/** Ligação curta pública (umbulab.com/r/<código>/ig). Em testes locais usa o endereço local. */
+export const trackedLinkFor = (code: string, channel?: string) => {
+  const local = typeof window !== 'undefined' && /^(localhost|127\.0\.0\.1)$/.test(window.location.hostname);
+  const origin = local ? window.location.origin : 'https://umbulab.com';
+  return `${origin}/r/${code}${channel ? `/${CHANNEL_SHORT[channel] || channel}` : ''}`;
+};
 
 const copy = async (text: string) => {
   try {

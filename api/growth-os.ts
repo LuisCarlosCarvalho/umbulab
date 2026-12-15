@@ -39,6 +39,7 @@ import {
   validateAffiliateLink,
   newAffiliateCode,
   normalizeClickChannel,
+  shortAffiliateLink,
   isBotUserAgent,
   COMMERCE_STAGE_LABELS,
   DEFAULT_WEIGHTS,
@@ -3289,8 +3290,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       // 4) Página do SEO de Gestão (marketing_products)
       const reqHost = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
-      const origin = /^[a-z0-9.-]+(:\d+)?$/i.test(reqHost) ? `https://${reqHost}` : 'https://www.umbulab.com';
-      const tracked = (c: string) => `${origin}/r/${affiliateCode}?c=${c}`;
+      // Ligações curtas no domínio da UmbuLab; só em testes locais se usa o endereço local.
+      const origin = /^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(reqHost) ? `https://${reqHost}` : 'https://umbulab.com';
+      const tracked = (c: string) => shortAffiliateLink(affiliateCode, c, origin);
       const RESERVED = new Set(['admin', 'login', 'blog', 'api', 'r', 'servicos', 'portfolio', 'contato', 'seo-de-gestao', 'infoprodutos', 'dashboard', 'checkout', 'cadastro', 'registo', 'perfil']);
       const base = slugifyPublicCode(generated.primary_keyword && generated.primary_keyword.length > 6 ? generated.primary_keyword : input.name);
       let existingPageId: string | null = prev?.raw_signals?.landing_page_id || null;
