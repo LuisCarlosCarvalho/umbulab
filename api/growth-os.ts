@@ -87,6 +87,7 @@ import { handleEmailAction, handleEmailUnsubscribe } from './_growth_os/emailMar
 import {
   AFFILIATE_DISCLOSURE,
   AffiliateAutopilotError,
+  coverPromptFor,
   detectAffiliatePlatform,
   buildAffiliatePagePrompt,
   extractProductPageData,
@@ -305,6 +306,22 @@ async function runProjectJsonStep(
   if (task) await supabase.from('ai_tasks').update({ status: parsed ? 'completed' : 'failed', output_payload: parsed || {} }).eq('id', task.id);
   if (!parsed) throw Object.assign(new Error(`${spec.title}: a IA não devolveu JSON válido em 2 tentativas.`), { status: 502 });
   return { parsed, cents, model };
+}
+
+/** Capa gerada (Cloudflare, sem texto) para páginas de afiliado sem imagem do produto. Devolve o URL público ou uma nota. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function generateAffiliateCover(supabase: any, prompt: string, code: string): Promise<{ url: string | null; note: string | null }> {
+  const creds = await cloudflareCreds(supabase);
+  if (!creds) return { url: null, note: 'O produto não tem imagem e o gerador de capas não está ligado (Integrações → Cloudflare).' };
+  try {
+    const jpeg = await generateCloudflareImage(creds, finalImagePrompt(prompt));
+    const path = `affiliate/${code}-${Date.now()}.jpg`;
+    const { error } = await supabase.storage.from(MEDIA_BUCKET).upload(path, jpeg, { contentType: 'image/jpeg', upsert: false });
+    if (error) return { url: null, note: `Capa gerada mas não guardada: ${error.message}` };
+    return { url: supabase.storage.from(MEDIA_BUCKET).getPublicUrl(path).data.publicUrl as string, note: null };
+  } catch (err) {
+    return { url: null, note: `Não foi possível gerar a capa: ${(err as Error).message}` };
+  }
 }
 
 /** Chave Gemini do cofre cifrado (se existir); senão o servidor usa GROWTH_OS_GEMINI_API_KEY. */
@@ -3167,6 +3184,34 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // PILOTO DE AFILIADOS: link do produto + link de afiliado → produto, página SEO de Gestão e posts.
     // Lê só a página PÚBLICA do produto (anti-SSRF). Nunca pede nem usa senhas das plataformas.
     // -------------------------------------------------------------------------
+    // Gerar (ou trocar) a capa de uma página do SEO de Gestão. Sem texto na imagem; nada é publicado fora do site.
+    if (action === 'affiliate_page_cover' && req.method === 'POST') {
+      if (auth.actorType !== 'admin') return res.status(403).json({ ok: false, error: 'Só um administrador pode gerar capas.' });
+      const supabase = getServiceSupabase();
+      if (!supabase) return res.status(503).json({ ok: false, error: 'Supabase service_role não configurado.' });
+      const { data: ctrl } = await supabase.from('ai_system_controls').select('pause_new_executions').eq('control_key', 'global').maybeSingle();
+      if (ctrl?.pause_new_executions) return res.status(423).json({ ok: false, error: 'KILL_SWITCH_ACTIVE: automações pausadas pelo Controlo de Emergência Global.' });
+      const { data: pg } = await supabase.from('marketing_products').select('id, title, public_code, image_urls, seo_metadata, market_intel, technical_attributes').eq('id', String(body.page_id || '')).maybeSingle();
+      if (!pg) return res.status(404).json({ ok: false, error: 'Página não encontrada.' });
+      const ta = (pg.technical_attributes || {}) as Record<string, any>;
+      const hint = typeof body.hint === 'string' ? body.hint.slice(0, 300) : '';
+      const prompt = coverPromptFor({
+        cover_prompt_en: hint ? `Professional cover photograph: ${hint}` : ta.affiliate?.cover_prompt_en || null,
+        title: String(pg.title || ''),
+        niche: pg.market_intel?.niche || null,
+        primary_keyword: pg.seo_metadata?.primary_keyword || null,
+      });
+      const cover = await generateAffiliateCover(supabase, prompt, String(ta.affiliate?.affiliate_code || pg.public_code).slice(0, 40));
+      if (!cover.url) return res.status(502).json({ ok: false, error: cover.note });
+      const others = ((pg.image_urls || []) as string[]).filter((u) => !/\/affiliate\//.test(u));
+      const { error: upErr } = await supabase
+        .from('marketing_products')
+        .update({ image_url: cover.url, image_urls: [cover.url, ...others].slice(0, 10), technical_attributes: { ...ta, affiliate: { ...(ta.affiliate || {}), cover_generated: true } }, updated_at: new Date().toISOString() })
+        .eq('id', pg.id);
+      if (upErr) return res.status(500).json({ ok: false, error: `Capa gerada mas não gravada: ${upErr.message}` });
+      return res.status(200).json({ ok: true, image_url: cover.url });
+    }
+
     if (action === 'affiliate_autopilot_run' && req.method === 'POST') {
       if (auth.actorType !== 'admin') return res.status(403).json({ ok: false, error: 'Só um administrador pode criar páginas de afiliado.' });
       const supabase = getServiceSupabase();
@@ -3307,11 +3352,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         publicCode = RESERVED.has(base) ? `${base}-oferta` : base;
         for (let i = 2; used.has(publicCode); i++) publicCode = `${base}-${i}`;
       }
-      const images = page.image_url ? [page.image_url] : [];
+      let coverUrl: string | null = page.image_url;
+      let coverGenerated = false;
+      if (!coverUrl) {
+        const cover = await generateAffiliateCover(supabase, coverPromptFor({ cover_prompt_en: generated.cover_prompt_en, title: generated.title || input.name, niche: generated.niche, primary_keyword: generated.primary_keyword }), affiliateCode);
+        coverUrl = cover.url;
+        coverGenerated = Boolean(cover.url);
+        notes.push(cover.url ? 'O produto não tinha imagem pública: gerei uma capa (sem texto). Pode trocá-la no botão de editar.' : cover.note || 'Sem capa.');
+      }
+      const images = coverUrl ? [coverUrl] : [];
       const technical = {
         affiliate: {
           opportunity_id: opp.id, platform, source_url: productUrl, affiliate_code: affiliateCode,
-          generation, mission_code: mission?.code || null, disclosure: true, created_by_autopilot_at: nowIso,
+          generation, mission_code: mission?.code || null, disclosure: true, created_by_autopilot_at: nowIso, cover_generated: coverGenerated, cover_prompt_en: generated.cover_prompt_en || null,
         },
         ...(input.sale_price != null ? { preco_na_fonte: `${input.sale_price} ${currency}` } : {}),
       };

@@ -1,7 +1,9 @@
-import { Plus, Edit, Trash2, CheckSquare, X, Check, Rocket } from 'lucide-react';
+import { Plus, Edit, Trash2, CheckSquare, X, Check, Rocket, ImagePlus, Loader2 } from 'lucide-react';
 import { useState } from 'react';
 import { MarketingProduct } from '../../../types';
 import { AffiliateAutopilotPanel } from './AffiliateAutopilotPanel';
+import { callGrowthOsApi } from '../growth-os/services/growthOsRuntime';
+import { showToast } from '../../../components/ui/Toast';
 
 type MarketingTabProps = {
   products: MarketingProduct[];
@@ -25,6 +27,21 @@ export function MarketingTab({
   onProductsChanged
 }: MarketingTabProps) {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [coverBusyId, setCoverBusyId] = useState<string | null>(null);
+
+  // Capa gerada sem texto (Cloudflare) para páginas sem imagem; substitui a capa gerada anterior.
+  const generateCover = async (id: string) => {
+    setCoverBusyId(id);
+    try {
+      await callGrowthOsApi('affiliate_page_cover', { method: 'POST', body: { page_id: id } });
+      showToast('Capa gerada e guardada na página.', 'success');
+      onProductsChanged?.();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err), 'error');
+    } finally {
+      setCoverBusyId(null);
+    }
+  };
 
   return (
     <div>
@@ -113,6 +130,14 @@ export function MarketingTab({
                   </div>
                 ) : (
                   <>
+                    <button
+                      onClick={() => void generateCover(product.id)}
+                      disabled={coverBusyId === product.id}
+                      className={`p-2 rounded transition-colors ${(product.image_urls?.length || product.image_url) ? 'text-gray-400 hover:text-orange-600 hover:bg-orange-50' : 'text-orange-600 bg-orange-50 hover:bg-orange-100'}`}
+                      title={(product.image_urls?.length || product.image_url) ? 'Gerar uma nova capa com IA (sem texto) e pô-la como imagem principal' : 'Esta página não tem imagem: clique para gerar uma capa com IA (sem texto)'}
+                    >
+                      {coverBusyId === product.id ? <Loader2 size={18} className="animate-spin" /> : <ImagePlus size={18} />}
+                    </button>
                     <button
                       onClick={() => onCopyLink(product.public_code)}
                       className="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded transition-colors"

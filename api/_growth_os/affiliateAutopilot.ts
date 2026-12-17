@@ -50,6 +50,7 @@ export interface GeneratedAffiliatePage {
   niche: string;
   cta_label: string;
   social_posts: Array<{ channel: 'instagram' | 'facebook' | 'whatsapp'; text: string }>;
+  cover_prompt_en: string;
 }
 
 const FETCH_TIMEOUT_MS = 10_000;
@@ -317,7 +318,8 @@ export function buildAffiliatePagePrompt(input: { page: ProductPageData; platfor
       '"benefits":["4 a 6 benefícios concretos"],"pain_points":["3 a 5 dores que o produto ajuda a resolver"],' +
       '"faq":[{"question":"...","answer":"..."}],"primary_keyword":"palavra-chave principal","secondary_keywords":["3 a 6"],' +
       '"target_audience":"público-alvo","search_intent":"comercial ou informacional","niche":"nicho","cta_label":"texto do botão até 30 caracteres",' +
-      '"social_posts":[{"channel":"instagram","text":"legenda com 3 a 6 hashtags"},{"channel":"facebook","text":"..."},{"channel":"whatsapp","text":"mensagem curta"}]}\n' +
+      '"social_posts":[{"channel":"instagram","text":"legenda com 3 a 6 hashtags"},{"channel":"facebook","text":"..."},{"channel":"whatsapp","text":"mensagem curta"}],' +
+      '"cover_prompt_en":"descrição em inglês, 40 a 80 palavras, de uma imagem de capa fotográfica para este produto: cena, sujeito, luz e cores; sem texto, letras, logótipos, ecrãs ligados nem pessoas famosas"}\n' +
       'Nos posts não ponhas link: a UmbuLab acrescenta a ligação rastreada de cada canal.',
   };
 }
@@ -354,6 +356,7 @@ export function validateGeneratedPage(raw: Record<string, unknown>): GeneratedAf
           .filter((p) => p.text)
           .slice(0, 6)
       : [],
+    cover_prompt_en: str(raw.cover_prompt_en, 900),
   };
   if (page.title.length < 10 || page.description.length < 80) throw new AffiliateAutopilotError('A IA devolveu uma página incompleta.', 502);
   const all = JSON.stringify(page);
@@ -394,6 +397,7 @@ export function templateAffiliatePage(page: ProductPageData, destination: 'PT' |
       { channel: 'instagram', text: br ? `Conheça ${name}. Detalhes e condições no link da bio.` : `Conheça ${name}. Detalhes e condições na ligação da bio.` },
       { channel: 'whatsapp', text: br ? `Olha esse produto: ${name}. Tem todos os detalhes no link.` : `Veja este produto: ${name}. Tem todos os detalhes na ligação.` },
     ],
+    cover_prompt_en: '',
   };
 }
 
@@ -411,4 +415,17 @@ export function visibilityScore(p: { title: string; image_count: number; primary
   if (p.faq >= 2) s += 10;
   if (p.technical_keys > 0) s += 10;
   return s;
+}
+
+/** Descrição da capa para o gerador de imagens quando o produto não tem imagem. Sem texto nem marcas. */
+export function coverPromptFor(p: { cover_prompt_en?: string | null; title: string; niche?: string | null; primary_keyword?: string | null }): string {
+  const own = String(p.cover_prompt_en || '').replace(/\s+/g, ' ').trim();
+  if (own.length >= 40) return own;
+  const theme = [p.niche, p.primary_keyword, p.title].filter(Boolean).join(', ').slice(0, 200);
+  return (
+    `Professional editorial cover photograph representing the theme: ${theme}. ` +
+    'Clean modern composition, a person or hands working on the subject in a bright, warm and organized environment, ' +
+    'soft natural light, shallow depth of field, vibrant but natural colors, high quality, realistic, square format, ' +
+    'no text, no letters, no logos, no watermark, no readable screens.'
+  );
 }
