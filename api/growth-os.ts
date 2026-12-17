@@ -3226,7 +3226,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       } catch (err) {
         return res.status(400).json({ ok: false, error: (err as Error).message });
       }
-      if (!affiliateLink) return res.status(400).json({ ok: false, error: 'Cole o seu link de afiliado (https), copiado da plataforma.' });
+      // preview_only: preenche o formulário do SEO de Gestão sem gravar a página (o admin revê e guarda).
+      const previewOnly = body.preview_only === true;
+      if (!affiliateLink && !previewOnly) return res.status(400).json({ ok: false, error: 'Cole o seu link de afiliado (https), copiado da plataforma.' });
       const productUrl = String(body.product_url || '').trim();
       const destination: 'PT' | 'BR' = body.destination === 'PT' ? 'PT' : 'BR';
       const publishMode = body.publish_mode === 'auto' ? 'auto' : 'review';
@@ -3266,7 +3268,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           {
             name, platform, product_url: page.final_url || productUrl, model: 'infoproduct_affiliate', currency,
             sale_price: priceIn, commission_pct: commissionIn, destination, category: body.category || null,
-            affiliation_status: 'affiliation_authorized', affiliate_link: affiliateLink,
+            affiliation_status: affiliateLink ? 'affiliation_authorized' : 'affiliation_available', affiliate_link: affiliateLink,
             evidence_note: page.readable ? `Página pública do produto lida em ${new Date().toLocaleDateString('pt-PT')}` : 'Dados indicados pelo administrador',
           },
           0
@@ -3276,9 +3278,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
       const nowIso = new Date().toISOString();
       const scoring = scoreProduct(input, DEFAULT_WEIGHTS);
-      const { data: prevRows } = await supabase.from('ai_opportunities').select('id, raw_signals').in('raw_signals->>product_url', [input.product_url, productUrl]).neq('status', 'archived').order('updated_at', { ascending: false }).limit(1);
+      const { data: prevRows } = !affiliateLink ? { data: [] as Array<{ id: string; raw_signals: Record<string, any> }> } : await supabase.from('ai_opportunities').select('id, raw_signals').in('raw_signals->>product_url', [input.product_url, productUrl]).neq('status', 'archived').order('updated_at', { ascending: false }).limit(1);
       const prev = prevRows?.[0] as { id: string; raw_signals: Record<string, any> } | undefined;
-      const affiliateCode: string = prev?.raw_signals?.affiliate_code || newAffiliateCode();
+      const affiliateCode: string | null = affiliateLink ? prev?.raw_signals?.affiliate_code || newAffiliateCode() : null;
       const signals: Record<string, any> = {
         ...(prev?.raw_signals || {}),
         kind: 'commerce_product',
@@ -3294,11 +3296,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         title: input.name, domain_niche: `${input.category || 'Sem categoria'} — ${platform}`, opportunity_type: 'affiliate_product',
         potential_score: scoring.score ?? 0, estimated_effort_hours: 1, raw_signals: signals, discovered_by_agent: 'affiliate_ecom', updated_at: nowIso,
       };
-      const oppQ = prev
-        ? supabase.from('ai_opportunities').update(oppPayload).eq('id', prev.id)
-        : supabase.from('ai_opportunities').insert({ ...oppPayload, estimated_revenue_cents: 0, status: 'evaluating' });
-      const { data: opp, error: oppErr } = await oppQ.select('id').single();
-      if (oppErr || !opp) return res.status(500).json({ ok: false, error: `PRODUCT_PERSIST_FAILED: ${oppErr?.message}` });
+      // Sem link de afiliado (produto próprio, só pré-preenchimento) não se cria produto de afiliado.
+      let opp: { id: string } | null = null;
+      if (affiliateLink) {
+        const oppQ = prev
+          ? supabase.from('ai_opportunities').update(oppPayload).eq('id', prev.id)
+          : supabase.from('ai_opportunities').insert({ ...oppPayload, estimated_revenue_cents: 0, status: 'evaluating' });
+        const { data: oppRow, error: oppErr } = await oppQ.select('id').single();
+        if (oppErr || !oppRow) return res.status(500).json({ ok: false, error: `PRODUCT_PERSIST_FAILED: ${oppErr?.message}` });
+        opp = oppRow;
+      }
 
       // 3) Missão (rasto de custos) + texto da página pela IA; sem IA → página básica sem custo
       const year = new Date().getFullYear();
@@ -3311,7 +3318,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           objective: 'Ler a página pública do produto e criar a página de recomendação (SEO de Gestão) e os posts.',
           status: 'running', mission_type: 'content_creation', assigned_agents: ['affiliate_ecom', 'marketing_seo', 'creative_director'],
           budget_cap_cents: 5, spent_amount_cents: 0, currency_code: currency, progress_percent: 10,
-          created_by: auth.userId || null, started_at: nowIso, metadata: { kind: 'affiliate_page', opportunity_id: opp.id },
+          created_by: auth.userId || null, started_at: nowIso, metadata: { kind: 'affiliate_page', opportunity_id: opp?.id || null, preview_only: previewOnly },
         })
         .select('id, code')
         .single();
@@ -3322,7 +3329,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       try {
         if (!mission) throw Object.assign(new Error('Missão não criada.'), { status: 500 });
         const sharedApiKey = await vaultGeminiKey(supabase);
-        const spec = buildAffiliatePagePrompt({ page: { ...page, title: page.title || input.name }, platform, destination, extra_notes: body.notes ? String(body.notes) : null });
+        const spec = buildAffiliatePagePrompt({ page: { ...page, title: page.title || input.name }, platform, destination, extra_notes: [affiliateLink ? '' : 'Este produto é da própria UmbuLab ou de um cliente, NÃO é de afiliado: escreve como o vendedor do produto, sem dizer que a UmbuLab o recomenda.', body.notes ? String(body.notes) : ''].filter(Boolean).join(' ') || null });
         const step = await runProjectJsonStep(supabase, { mission_id: mission.id, order: 1, spec, currency, cap_cents: 5, spent_before_cents: () => 0, shared_api_key: sharedApiKey });
         aiCents = step.cents;
         aiModel = step.model;
@@ -3337,7 +3344,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const reqHost = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
       // Ligações curtas no domínio da UmbuLab; só em testes locais se usa o endereço local.
       const origin = /^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(reqHost) ? `https://${reqHost}` : 'https://umbulab.com';
-      const tracked = (c: string) => shortAffiliateLink(affiliateCode, c, origin);
+      const tracked = (c: string) => (affiliateCode ? shortAffiliateLink(affiliateCode, c, origin) : page.final_url || productUrl);
       const RESERVED = new Set(['admin', 'login', 'blog', 'api', 'r', 'servicos', 'portfolio', 'contato', 'seo-de-gestao', 'infoprodutos', 'dashboard', 'checkout', 'cadastro', 'registo', 'perfil']);
       const base = slugifyPublicCode(generated.primary_keyword && generated.primary_keyword.length > 6 ? generated.primary_keyword : input.name);
       let existingPageId: string | null = prev?.raw_signals?.landing_page_id || null;
@@ -3355,7 +3362,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       let coverUrl: string | null = page.image_url;
       let coverGenerated = false;
       if (!coverUrl) {
-        const cover = await generateAffiliateCover(supabase, coverPromptFor({ cover_prompt_en: generated.cover_prompt_en, title: generated.title || input.name, niche: generated.niche, primary_keyword: generated.primary_keyword }), affiliateCode);
+        const cover = await generateAffiliateCover(supabase, coverPromptFor({ cover_prompt_en: generated.cover_prompt_en, title: generated.title || input.name, niche: generated.niche, primary_keyword: generated.primary_keyword }), affiliateCode || slugifyPublicCode(input.name).slice(0, 30));
         coverUrl = cover.url;
         coverGenerated = Boolean(cover.url);
         notes.push(cover.url ? 'O produto não tinha imagem pública: gerei uma capa (sem texto). Pode trocá-la no botão de editar.' : cover.note || 'Sem capa.');
@@ -3363,8 +3370,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const images = coverUrl ? [coverUrl] : [];
       const technical = {
         affiliate: {
-          opportunity_id: opp.id, platform, source_url: productUrl, affiliate_code: affiliateCode,
-          generation, mission_code: mission?.code || null, disclosure: true, created_by_autopilot_at: nowIso, cover_generated: coverGenerated, cover_prompt_en: generated.cover_prompt_en || null,
+          opportunity_id: opp?.id || null, platform, source_url: productUrl, affiliate_code: affiliateCode,
+          generation, mission_code: mission?.code || null, disclosure: Boolean(affiliateLink), created_by_autopilot_at: nowIso, cover_generated: coverGenerated, cover_prompt_en: generated.cover_prompt_en || null,
         },
         ...(input.sale_price != null ? { preco_na_fonte: `${input.sale_price} ${currency}` } : {}),
       };
@@ -3372,7 +3379,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         title: generated.title,
         public_code: publicCode,
         subtitle: generated.subtitle,
-        description: `${generated.description}\n\n${AFFILIATE_DISCLOSURE[destination]}`,
+        description: affiliateLink ? `${generated.description}\n\n${AFFILIATE_DISCLOSURE[destination]}` : generated.description,
         image_url: images[0] || null,
         image_urls: images,
         status: publishMode === 'auto' ? 'active' : 'draft',
@@ -3387,6 +3394,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         quality_score: visibilityScore({ title: generated.title, image_count: images.length, primary_keyword: generated.primary_keyword, secondary: generated.secondary_keywords.length, headline: generated.headline, benefits: generated.benefits.length, faq: generated.faq.length, technical_keys: Object.keys(technical).length }),
         updated_at: nowIso,
       };
+      const socialPreview = generated.social_posts.map((p) => ({ ...p, link: tracked(p.channel), text_with_link: `${p.text}\n\n${tracked(p.channel)}` }));
+      if (previewOnly) {
+        if (opp) await supabase.from('ai_opportunities').update({ raw_signals: { ...signals, social_posts: socialPreview, autopilot_generation: generation }, updated_at: new Date().toISOString() }).eq('id', opp.id);
+        if (mission) await supabase.from('ai_missions').update({ status: 'completed', progress_percent: 100, spent_amount_cents: aiCents, completed_at: new Date().toISOString(), result_summary: `Formulário do SEO de Gestão pré-preenchido; texto ${generation === 'ai' ? `por IA (${aiModel})` : 'básico sem IA'}.`, updated_at: new Date().toISOString() }).eq('id', mission.id);
+        return res.status(200).json({
+          ok: true, preview: pagePayload, generation, ai_cost_cents: aiCents, currency, notes, mission_code: mission?.code || null,
+          product: opp ? { id: opp.id, affiliate_code: affiliateCode, tracked_site: tracked('site') } : null,
+          social_posts: socialPreview,
+        });
+      }
       const pageQ = existingPageId
         ? supabase.from('marketing_products').update(pagePayload).eq('id', existingPageId)
         : supabase.from('marketing_products').insert(pagePayload);
@@ -3397,11 +3414,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
 
       // 5) Posts com a ligação rastreada de cada canal
-      const socialPosts = generated.social_posts.map((p) => ({ ...p, link: tracked(p.channel), text_with_link: `${p.text}\n\n${tracked(p.channel)}` }));
+      const socialPosts = socialPreview;
       await supabase
         .from('ai_opportunities')
         .update({ raw_signals: { ...signals, landing_page_id: landing.id, landing_page_code: landing.public_code, social_posts: socialPosts, autopilot_generation: generation }, updated_at: new Date().toISOString() })
-        .eq('id', opp.id);
+        .eq('id', opp!.id);
       if (mission) {
         await supabase
           .from('ai_missions')
@@ -3415,7 +3432,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         currency,
         notes,
         mission_code: mission?.code || null,
-        product: { id: opp.id, name: input.name, platform, affiliate_code: affiliateCode, tracked_links: { site: tracked('site'), instagram: tracked('instagram'), facebook: tracked('facebook'), whatsapp: tracked('whatsapp'), email: tracked('email') } },
+        product: { id: opp!.id, name: input.name, platform, affiliate_code: affiliateCode, tracked_links: { site: tracked('site'), instagram: tracked('instagram'), facebook: tracked('facebook'), whatsapp: tracked('whatsapp'), email: tracked('email') } },
         page: { id: landing.id, public_code: landing.public_code, status: landing.status, url: `${origin}/${landing.public_code}`, title: generated.title, image_url: images[0] || null },
         social_posts: socialPosts,
         source: { title: page.title, price: page.price, currency: page.currency, image_url: page.image_url, readable: page.readable },

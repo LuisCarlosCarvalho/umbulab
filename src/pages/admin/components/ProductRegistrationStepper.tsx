@@ -18,6 +18,7 @@ import {
   Loader2
 } from 'lucide-react';
 import { MarketingProduct } from '../../../types';
+import { SeoAutofillBox } from './SeoAutofillBox';
 
 interface ProductRegistrationStepperProps {
   product?: MarketingProduct | null;
@@ -716,6 +717,22 @@ export function ProductRegistrationStepper({ product, onSave, onClose }: Product
 
         {/* Content */}
         <div className="flex-1 overflow-y-auto px-10 py-8 bg-[#fafafa]">
+          <SeoAutofillBox
+            startOpen={!product}
+            onFill={(p) => {
+              // Mantém o endereço e o estado de uma página que já existe; o resto vem dos agentes.
+              const { updated_at: _u, ...fill } = p as Partial<MarketingProduct> & { updated_at?: string };
+              void _u;
+              setFormData((prev) => ({
+                ...prev,
+                ...fill,
+                public_code: product?.public_code || fill.public_code || prev.public_code,
+                status: product ? prev.status : 'draft',
+                technical_attributes: { ...(prev.technical_attributes || {}), ...(fill.technical_attributes || {}) },
+              }));
+              setCurrentStep(1);
+            }}
+          />
           {renderStepContent()}
         </div>
 
