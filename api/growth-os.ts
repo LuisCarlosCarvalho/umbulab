@@ -1952,6 +1952,46 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(200).json({ ok: true, chosen: idx });
     }
 
+    // Apagar uma versão da arte, ou um slide de um carrossel. Só tira da lista do post (o ficheiro fica guardado).
+    if (action === 'project_piece_art_remove' && req.method === 'POST') {
+      const supabase = getServiceSupabase();
+      if (!supabase) return res.status(503).json({ ok: false, error: 'Supabase service_role não configurado.' });
+      const { data: batch } = await supabase.from('ai_missions').select('id, metadata').eq('id', String(body.batch_id || '')).maybeSingle();
+      if (!batch || batch.metadata?.kind !== 'project_pieces') return res.status(404).json({ ok: false, error: 'Lote de peças não encontrado.' });
+      const pieceId = String(body.piece_id || '');
+      const entry = batch.metadata.art?.[pieceId] as { versions: Array<Record<string, any>>; chosen?: number | null } | undefined;
+      const idx = Number(body.index);
+      if (!entry || !Number.isInteger(idx) || idx < 0 || idx >= entry.versions.length) return res.status(404).json({ ok: false, error: 'Versão de arte não encontrada.' });
+      let versions = [...entry.versions];
+      let chosen = entry.chosen ?? null;
+      if (body.slide !== undefined && body.slide !== null) {
+        const v = versions[idx];
+        const slides = Array.isArray(v.slides) ? [...v.slides] : [];
+        const si = Number(body.slide);
+        if (!Number.isInteger(si) || si < 0 || si >= slides.length) return res.status(404).json({ ok: false, error: 'Slide não encontrado.' });
+        slides.splice(si, 1);
+        // Com uma só imagem deixa de ser carrossel; o primeiro slide passa a ser a imagem da versão.
+        const first = slides[0] as { url: string; path?: string; prompt?: string; description?: string } | undefined;
+        versions[idx] = first
+          ? { ...v, url: first.url, path: first.path || v.path, slides: slides.length > 1 ? slides : undefined, description: slides.length > 1 ? `Carrossel com ${slides.length} imagens.` : first.description || v.description }
+          : v;
+        if (!first) {
+          versions.splice(idx, 1);
+          chosen = chosen === idx ? null : chosen !== null && chosen > idx ? chosen - 1 : chosen;
+        }
+      } else {
+        versions.splice(idx, 1);
+        chosen = chosen === idx ? null : chosen !== null && chosen > idx ? chosen - 1 : chosen;
+      }
+      versions = versions.map((v) => {
+        const { slides, ...rest } = v;
+        return slides ? { ...rest, slides } : rest;
+      });
+      const art = { ...batch.metadata.art, [pieceId]: { versions, chosen } };
+      await supabase.from('ai_missions').update({ metadata: { ...batch.metadata, art }, updated_at: new Date().toISOString() }).eq('id', batch.id);
+      return res.status(200).json({ ok: true, versions: versions.length, chosen });
+    }
+
     // Identidade visual do projeto: logo (PNG/JPEG), cores e estilo. Usada na direção de arte e para aplicar a logo.
     if (action === 'project_brand_save' && req.method === 'POST') {
       const supabase = getServiceSupabase();

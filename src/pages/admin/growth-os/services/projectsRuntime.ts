@@ -200,6 +200,11 @@ export async function uploadPieceArt(batchId: string, pieceId: string, imageBase
   });
 }
 
+/** Apaga uma versão da arte, ou só um slide dela (slide = posição no carrossel). */
+export async function removePieceArt(batchId: string, pieceId: string, index: number, slide?: number) {
+  return callGrowthOsApi<{ versions: number; chosen: number | null }>('project_piece_art_remove', { method: 'POST', body: { batch_id: batchId, piece_id: pieceId, index, slide } });
+}
+
 /** Escolhe a versão de arte a usar ao publicar (null = nenhuma). */
 export async function choosePieceArt(batchId: string, pieceId: string, index: number | null) {
   return callGrowthOsApi<{ chosen: number | null }>('project_piece_art_choose', { method: 'POST', body: { batch_id: batchId, piece_id: pieceId, index } });

@@ -25,6 +25,7 @@ import type { B2bLeadRecord, CommerceProductRecord } from '../../../../types/gro
 import { listB2bLeadBase, listCommerceProducts } from '../services/growthOsRuntime';
 import {
   choosePieceArt,
+  removePieceArt,
   createProject,
   decidePiece,
   generatePieceArt,
@@ -601,6 +602,16 @@ const ArtPanel: React.FC<{ batchId: string; pieceId: string; art?: PieceArt; bra
       showToast(src.length > 1 ? `Logo aplicada nas ${src.length} imagens do carrossel. A nova versão ficou escolhida.` : 'Logo aplicada. A nova versão ficou escolhida para publicar.', 'success');
     });
   const choose = (index: number | null) => run('choose', () => choosePieceArt(batchId, pieceId, index).then(() => undefined));
+  const remove = (index: number, slideIndex?: number) => {
+    const what = slideIndex !== undefined ? `o slide ${slideIndex + 1} deste carrossel` : `a versão ${index + 1} da arte`;
+    if (!window.confirm(`Apagar ${what}?`)) return;
+    void run('choose', async () => {
+      await removePieceArt(batchId, pieceId, index, slideIndex);
+      if (slideIndex !== undefined) setSlide(Math.max(0, slideIndex - 1));
+      else setView(Math.max(0, index - 1));
+      showToast(slideIndex !== undefined ? 'Slide apagado.' : 'Versão apagada.', 'success');
+    });
+  };
 
   const fileInput = (
     <input
@@ -705,26 +716,37 @@ const ArtPanel: React.FC<{ batchId: string; pieceId: string; art?: PieceArt; bra
         )}
       </div>
       {slides && (
-        <div className="flex gap-1">
+        <div className="flex flex-wrap gap-1.5 pr-1.5 pt-1.5">
           {slides.map((x, i) => (
-            <button
-              key={x.url}
-              type="button"
-              onClick={() => setSlide(i)}
-              className={`h-9 w-9 shrink-0 overflow-hidden rounded border-2 ${i === sIdx ? 'border-umbu-primary' : 'border-transparent opacity-70 hover:opacity-100'}`}
-              title={x.description || `Slide ${i + 1}`}
-            >
-              <img src={x.url} alt={`Slide ${i + 1}`} className="h-full w-full object-cover" />
-            </button>
+            <div key={x.url} className="relative shrink-0">
+              <button
+                type="button"
+                onClick={() => setSlide(i)}
+                className={`h-9 w-9 overflow-hidden rounded border-2 ${i === sIdx ? 'border-umbu-primary' : 'border-transparent opacity-70 hover:opacity-100'}`}
+                title={x.description || `Slide ${i + 1}`}
+              >
+                <img src={x.url} alt={`Slide ${i + 1}`} className="h-full w-full object-cover" />
+              </button>
+              <button
+                type="button"
+                disabled={!!working}
+                onClick={() => remove(idx, i)}
+                aria-label={`Apagar slide ${i + 1}`}
+                title="Apagar este slide"
+                className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-600 text-white shadow disabled:opacity-50"
+              >
+                <X size={10} />
+              </button>
+            </div>
           ))}
         </div>
       )}
       {(slides ? shown.description || v.description : v.description) && <p className="text-[11px] text-zinc-500">{slides ? shown.description || v.description : v.description}</p>}
       {versions.length > 1 && (
-        <div className="flex gap-1.5 overflow-x-auto">
+        <div className="flex gap-1.5 overflow-x-auto pr-1.5 pt-1.5">
           {versions.map((x, i) => (
+            <div key={x.url} className="relative shrink-0">
             <button
-              key={x.url}
               type="button"
               onClick={() => setView(i)}
               className={`h-12 w-12 shrink-0 overflow-hidden rounded-md border-2 ${i === idx ? 'border-umbu-primary' : 'border-transparent opacity-70 hover:opacity-100'}`}
@@ -732,6 +754,17 @@ const ArtPanel: React.FC<{ batchId: string; pieceId: string; art?: PieceArt; bra
             >
               <img src={x.url} alt={`Versão ${i + 1}`} className="h-full w-full object-cover" />
             </button>
+              <button
+                type="button"
+                disabled={!!working}
+                onClick={() => remove(i)}
+                aria-label={`Apagar versão ${i + 1}`}
+                title="Apagar esta versão"
+                className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-600 text-white shadow disabled:opacity-50"
+              >
+                <X size={10} />
+              </button>
+            </div>
           ))}
         </div>
       )}
