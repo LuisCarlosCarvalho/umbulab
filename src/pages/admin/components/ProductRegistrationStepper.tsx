@@ -10,6 +10,7 @@ import {
   Save, 
   X,
   Plus,
+  Play,
   AlertCircle,
   CheckCircle2,
   MessageSquare,
@@ -20,6 +21,8 @@ import {
 import { MarketingProduct } from '../../../types';
 import { SeoAutofillBox } from './SeoAutofillBox';
 import { callGrowthOsApi } from '../growth-os/services/growthOsRuntime';
+import { parseVideoUrl } from '../../../lib/videoEmbed';
+import { HelpTip } from '../../../components/ui/HelpTip';
 
 interface ProductRegistrationStepperProps {
   product?: MarketingProduct | null;
@@ -36,6 +39,7 @@ export function ProductRegistrationStepper({ product, onSave, onClose }: Product
     subtitle: product?.subtitle || '',
     description: product?.description || '',
     image_urls: product?.image_urls || [],
+    video_urls: product?.video_urls || [],
     category: product?.category || 'seo_gestao',
     status: product?.status || 'draft',
     cta_label: product?.cta_label || 'Comprar Agora',
@@ -63,6 +67,18 @@ export function ProductRegistrationStepper({ product, onSave, onClose }: Product
 
   const [visibilityScore, setVisibilityScore] = useState(0);
   const [coverBusy, setCoverBusy] = useState(false);
+  const [videoInput, setVideoInput] = useState('');
+  const [videoError, setVideoError] = useState<string | null>(null);
+  const addVideo = () => {
+    const url = videoInput.trim();
+    if (!parseVideoUrl(url)) {
+      setVideoError('Link não aceite. Use um link https do YouTube, do Vimeo ou de um ficheiro .mp4/.webm.');
+      return;
+    }
+    setFormData((prev) => ({ ...prev, video_urls: [...(prev.video_urls || []).filter((v) => v !== url), url].slice(0, 5) }));
+    setVideoInput('');
+    setVideoError(null);
+  };
   const [coverError, setCoverError] = useState<string | null>(null);
 
   // Capa com IA (sem texto) para uma página já guardada; fica como primeira imagem.
@@ -606,6 +622,55 @@ export function ProductRegistrationStepper({ product, onSave, onClose }: Product
                    </div>
                  )}
                </div>
+            </div>
+
+            <div className="bg-red-50/60 p-6 rounded-3xl border border-red-100">
+              <div className="flex items-center gap-3 mb-4">
+                <div className="w-12 h-12 bg-red-600 rounded-2xl flex items-center justify-center text-white">
+                  <Play size={22} />
+                </div>
+                <div>
+                  <h4 className="font-bold text-red-900 flex items-center gap-1">
+                    Vídeos (aparecem em destaque)
+                    <HelpTip text="Cole o link do vídeo do produto: YouTube (ex.: youtube.com/watch?v=… ou youtu.be/…), Vimeo, ou um ficheiro .mp4/.webm. O primeiro vídeo aparece no topo da página, antes das fotos." />
+                  </h4>
+                  <p className="text-xs text-red-700">YouTube, Vimeo ou ficheiro de vídeo. Até 5.</p>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                {(formData.video_urls || []).map((url, i) => {
+                  const v = parseVideoUrl(url);
+                  return (
+                    <div key={url} className="relative rounded-2xl overflow-hidden border border-red-100 bg-black aspect-video">
+                      {v?.thumb ? <img src={v.thumb} alt="" className="w-full h-full object-cover opacity-80" /> : <div className="w-full h-full flex items-center justify-center text-white text-xs px-3 text-center break-all">{url}</div>}
+                      <Play size={36} className="absolute inset-0 m-auto text-white drop-shadow" />
+                      {i === 0 && <span className="absolute top-2 left-2 px-2 py-0.5 bg-red-600 text-white text-[8px] font-black uppercase rounded">Destaque</span>}
+                      <button
+                        type="button"
+                        onClick={() => setFormData((prev) => ({ ...prev, video_urls: (prev.video_urls || []).filter((x) => x !== url) }))}
+                        className="absolute top-2 right-2 px-2 py-0.5 bg-white/90 text-red-700 text-[10px] font-bold rounded"
+                      >
+                        Remover
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+              {(formData.video_urls || []).length < 5 && (
+                <div className="flex gap-2">
+                  <input
+                    value={videoInput}
+                    onChange={(e) => setVideoInput(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addVideo(); } }}
+                    placeholder="https://www.youtube.com/watch?v=..."
+                    className="flex-1 px-4 py-2 border border-red-200 rounded-xl text-sm bg-white"
+                  />
+                  <button type="button" onClick={addVideo} className="px-4 py-2 bg-red-600 text-white rounded-xl text-sm font-bold hover:bg-red-700">
+                    Adicionar vídeo
+                  </button>
+                </div>
+              )}
+              {videoError && <p className="text-xs text-red-700 mt-2">{videoError}</p>}
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-4">

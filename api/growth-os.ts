@@ -3390,6 +3390,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         description: affiliateLink ? `${generated.description}\n\n${AFFILIATE_DISCLOSURE[destination]}` : generated.description,
         image_url: images[0] || null,
         image_urls: images,
+        ...(page.video_urls?.length ? { video_urls: page.video_urls } : {}),
         status: publishMode === 'auto' ? 'active' : 'draft',
         cta_label: generated.cta_label,
         cta_url: tracked('site'),

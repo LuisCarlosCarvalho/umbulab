@@ -94,6 +94,7 @@ export type MarketingProduct = {
   description: string | null;
   image_url: string | null;
   image_urls: string[] | null;
+  video_urls?: string[] | null;
   status: 'active' | 'suspended' | 'draft';
   cta_label: string | null;
   cta_url: string | null;

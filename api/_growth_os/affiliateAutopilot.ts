@@ -26,6 +26,8 @@ export interface ProductPageData {
   title: string | null;
   description: string | null;
   image_url: string | null;
+  /** Vídeos públicos do produto (YouTube/Vimeo) encontrados na página. */
+  video_urls: string[];
   price: number | null;
   currency: 'EUR' | 'BRL' | 'USD' | null;
   headings: string[];
@@ -157,6 +159,19 @@ const toPrice = (v: unknown): number | null => {
 };
 
 /** Extrai os dados públicos do produto: metadados Open Graph, JSON-LD Product, títulos e um excerto do texto. */
+/** Vídeos do YouTube ou Vimeo incorporados ou ligados na página (no máximo 3, sem repetidos). */
+export function extractVideoUrls(html: string): string[] {
+  const out: string[] = [];
+  const add = (u: string) => {
+    if (out.length < 3 && !out.includes(u)) out.push(u);
+  };
+  const yt = /(?:youtube(?:-nocookie)?\.com\/(?:embed\/|watch\?v=|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/g;
+  for (const m of String(html || '').matchAll(yt)) add(`https://www.youtube.com/watch?v=${m[1]}`);
+  const vm = /player\.vimeo\.com\/video\/(\d{6,12})|vimeo\.com\/(\d{6,12})/g;
+  for (const m of String(html || '').matchAll(vm)) add(`https://vimeo.com/${m[1] || m[2]}`);
+  return out;
+}
+
 export function extractProductPageData(html: string, sourceUrl: string, finalUrl: string): ProductPageData {
   const clean = (v: string | null | undefined, n: number) => sanitizeUntrustedWebsiteText(v ?? null, n);
   let ldName: string | null = null;
@@ -213,6 +228,7 @@ export function extractProductPageData(html: string, sourceUrl: string, finalUrl
     title,
     description,
     image_url: image,
+    video_urls: extractVideoUrls(html),
     price: ldPrice ?? toPrice(meta(html, ['product:price:amount', 'og:price:amount', 'price'])),
     currency: ldCurrency || toCurrency(meta(html, ['product:price:currency', 'og:price:currency', 'priceCurrency'])),
     headings,

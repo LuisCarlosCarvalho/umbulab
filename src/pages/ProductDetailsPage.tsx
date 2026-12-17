@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { supabase, MarketingProduct } from '../lib/supabase';
 import { ExternalLink, ArrowLeft, ShoppingCart, AlertTriangle } from 'lucide-react';
+import { ProductVideo } from '../components/ProductVideo';
 import { ProductGallery } from '../components/ProductGallery';
 
 export function ProductDetailsPage() {
@@ -120,7 +121,10 @@ export function ProductDetailsPage() {
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-start">
           {/* Image Section */}
-          <div className="w-full">
+          <div className="w-full space-y-6">
+            {(product.video_urls || []).slice(0, 1).map((v) => (
+              <ProductVideo key={v} url={v} title={product.title} />
+            ))}
             <ProductGallery 
               images={product.image_urls && product.image_urls.length > 0 
                 ? product.image_urls 
@@ -130,6 +134,9 @@ export function ProductDetailsPage() {
               } 
               title={product.title} 
             />
+            {(product.video_urls || []).slice(1).map((v) => (
+              <ProductVideo key={v} url={v} title={product.title} />
+            ))}
           </div>
 
           {/* Content Section */}
