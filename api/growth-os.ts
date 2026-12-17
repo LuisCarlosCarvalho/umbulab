@@ -3465,10 +3465,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           social_posts: socialPreview,
         });
       }
-      const pageQ = existingPageId
-        ? supabase.from('marketing_products').update(pagePayload).eq('id', existingPageId)
-        : supabase.from('marketing_products').insert(pagePayload);
-      const { data: landing, error: pageErr } = await pageQ.select('id, public_code, status').single();
+      const savePage = (payload: Record<string, unknown>) =>
+        (existingPageId
+          ? supabase.from('marketing_products').update(payload).eq('id', existingPageId)
+          : supabase.from('marketing_products').insert(payload)
+        ).select('id, public_code, status').single();
+      let { data: landing, error: pageErr } = await savePage(pagePayload);
+      // Base sem a coluna dos vídeos (migração 20261217100000 por aplicar): grava sem os vídeos.
+      if (pageErr && /video_urls/.test(pageErr.message) && 'video_urls' in pagePayload) {
+        const { video_urls: _v, ...withoutVideos } = pagePayload as Record<string, unknown>;
+        void _v;
+        ({ data: landing, error: pageErr } = await savePage(withoutVideos));
+      }
       if (pageErr || !landing) {
         if (mission) await supabase.from('ai_missions').update({ status: 'failed', spent_amount_cents: aiCents, result_summary: `Página não gravada: ${pageErr?.message}`.slice(0, 300), updated_at: new Date().toISOString() }).eq('id', mission.id);
         return res.status(500).json({ ok: false, error: `LANDING_PERSIST_FAILED: ${pageErr?.message}` });

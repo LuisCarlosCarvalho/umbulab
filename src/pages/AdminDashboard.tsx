@@ -1739,17 +1739,16 @@ export function AdminDashboard() {
                   updated_at: new Date().toISOString()
                 };
 
-                if (editingMarketingProduct) {
-                  const { error } = await supabase
-                    .from('marketing_products')
-                    .update(payload)
-                    .eq('id', editingMarketingProduct.id);
-                  saveError = error;
-                } else {
-                  const { error } = await supabase
-                    .from('marketing_products')
-                    .insert([payload]);
-                  saveError = error;
+                const persist = async (p: Record<string, unknown>) =>
+                  editingMarketingProduct
+                    ? (await supabase.from('marketing_products').update(p).eq('id', editingMarketingProduct.id)).error
+                    : (await supabase.from('marketing_products').insert([p])).error;
+                saveError = await persist(payload);
+                // Base ainda sem a coluna dos vídeos: guarda o resto e avisa.
+                if (saveError && /video_urls/.test(saveError.message)) {
+                  const { video_urls: vids, ...rest } = payload as Record<string, unknown>;
+                  saveError = await persist(rest);
+                  if (!saveError && Array.isArray(vids) && vids.length) showToast('Produto guardado, mas os vídeos ainda não ficam gravados: falta criar a coluna dos vídeos no Supabase.', 'error');
                 }
                 
                 if (saveError) {
