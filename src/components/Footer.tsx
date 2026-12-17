@@ -1,7 +1,10 @@
 import { Mail, Phone, MapPin, Facebook, Instagram, Send } from 'lucide-react';
 import { Logo } from './Logo';
+import { useAuth } from '../contexts/AuthContext';
 
 export function Footer() {
+  // SEO de Gestão é uma área interna: só aparece no menu com sessão iniciada.
+  const { user } = useAuth();
   return (
     <footer className="bg-transparent text-zinc-900 dark:text-white py-16 border-t border-green-950/30">
       <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-12">
@@ -52,7 +55,7 @@ export function Footer() {
               <li><a href="/" className="hover:text-zinc-900 dark:text-white hover:underline transition-all">Inicio</a></li>
               <li><a href="/services" className="hover:text-zinc-900 dark:text-white hover:underline transition-all">Serviços</a></li>
               <li><a href="/portfolio" className="hover:text-zinc-900 dark:text-white hover:underline transition-all">Portfolio</a></li>
-              <li><a href="/infoproducts" className="hover:text-zinc-900 dark:text-white hover:underline transition-all">SEO de Gestão</a></li>
+              {user && <li><a href="/infoproducts" className="hover:text-zinc-900 dark:text-white hover:underline transition-all">SEO de Gestão</a></li>}
               <li><a href="/contact" className="hover:text-zinc-900 dark:text-white hover:underline transition-all">Contato</a></li>
             </ul>
           </div>

@@ -63,7 +63,7 @@ export function Navbar() {
             {isBlogActive && (
               <Link href="/blog" className="text-zinc-700 dark:text-neutral-300 hover:text-green-400 transition-colors font-medium text-sm">Blog</Link>
             )}
-            {isSeoGestaoActive && (
+            {user && isSeoGestaoActive && (
               <Link href="/infoproducts" className="text-zinc-700 dark:text-neutral-300 hover:text-green-400 transition-colors font-medium text-sm">SEO de Gestão</Link>
             )}
             <Link href="/contact" className="text-zinc-700 dark:text-neutral-300 hover:text-green-400 transition-colors font-medium text-sm">Contato</Link>
@@ -130,7 +130,7 @@ export function Navbar() {
                 Blog
               </Link>
             )}
-            {isSeoGestaoActive && (
+            {user && isSeoGestaoActive && (
               <Link href="/infoproducts" className="flex items-center gap-3 px-4 py-3 text-zinc-700 dark:text-neutral-200 hover:bg-zinc-100 dark:hover:bg-white/5 hover:text-green-600 dark:hover:text-green-400 rounded-xl transition-all font-bold" onClick={() => setMobileMenuOpen(false)}>
                 SEO de Gestão
               </Link>
