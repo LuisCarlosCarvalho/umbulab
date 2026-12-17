@@ -120,6 +120,40 @@ export function artPromptSpec(c: ArtPieceInput) {
   };
 }
 
+export const CAROUSEL_SLIDES = 4;
+export const CAROUSEL_MAX_SLIDES = 10;
+
+/** Post em carrossel? Vê o formato nos detalhes e, nos lotes antigos, no título ("Semana 1 — segunda · carrossel"). */
+export function isCarouselPiece(piece: { title?: string; details?: Record<string, unknown> }): boolean {
+  const f = typeof piece.details?.formato === 'string' ? piece.details.formato : '';
+  return /carross?el|carousel/i.test(f || piece.title || '');
+}
+
+/** Igual à direção de arte do post, mas pede uma série de imagens que se leem em sequência. */
+export function carouselArtPromptSpec(c: ArtPieceInput, slides = CAROUSEL_SLIDES) {
+  const base = artPromptSpec(c);
+  return {
+    ...base,
+    skill_key: 'carousel_art_prompt',
+    title: 'Direção de arte do carrossel',
+    max_tokens: 4000,
+    user_prompt:
+      base.user_prompt.replace(/\nTAREFA:[\s\S]*$/, '') +
+      `\nESTE POST É UM CARROSSEL: cria ${slides} imagens que se leem em sequência. O slide 1 prende a atenção, os do meio desenvolvem a ideia e o último convida à ação. Todas com o mesmo estilo, a mesma luz e as mesmas cores, para parecerem da mesma série, mas cada uma com uma cena diferente.\n` +
+      `\nTAREFA: devolve JSON:\n{"slides":[{"prompt_en":"descrição visual em inglês, 40 a 90 palavras: cena, sujeito, luz, enquadramento, cores; termina com: no text, no letters, no logos","descricao_pt":"uma frase a explicar ao admin o que este slide mostra"}]}\nDevolve exatamente ${slides} slides.`,
+  };
+}
+
+/** Slides utilizáveis devolvidos pela IA (máx. 10). */
+export function parseCarouselSlides(parsed: Record<string, unknown>): Array<{ prompt_en: string; descricao_pt: string }> {
+  const raw = Array.isArray(parsed.slides) ? parsed.slides : [];
+  return raw
+    .map((s) => (s && typeof s === 'object' ? (s as Record<string, unknown>) : {}))
+    .map((s) => ({ prompt_en: typeof s.prompt_en === 'string' ? s.prompt_en.trim() : '', descricao_pt: typeof s.descricao_pt === 'string' ? s.descricao_pt.trim() : '' }))
+    .filter((s) => s.prompt_en.length >= 20)
+    .slice(0, CAROUSEL_MAX_SLIDES);
+}
+
 /** Garante a regra "sem texto" mesmo que o modelo se esqueça. */
 export function finalImagePrompt(promptEn: string): string {
   const base = promptEn.replace(/\s+/g, ' ').trim().slice(0, 1200);

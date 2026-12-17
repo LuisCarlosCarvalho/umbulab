@@ -168,21 +168,57 @@ export async function publishToInstagram(conn: MetaConnection, imageUrl: string,
   if (!page?.instagram) throw new Error('Nenhuma conta de Instagram profissional ligada a uma Página.');
   const igId = page.instagram.id;
   const container = await graphPost<{ id: string }>(`/${igId}/media`, { image_url: imageUrl, caption, access_token: page.access_token });
-  // O contentor pode demorar alguns segundos a processar a imagem.
+  await waitIgContainer(container.id, page.access_token);
+  return publishIgContainer(igId, container.id, page.access_token);
+}
+
+/** O contentor pode demorar alguns segundos a processar a imagem. */
+async function waitIgContainer(id: string, token: string) {
   for (let i = 0; i < 10; i++) {
-    const st = await graph<{ status_code?: string }>(`/${container.id}`, { fields: 'status_code', access_token: page.access_token });
-    if (!st.status_code || st.status_code === 'FINISHED') break;
+    const st = await graph<{ status_code?: string }>(`/${id}`, { fields: 'status_code', access_token: token });
+    if (!st.status_code || st.status_code === 'FINISHED') return;
     if (st.status_code === 'ERROR') throw new Error('Meta: a imagem não pôde ser processada (use um link https direto para um JPEG).');
     await new Promise((r) => setTimeout(r, 2000));
   }
-  const pub = await graphPost<{ id: string }>(`/${igId}/media_publish`, { creation_id: container.id, access_token: page.access_token });
+}
+
+async function publishIgContainer(igId: string, containerId: string, token: string): Promise<{ id: string; url: string | null }> {
+  const pub = await graphPost<{ id: string }>(`/${igId}/media_publish`, { creation_id: containerId, access_token: token });
   let url: string | null = null;
   try {
-    url = (await graph<{ permalink?: string }>(`/${pub.id}`, { fields: 'permalink', access_token: page.access_token })).permalink || null;
+    url = (await graph<{ permalink?: string }>(`/${pub.id}`, { fields: 'permalink', access_token: token })).permalink || null;
   } catch {
     url = null;
   }
   return { id: pub.id, url };
+}
+
+/** Carrossel no Instagram: um contentor por imagem (2 a 10, JPEG https), depois o contentor do carrossel com a legenda. */
+export async function publishCarouselToInstagram(conn: MetaConnection, imageUrls: string[], caption: string): Promise<{ id: string; url: string | null }> {
+  const page = conn.pages.find((p) => p.instagram);
+  if (!page?.instagram) throw new Error('Nenhuma conta de Instagram profissional ligada a uma Página.');
+  if (imageUrls.length < 2 || imageUrls.length > 10) throw new Error('Um carrossel do Instagram tem de 2 a 10 imagens.');
+  const igId = page.instagram.id;
+  const children = await Promise.all(
+    imageUrls.map((u) => graphPost<{ id: string }>(`/${igId}/media`, { image_url: u, is_carousel_item: 'true', access_token: page.access_token })),
+  );
+  for (const c of children) await waitIgContainer(c.id, page.access_token);
+  const container = await graphPost<{ id: string }>(`/${igId}/media`, { media_type: 'CAROUSEL', children: children.map((c) => c.id).join(','), caption, access_token: page.access_token });
+  await waitIgContainer(container.id, page.access_token);
+  return publishIgContainer(igId, container.id, page.access_token);
+}
+
+/** Várias fotos num só post da Página: envia cada foto sem a publicar e junta-as ao post com o texto. */
+export async function publishAlbumToFacebookPage(conn: MetaConnection, pageId: string, message: string, imageUrls: string[]): Promise<{ id: string; url: string }> {
+  const page = conn.pages.find((p) => p.id === pageId) || conn.pages[0];
+  if (!page) throw new Error('Nenhuma Página do Facebook ligada.');
+  const photos = await Promise.all(imageUrls.map((u) => graphPost<{ id: string }>(`/${page.id}/photos`, { url: u, published: 'false', access_token: page.access_token })));
+  const params: Record<string, string> = { message, access_token: page.access_token };
+  photos.forEach((p, i) => {
+    params[`attached_media[${i}]`] = JSON.stringify({ media_fbid: p.id });
+  });
+  const r = await graphPost<{ id: string }>(`/${page.id}/feed`, params);
+  return { id: r.id, url: `https://www.facebook.com/${r.id}` };
 }
 
 /* ------------------------------------------------------------------------- */

@@ -63,8 +63,8 @@ import { buildLeadDiagnosticReport, extractTechnicalEvidence, reportToSummary } 
 import { BRIEFING_QUESTIONS, buildProjectPlan, checkProjectBudget, type BriefingKey } from './_growth_os/projects.js';
 import { marketStep, parseModelJson, reviewStep, strategyStep, usdMicrosToCents } from './_growth_os/strategyEngine.js';
 import { adsSpec, applyReview, calendarSpec, normalizePieces, outreachSpec, reviewSpec as piecesReviewSpec } from './_growth_os/piecesEngine.js';
-import { buildMetaAuthUrl, completeMetaOAuth, fetchSocialHubOverview, metaAppConfigured, publicMetaSummary, publishToFacebookPage, publishToInstagram, signOAuthState, verifyOAuthState, type MetaConnection } from './_growth_os/metaConnect.js';
-import { artPromptSpec, decodeImagePayload, sanitizeBrand, type BrandKit, envCloudflareCreds, finalImagePrompt, generateCloudflareImage, IMAGE_MODEL, MEDIA_BUCKET, parseCloudflareSecret, testCloudflareCreds, type CloudflareCreds } from './_growth_os/imageStudio.js';
+import { buildMetaAuthUrl, completeMetaOAuth, fetchSocialHubOverview, metaAppConfigured, publicMetaSummary, publishAlbumToFacebookPage, publishCarouselToInstagram, publishToFacebookPage, publishToInstagram, signOAuthState, verifyOAuthState, type MetaConnection } from './_growth_os/metaConnect.js';
+import { artPromptSpec, carouselArtPromptSpec, CAROUSEL_MAX_SLIDES, isCarouselPiece, parseCarouselSlides, decodeImagePayload, sanitizeBrand, type BrandKit, envCloudflareCreds, finalImagePrompt, generateCloudflareImage, IMAGE_MODEL, MEDIA_BUCKET, parseCloudflareSecret, testCloudflareCreds, type CloudflareCreds } from './_growth_os/imageStudio.js';
 import { assertSupabaseTarget, checkServerSupabaseEnvironment } from './_utils/environmentGuard.js';
 import {
   ACTIVE_SCHEDULE,
@@ -1845,19 +1845,22 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const blocked = checkProjectBudget(spentBefore, cap, 1);
       if (blocked) return res.status(402).json({ ok: false, error: blocked });
       const order = 10 + existing.length;
+      // Carrossel: uma série de imagens (o admin pode pedir só uma com single: true).
+      const carousel = isCarouselPiece(piece) && body.single !== true;
+      const artInput = {
+        project_name: String(proj.title),
+        market: (currency === 'BRL' ? 'BR' : 'PT') as 'BR' | 'PT',
+        strategy: (proj.metadata?.strategy?.doc?.strategy || {}) as Record<string, unknown>,
+        piece,
+        feedback: typeof body.feedback === 'string' ? body.feedback : undefined,
+        brand: (proj.metadata?.brand || null) as BrandKit | null,
+      };
       let step: { parsed: Record<string, unknown>; cents: number; model: string };
       try {
         step = await runProjectJsonStep(supabase, {
           mission_id: batch.id,
           order,
-          spec: artPromptSpec({
-            project_name: String(proj.title),
-            market: currency === 'BRL' ? 'BR' : 'PT',
-            strategy: (proj.metadata?.strategy?.doc?.strategy || {}) as Record<string, unknown>,
-            piece,
-            feedback: typeof body.feedback === 'string' ? body.feedback : undefined,
-            brand: (proj.metadata?.brand || null) as BrandKit | null,
-          }),
+          spec: carousel ? carouselArtPromptSpec(artInput) : artPromptSpec(artInput),
           currency,
           cap_cents: cap,
           spent_before_cents: () => spentBefore,
@@ -1866,19 +1869,38 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       } catch (err) {
         return res.status((err as { status?: number }).status || 500).json({ ok: false, error: (err as Error).message });
       }
-      const promptEn = typeof step.parsed.prompt_en === 'string' ? step.parsed.prompt_en : '';
-      if (promptEn.length < 20) return res.status(502).json({ ok: false, error: 'O Diretor Criativo não devolveu uma descrição de imagem utilizável. Tente de novo.' });
-      const prompt = finalImagePrompt(promptEn);
-      let jpeg: Buffer;
-      try {
-        jpeg = await generateCloudflareImage(cfCreds, prompt);
-      } catch (err) {
-        return res.status((err as { status?: number }).status || 502).json({ ok: false, error: (err as Error).message, cost_cents: step.cents });
+      const stamp = Date.now();
+      const makeImage = async (promptEn: string, suffix: string) => {
+        const prompt = finalImagePrompt(promptEn);
+        const jpeg = await generateCloudflareImage(cfCreds, prompt);
+        const path = `pieces/${batch.code}/${piece.id}-${stamp}${suffix}.jpg`;
+        const { error: upErr } = await supabase.storage.from(MEDIA_BUCKET).upload(path, jpeg, { contentType: 'image/jpeg', upsert: false });
+        if (upErr) throw Object.assign(new Error(`Falha ao guardar a imagem (bucket ${MEDIA_BUCKET}): ${upErr.message}`), { status: 500 });
+        return { url: supabase.storage.from(MEDIA_BUCKET).getPublicUrl(path).data.publicUrl as string, path, prompt };
+      };
+      let made: { url: string; path: string; prompt: string; description: string; slides?: Array<{ url: string; path: string; prompt: string; description: string }> };
+      if (carousel) {
+        const wanted = parseCarouselSlides(step.parsed);
+        if (wanted.length < 2) return res.status(502).json({ ok: false, error: 'O Diretor Criativo não devolveu os slides do carrossel. Tente de novo.', cost_cents: step.cents });
+        // As imagens são geradas em paralelo (gratuitas); se alguma falhar, fica o carrossel com as restantes (mín. 2).
+        const results = await Promise.allSettled(wanted.map((w, i) => makeImage(w.prompt_en, `-s${i + 1}`)));
+        const slides = results.flatMap((r, i) => (r.status === 'fulfilled' ? [{ ...r.value, description: wanted[i].descricao_pt.slice(0, 300) }] : []));
+        if (slides.length < 2) {
+          const fail = results.find((r) => r.status === 'rejected') as PromiseRejectedResult | undefined;
+          const e = (fail?.reason || {}) as { status?: number; message?: string };
+          return res.status(e.status || 502).json({ ok: false, error: e.message || 'O gerador de imagens falhou.', cost_cents: step.cents });
+        }
+        made = { url: slides[0].url, path: slides[0].path, prompt: slides[0].prompt, description: `Carrossel com ${slides.length} imagens. ${slides[0].description}`.slice(0, 300), slides };
+      } else {
+        const promptEn = typeof step.parsed.prompt_en === 'string' ? step.parsed.prompt_en : '';
+        if (promptEn.length < 20) return res.status(502).json({ ok: false, error: 'O Diretor Criativo não devolveu uma descrição de imagem utilizável. Tente de novo.' });
+        try {
+          const one = await makeImage(promptEn, '');
+          made = { ...one, description: typeof step.parsed.descricao_pt === 'string' ? step.parsed.descricao_pt.slice(0, 300) : '' };
+        } catch (err) {
+          return res.status((err as { status?: number }).status || 502).json({ ok: false, error: (err as Error).message, cost_cents: step.cents });
+        }
       }
-      const path = `pieces/${batch.code}/${piece.id}-${Date.now()}.jpg`;
-      const { error: upErr } = await supabase.storage.from(MEDIA_BUCKET).upload(path, jpeg, { contentType: 'image/jpeg', upsert: false });
-      if (upErr) return res.status(500).json({ ok: false, error: `Falha ao guardar a imagem (bucket ${MEDIA_BUCKET}): ${upErr.message}` });
-      const url = supabase.storage.from(MEDIA_BUCKET).getPublicUrl(path).data.publicUrl as string;
       const nowIso = new Date().toISOString();
       // Relê o lote para não perder decisões feitas entretanto.
       const { data: fresh } = await supabase.from('ai_missions').select('metadata').eq('id', batch.id).maybeSingle();
@@ -1886,10 +1908,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const art = { ...(meta.art || {}) } as Record<string, { versions: unknown[]; chosen?: number | null }>;
       const entry = art[piece.id] || { versions: [], chosen: null };
       const version = {
-        url,
-        path,
-        prompt,
-        description: typeof step.parsed.descricao_pt === 'string' ? step.parsed.descricao_pt.slice(0, 300) : '',
+        ...made,
         model: IMAGE_MODEL,
         source: 'ai',
         prompt_cost_cents: step.cents,
@@ -1898,7 +1917,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       };
       art[piece.id] = { versions: [...entry.versions, version], chosen: entry.chosen ?? null };
       await supabase.from('ai_missions').update({ metadata: { ...meta, art }, updated_at: nowIso }).eq('id', batch.id);
-      return res.status(200).json({ ok: true, url, description: version.description, cost_cents: step.cents, versions: art[piece.id].versions.length });
+      return res.status(200).json({ ok: true, url: made.url, description: version.description, cost_cents: step.cents, versions: art[piece.id].versions.length, slides: made.slides?.length || 1 });
     }
 
     // Escolha da arte a usar no Instagram (ou desmarcar com index null).
@@ -1970,7 +1989,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const meta = (fresh?.metadata || batch.metadata) as Record<string, any>;
       const art = { ...(meta.art || {}) } as Record<string, { versions: Array<Record<string, unknown>>; chosen?: number | null }>;
       const entry = art[piece.id] || { versions: [], chosen: null };
-      if (entry.versions.length >= 12) return res.status(409).json({ ok: false, error: 'Limite de 12 versões por post. Escolha uma das existentes.' });
+      const appendTo = Number.isInteger(body.append_to) ? Number(body.append_to) : null;
+      const appendTarget = appendTo !== null ? entry.versions[appendTo] : undefined;
+      type Slide = { url: string; path?: string; description?: string };
+      let currentSlides: Slide[] = [];
+      if (appendTo !== null) {
+        if (!appendTarget || (appendTarget.source !== 'upload' && appendTarget.source !== 'logo'))
+          return res.status(409).json({ ok: false, error: 'Só se juntam imagens a um carrossel enviado por si ou com a logo.' });
+        currentSlides = Array.isArray(appendTarget.slides) && appendTarget.slides.length ? (appendTarget.slides as Slide[]) : [{ url: String(appendTarget.url), path: String(appendTarget.path || '') }];
+        if (currentSlides.length >= CAROUSEL_MAX_SLIDES) return res.status(409).json({ ok: false, error: `Um carrossel tem no máximo ${CAROUSEL_MAX_SLIDES} imagens.` });
+      } else if (entry.versions.length >= 12) return res.status(409).json({ ok: false, error: 'Limite de 12 versões por post. Escolha uma das existentes.' });
       const path = `pieces/${batch.code}/${piece.id}-${source}-${Date.now()}.jpg`;
       const { error: upErr } = await supabase.storage.from(MEDIA_BUCKET).upload(path, img.buf, { contentType: 'image/jpeg', upsert: false });
       if (upErr) return res.status(500).json({ ok: false, error: `Falha ao guardar a imagem: ${upErr.message}` });
@@ -1988,6 +2016,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         at: nowIso,
         by: auth.email || auth.userId || 'admin',
       };
+      if (appendTo !== null && appendTarget) {
+        const slides = [...currentSlides, { url, path, description: '' }];
+        const versionsA = entry.versions.map((x, i) => (i === appendTo ? { ...x, slides, description: `Carrossel com ${slides.length} imagens${source === 'logo' ? ' com a logo da empresa' : ''}.` } : x));
+        art[piece.id] = { versions: versionsA, chosen: appendTo };
+        await supabase.from('ai_missions').update({ metadata: { ...meta, art }, updated_at: nowIso }).eq('id', batch.id);
+        return res.status(200).json({ ok: true, url, versions: versionsA.length, chosen: appendTo, slides: slides.length });
+      }
       const versions = [...entry.versions, version];
       // A versão nova fica logo escolhida: foi o admin que a enviou ou pediu.
       art[piece.id] = { versions, chosen: versions.length - 1 };
@@ -2026,11 +2061,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const text = [typeof d.gancho === 'string' ? d.gancho : '', piece.body, typeof d.cta === 'string' ? d.cta : '', hashtags].filter(Boolean).join('\n\n').slice(0, 2200);
       let result: { id: string; url: string | null };
       try {
-        const artEntry = batch.metadata.art?.[piece.id] as { versions: Array<{ url: string }>; chosen?: number | null } | undefined;
-        const chosenArt = artEntry && artEntry.chosen != null ? artEntry.versions[artEntry.chosen]?.url || null : null;
-        // A Meta vai buscar a imagem pelo link: tem de ser https público (o mesmo filtro anti-SSRF do diagnóstico).
-        const imageToSend = target === 'facebook' ? chosenArt : String(body.image_url || chosenArt || '').trim();
-        if (imageToSend) {
+        const artEntry = batch.metadata.art?.[piece.id] as { versions: Array<{ url: string; slides?: Array<{ url: string }> }>; chosen?: number | null } | undefined;
+        const chosenVersion = artEntry && artEntry.chosen != null ? artEntry.versions[artEntry.chosen] : undefined;
+        const chosenArt = chosenVersion?.url || null;
+        const slideUrls = (chosenVersion?.slides || []).map((x) => String(x?.url || '')).filter(Boolean).slice(0, CAROUSEL_MAX_SLIDES);
+        const asCarousel = slideUrls.length >= 2;
+        // A Meta vai buscar cada imagem pelo link: tem de ser https público (o mesmo filtro anti-SSRF do diagnóstico).
+        const singleImage = target === 'facebook' ? chosenArt : String(body.image_url || chosenArt || '').trim();
+        const imagesToSend = asCarousel ? slideUrls : singleImage ? [singleImage] : [];
+        for (const imageToSend of imagesToSend) {
           if (/^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])[:/]/i.test(imageToSend)) {
             return res.status(409).json({
               ok: false,
@@ -2056,7 +2095,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             return res.status(400).json({ ok: false, error: 'Não foi possível abrir o link da imagem a partir do servidor. Confirme que é público.' });
           }
         }
-        if (target === 'facebook') {
+        if (asCarousel) {
+          result = target === 'facebook' ? await publishAlbumToFacebookPage(conn, String(body.page_id || ''), text, slideUrls) : await publishCarouselToInstagram(conn, slideUrls, text);
+        } else if (target === 'facebook') {
           result = await publishToFacebookPage(conn, String(body.page_id || ''), text, chosenArt);
         } else {
           const imageUrl = String(body.image_url || chosenArt || '').trim();

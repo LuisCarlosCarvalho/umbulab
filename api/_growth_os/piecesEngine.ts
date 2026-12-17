@@ -126,7 +126,7 @@ export function normalizePieces(calendar: Record<string, unknown>, ads: Record<s
       channel: str(p.canal) || 'Instagram',
       title: `${str(p.dia) || `Post ${i + 1}`} · ${str(p.formato) || 'post'}`,
       body: texto,
-      details: { gancho: str(p.gancho), hashtags: arr(p.hashtags).map(str), cta: str(p.cta) },
+      details: { gancho: str(p.gancho), hashtags: arr(p.hashtags).map(str), cta: str(p.cta), formato: str(p.formato) },
       limit_issues: issues,
       audit: null,
     });

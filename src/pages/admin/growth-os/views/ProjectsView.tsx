@@ -4,6 +4,8 @@ import {
   ArrowRight,
   CheckCircle2,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Circle,
   Clock,
   ImageIcon,
@@ -529,17 +531,20 @@ const PIECE_GROUPS: Array<{ type: PieceItem['type'][]; label: string; agent: str
 ];
 
 /** Arte do post: criar com IA, enviar a sua própria imagem, aplicar a logo, ver e escolher a que vai ser publicada. */
-const ArtPanel: React.FC<{ batchId: string; pieceId: string; art?: PieceArt; brand?: BrandKit; currency: string; disabled: boolean; onChanged: () => void }> = ({
+const ArtPanel: React.FC<{ batchId: string; pieceId: string; art?: PieceArt; brand?: BrandKit; currency: string; disabled: boolean; carousel?: boolean; onChanged: () => void }> = ({
   batchId,
   pieceId,
   art,
   brand,
   currency,
   disabled,
+  carousel = false,
   onChanged,
 }) => {
   const versions = art?.versions || [];
   const [view, setView] = useState<number>(art?.chosen ?? versions.length - 1);
+  const [slide, setSlide] = useState(0);
+  useEffect(() => setSlide(0), [view]);
   const [working, setWorking] = useState<null | 'ai' | 'upload' | 'logo' | 'choose'>(null);
   const [feedback, setFeedback] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
@@ -564,20 +569,36 @@ const ArtPanel: React.FC<{ batchId: string; pieceId: string; art?: PieceArt; bra
     run('ai', async () => {
       const r = await generatePieceArt(batchId, pieceId, feedback.trim() || undefined);
       setFeedback('');
-      showToast(`Arte pronta. Custo da direção de arte: ${money(r.cost_cents, currency)} (imagem gratuita).`, 'success');
+      showToast(
+        r.slides > 1
+          ? `Carrossel com ${r.slides} imagens pronto. Custo da direção de arte: ${money(r.cost_cents, currency)} (imagens gratuitas).`
+          : `Arte pronta. Custo da direção de arte: ${money(r.cost_cents, currency)} (imagem gratuita).`,
+        'success',
+      );
     });
-  const upload = (file: File) =>
+  // Num carrossel pode enviar várias imagens de uma vez: a primeira cria a versão, as outras juntam-se como slides.
+  const upload = (files: File[]) =>
     run('upload', async () => {
-      const dataUrl = await fileToJpegDataUrl(file);
-      await uploadPieceArt(batchId, pieceId, dataUrl, 'upload');
-      showToast('A sua imagem foi guardada e escolhida para este post.', 'success');
+      const list = files.slice(0, carousel ? 10 : 1);
+      let target: number | undefined;
+      for (const file of list) {
+        const dataUrl = await fileToJpegDataUrl(file);
+        const r = await uploadPieceArt(batchId, pieceId, dataUrl, 'upload', undefined, target);
+        target = r.chosen;
+      }
+      showToast(list.length > 1 ? `Carrossel com ${list.length} imagens guardado e escolhido para este post.` : 'A sua imagem foi guardada e escolhida para este post.', 'success');
     });
   const applyLogo = (index: number) =>
     run('logo', async () => {
       if (!brand?.logo_url) throw new Error('Carregue primeiro a logo em "Identidade visual da empresa".');
-      const dataUrl = await composeWithLogo(versions[index].url, brand.logo_url, brand.logo_position || 'bottom-right', brand.logo_scale || 0.18);
-      await uploadPieceArt(batchId, pieceId, dataUrl, 'logo', index);
-      showToast('Logo aplicada. A nova versão ficou escolhida para publicar.', 'success');
+      const src = versions[index].slides?.length ? versions[index].slides!.map((x) => x.url) : [versions[index].url];
+      let target: number | undefined;
+      for (const url of src) {
+        const dataUrl = await composeWithLogo(url, brand.logo_url, brand.logo_position || 'bottom-right', brand.logo_scale || 0.18);
+        const r = await uploadPieceArt(batchId, pieceId, dataUrl, 'logo', index, target);
+        target = r.chosen;
+      }
+      showToast(src.length > 1 ? `Logo aplicada nas ${src.length} imagens do carrossel. A nova versão ficou escolhida.` : 'Logo aplicada. A nova versão ficou escolhida para publicar.', 'success');
     });
   const choose = (index: number | null) => run('choose', () => choosePieceArt(batchId, pieceId, index).then(() => undefined));
 
@@ -586,11 +607,12 @@ const ArtPanel: React.FC<{ batchId: string; pieceId: string; art?: PieceArt; bra
       ref={fileRef}
       type="file"
       accept="image/jpeg,image/png,image/webp"
+      multiple={carousel}
       className="hidden"
       onChange={(e) => {
-        const f = e.target.files?.[0];
+        const files = Array.from(e.target.files || []);
         e.target.value = '';
-        if (f) void upload(f);
+        if (files.length) void upload(files);
       }}
     />
   );
@@ -601,7 +623,7 @@ const ArtPanel: React.FC<{ batchId: string; pieceId: string; art?: PieceArt; bra
       onClick={() => fileRef.current?.click()}
       className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-bold text-zinc-700 dark:border-zinc-700 dark:text-zinc-300 disabled:opacity-50"
     >
-      {working === 'upload' ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />} Enviar minha imagem
+      {working === 'upload' ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />} {carousel ? 'Enviar minhas imagens' : 'Enviar minha imagem'}
     </button>
   );
 
@@ -616,14 +638,18 @@ const ArtPanel: React.FC<{ batchId: string; pieceId: string; art?: PieceArt; bra
             onClick={() => void create()}
             className="inline-flex items-center gap-1.5 rounded-lg bg-umbu-primary px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
           >
-            {working === 'ai' ? <Loader2 size={13} className="animate-spin" /> : <ImageIcon size={13} />} Criar arte com IA
+            {working === 'ai' ? <Loader2 size={13} className="animate-spin" /> : <ImageIcon size={13} />} {carousel ? 'Criar carrossel com IA' : 'Criar arte com IA'}
           </button>
           {uploadButton}
         </div>
         <p className="text-[11px] text-zinc-500">
           {working === 'ai'
-            ? 'A Direção Criativa está a desenhar a imagem (10 a 30 s)…'
-            : 'Crie a arte com IA (nas cores da sua marca, sem texto) ou envie uma imagem sua já pronta. Vê sempre antes de publicar.'}
+            ? carousel
+              ? 'A Direção Criativa está a desenhar as imagens do carrossel (20 a 50 s)…'
+              : 'A Direção Criativa está a desenhar a imagem (10 a 30 s)…'
+            : carousel
+              ? 'Este post é um carrossel: a IA cria 4 imagens em sequência (nas cores da sua marca, sem texto), ou envie as suas (até 10). Vê sempre antes de publicar.'
+              : 'Crie a arte com IA (nas cores da sua marca, sem texto) ou envie uma imagem sua já pronta. Vê sempre antes de publicar.'}
         </p>
       </div>
     );
@@ -631,14 +657,42 @@ const ArtPanel: React.FC<{ batchId: string; pieceId: string; art?: PieceArt; bra
 
   const idx = Math.min(Math.max(view, 0), versions.length - 1);
   const v = versions[idx];
+  const slides = v.slides && v.slides.length > 1 ? v.slides : null;
+  const sIdx = slides ? Math.min(slide, slides.length - 1) : 0;
+  const shown = slides ? slides[sIdx] : v;
   const isChosen = art?.chosen === idx;
   const localOnly = /\/\/(127\.0\.0\.1|localhost)[:/]/.test(v.url);
-  const sourceLabel = v.source === 'upload' ? 'Imagem sua' : v.source === 'logo' ? 'Com logo' : 'IA';
+  const sourceLabel = (v.source === 'upload' ? 'Imagem sua' : v.source === 'logo' ? 'Com logo' : 'IA') + (slides ? ` · carrossel ${slides.length}` : '');
   return (
     <div className="space-y-2">
       {fileInput}
       <div className="relative overflow-hidden rounded-lg border border-zinc-200 bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900">
-        <img src={v.url} alt={v.description || 'Arte do post'} className="aspect-square w-full object-contain" loading="lazy" />
+        <img src={shown.url} alt={shown.description || v.description || 'Arte do post'} className="aspect-square w-full object-contain" loading="lazy" />
+        {slides && (
+          <>
+            <button
+              type="button"
+              aria-label="Slide anterior"
+              disabled={sIdx === 0}
+              onClick={() => setSlide(sIdx - 1)}
+              className="absolute left-1.5 top-1/2 -translate-y-1/2 rounded-full bg-black/55 p-1 text-white disabled:opacity-30"
+            >
+              <ChevronLeft size={16} />
+            </button>
+            <button
+              type="button"
+              aria-label="Slide seguinte"
+              disabled={sIdx === slides.length - 1}
+              onClick={() => setSlide(sIdx + 1)}
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-full bg-black/55 p-1 text-white disabled:opacity-30"
+            >
+              <ChevronRight size={16} />
+            </button>
+            <span className="absolute bottom-2 right-2 rounded-full bg-black/60 px-2 py-0.5 text-[11px] font-bold text-white">
+              {sIdx + 1}/{slides.length}
+            </span>
+          </>
+        )}
         <div className="absolute left-2 top-2 flex gap-1">
           {isChosen && <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[11px] font-bold text-white">✓ Arte escolhida</span>}
           <span className="rounded-full bg-black/60 px-2 py-0.5 text-[11px] font-bold text-white">{sourceLabel}</span>
@@ -650,7 +704,22 @@ const ArtPanel: React.FC<{ batchId: string; pieceId: string; art?: PieceArt; bra
           </div>
         )}
       </div>
-      {v.description && <p className="text-[11px] text-zinc-500">{v.description}</p>}
+      {slides && (
+        <div className="flex gap-1">
+          {slides.map((x, i) => (
+            <button
+              key={x.url}
+              type="button"
+              onClick={() => setSlide(i)}
+              className={`h-9 w-9 shrink-0 overflow-hidden rounded border-2 ${i === sIdx ? 'border-umbu-primary' : 'border-transparent opacity-70 hover:opacity-100'}`}
+              title={x.description || `Slide ${i + 1}`}
+            >
+              <img src={x.url} alt={`Slide ${i + 1}`} className="h-full w-full object-cover" />
+            </button>
+          ))}
+        </div>
+      )}
+      {(slides ? shown.description || v.description : v.description) && <p className="text-[11px] text-zinc-500">{slides ? shown.description || v.description : v.description}</p>}
       {versions.length > 1 && (
         <div className="flex gap-1.5 overflow-x-auto">
           {versions.map((x, i) => (
@@ -659,7 +728,7 @@ const ArtPanel: React.FC<{ batchId: string; pieceId: string; art?: PieceArt; bra
               type="button"
               onClick={() => setView(i)}
               className={`h-12 w-12 shrink-0 overflow-hidden rounded-md border-2 ${i === idx ? 'border-umbu-primary' : 'border-transparent opacity-70 hover:opacity-100'}`}
-              title={`Versão ${i + 1}${art?.chosen === i ? ' (escolhida)' : ''}`}
+              title={`Versão ${i + 1}${x.slides && x.slides.length > 1 ? ` (carrossel de ${x.slides.length})` : ''}${art?.chosen === i ? ' (escolhida)' : ''}`}
             >
               <img src={x.url} alt={`Versão ${i + 1}`} className="h-full w-full object-cover" />
             </button>
@@ -704,7 +773,7 @@ const ArtPanel: React.FC<{ batchId: string; pieceId: string; art?: PieceArt; bra
           className="inline-flex items-center gap-1 rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-bold text-zinc-700 dark:border-zinc-700 dark:text-zinc-300 disabled:opacity-50"
           title={aiCount >= 6 ? 'Limite de 6 artes da IA por post' : undefined}
         >
-          <Sparkles size={12} /> Gerar outra com IA
+          <Sparkles size={12} /> {carousel ? 'Gerar outro carrossel com IA' : 'Gerar outra com IA'}
         </button>
       </div>
       {!brand?.logo_url && <p className="text-[11px] text-zinc-500">Dica: carregue a logo em "Identidade visual da empresa" (no topo das peças) para a aplicar nas artes.</p>}
@@ -879,6 +948,8 @@ const PieceCard: React.FC<{
   const [igImage, setIgImage] = useState('');
   const [showIg, setShowIg] = useState(false);
   const chosenArt = art && art.chosen != null ? art.versions[art.chosen] : undefined;
+  const isCarousel = /carross?el|carousel/i.test(String(d.formato || '') || piece.title);
+  const artTag = chosenArt ? (chosenArt.slides && chosenArt.slides.length > 1 ? ` (carrossel de ${chosenArt.slides.length})` : ' (com arte)') : '';
   // Em teste local a arte fica em 127.0.0.1: a Meta não a consegue ir buscar.
   const artLocal = Boolean(chosenArt && /\/\/(127\.0\.0\.1|localhost)[:/]/.test(chosenArt.url));
   const issues = [...piece.limit_issues, ...(piece.audit && !piece.audit.ok ? piece.audit.issues : [])];
@@ -977,12 +1048,14 @@ const PieceCard: React.FC<{
               )}
             </p>
           ))}
-          {batchId && onChanged && <ArtPanel batchId={batchId} pieceId={piece.id} art={art} brand={brand} currency={currency} disabled={busy} onChanged={onChanged} />}
+          {batchId && onChanged && (
+            <ArtPanel batchId={batchId} pieceId={piece.id} art={art} brand={brand} currency={currency} disabled={busy} carousel={isCarousel} onChanged={onChanged} />
+          )}
           {canPublish ? (
             <>
               <div className="flex flex-wrap gap-1.5">
                 <button type="button" disabled={busy || artLocal} onClick={() => onPublish?.('facebook')} className="rounded-lg bg-[#1877F2] px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50">
-                  Publicar no Facebook{chosenArt ? ' (com arte)' : ''}
+                  Publicar no Facebook{artTag}
                 </button>
                 <button
                   type="button"
@@ -990,7 +1063,7 @@ const PieceCard: React.FC<{
                   onClick={() => (chosenArt ? onPublish?.('instagram') : setShowIg((v) => !v))}
                   className="rounded-lg bg-gradient-to-r from-fuchsia-600 to-orange-500 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
                 >
-                  Publicar no Instagram{chosenArt ? ' (com arte)' : ''}
+                  Publicar no Instagram{artTag}
                 </button>
               </div>
               {showIg && !chosenArt && (

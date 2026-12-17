@@ -162,13 +162,13 @@ export interface PieceBatch {
 }
 
 export interface PieceArt {
-  versions: Array<{ url: string; description: string; prompt: string; prompt_cost_cents: number; at: string; source?: 'ai' | 'upload' | 'logo' }>;
+  versions: Array<{ url: string; description: string; prompt: string; prompt_cost_cents: number; at: string; source?: 'ai' | 'upload' | 'logo'; slides?: Array<{ url: string; description?: string }> }>;
   chosen: number | null;
 }
 
 /** Cria (ou recria, com um pedido opcional) a arte de um post aprovado. Não publica nada. */
 export async function generatePieceArt(batchId: string, pieceId: string, feedback?: string) {
-  return callGrowthOsApi<{ url: string; description: string; cost_cents: number; versions: number }>('project_piece_art', {
+  return callGrowthOsApi<{ url: string; description: string; cost_cents: number; versions: number; slides: number }>('project_piece_art', {
     method: 'POST',
     body: { batch_id: batchId, piece_id: pieceId, feedback: feedback || undefined },
   });
@@ -192,10 +192,11 @@ export async function saveBrand(
 }
 
 /** Envia uma arte do admin (imagem própria ou arte com a logo aplicada). Fica escolhida automaticamente. */
-export async function uploadPieceArt(batchId: string, pieceId: string, imageBase64: string, source: 'upload' | 'logo', baseIndex?: number) {
-  return callGrowthOsApi<{ url: string; versions: number; chosen: number }>('project_piece_art_upload', {
+/** appendTo: junta a imagem como slide seguinte de um carrossel enviado pelo admin (ou com a logo). */
+export async function uploadPieceArt(batchId: string, pieceId: string, imageBase64: string, source: 'upload' | 'logo', baseIndex?: number, appendTo?: number) {
+  return callGrowthOsApi<{ url: string; versions: number; chosen: number; slides?: number }>('project_piece_art_upload', {
     method: 'POST',
-    body: { batch_id: batchId, piece_id: pieceId, image_base64: imageBase64, source, base_index: baseIndex },
+    body: { batch_id: batchId, piece_id: pieceId, image_base64: imageBase64, source, base_index: baseIndex, append_to: appendTo },
   });
 }
 
