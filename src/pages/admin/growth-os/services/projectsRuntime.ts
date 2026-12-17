@@ -77,8 +77,39 @@ export async function getMetaStatus(): Promise<MetaStatus> {
   return callGrowthOsApi<MetaStatus>('meta_status');
 }
 
-export async function startMetaConnection(): Promise<string> {
-  return (await callGrowthOsApi<{ url: string }>('meta_oauth_start', { method: 'POST', body: {} })).url;
+export async function startMetaConnection(returnTo: 'projects' | 'social_hub' = 'projects'): Promise<string> {
+  return (await callGrowthOsApi<{ url: string }>('meta_oauth_start', { method: 'POST', body: { return_to: returnTo } })).url;
+}
+
+export interface SocialHubOverview {
+  app_configured: boolean;
+  redirect_uri: string;
+  generated_at: string;
+  connection: (NonNullable<MetaStatus['connection']> & { days_left: number | null }) | null;
+  accounts: Array<{ network: 'facebook' | 'instagram'; id: string; name: string; username: string | null; picture_url: string | null; profile_url: string | null; followers: number | null; posts_count: number | null; error: string | null }>;
+  posts: Array<{ network: 'facebook' | 'instagram'; account_id: string; id: string; caption: string; image_url: string | null; permalink: string | null; posted_at: string | null; likes: number | null; comments: number | null }>;
+  ad_accounts: Array<{
+    id: string;
+    name: string;
+    currency: string | null;
+    status: string;
+    last_7d: AdMetricsSummary | null;
+    last_30d: AdMetricsSummary | null;
+    campaigns: Array<{ id: string; name: string; status: string; objective: string | null; daily_budget: number | null; lifetime_budget: number | null; spend_7d: number | null; clicks_7d: number | null }>;
+    error: string | null;
+  }>;
+}
+export interface AdMetricsSummary {
+  spend: number;
+  impressions: number;
+  reach: number;
+  clicks: number;
+  ctr: number | null;
+  cpc: number | null;
+}
+
+export async function getSocialHubOverview(): Promise<SocialHubOverview> {
+  return callGrowthOsApi<SocialHubOverview>('social_hub_overview');
 }
 
 export async function disconnectMeta(): Promise<void> {

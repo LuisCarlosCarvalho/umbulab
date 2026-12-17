@@ -6,6 +6,7 @@
 export const GROWTH_OS_SECTION_KEYS = [
   'autopilot',
   'projects',
+  'social_hub',
   'overview',
   'agents',
   'opportunities',

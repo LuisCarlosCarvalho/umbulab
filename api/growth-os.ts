@@ -63,7 +63,7 @@ import { buildLeadDiagnosticReport, extractTechnicalEvidence, reportToSummary } 
 import { BRIEFING_QUESTIONS, buildProjectPlan, checkProjectBudget, type BriefingKey } from './_growth_os/projects.js';
 import { marketStep, parseModelJson, reviewStep, strategyStep, usdMicrosToCents } from './_growth_os/strategyEngine.js';
 import { adsSpec, applyReview, calendarSpec, normalizePieces, outreachSpec, reviewSpec as piecesReviewSpec } from './_growth_os/piecesEngine.js';
-import { buildMetaAuthUrl, completeMetaOAuth, metaAppConfigured, publicMetaSummary, publishToFacebookPage, publishToInstagram, signOAuthState, verifyOAuthState, type MetaConnection } from './_growth_os/metaConnect.js';
+import { buildMetaAuthUrl, completeMetaOAuth, fetchSocialHubOverview, metaAppConfigured, publicMetaSummary, publishToFacebookPage, publishToInstagram, signOAuthState, verifyOAuthState, type MetaConnection } from './_growth_os/metaConnect.js';
 import { artPromptSpec, decodeImagePayload, sanitizeBrand, type BrandKit, envCloudflareCreds, finalImagePrompt, generateCloudflareImage, IMAGE_MODEL, MEDIA_BUCKET, parseCloudflareSecret, testCloudflareCreds, type CloudflareCreds } from './_growth_os/imageStudio.js';
 import { assertSupabaseTarget, checkServerSupabaseEnvironment } from './_utils/environmentGuard.js';
 import {
@@ -1155,15 +1155,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   // Regresso da janela oficial da Meta (redirecionamento do browser, sem cabeçalho de sessão):
   // a autenticidade vem do "state" assinado no servidor, válido 10 minutos.
   if (action === 'meta_oauth_callback' && req.method === 'GET') {
+    let returnSection = 'projects';
     const back = (status: string, detail?: string) => {
-      const target = `/admin?tab=growth_os&section=projects&meta=${status}${detail ? `&meta_detail=${encodeURIComponent(detail.slice(0, 160))}` : ''}`;
+      const target = `/admin?tab=growth_os&section=${returnSection}&meta=${status}${detail ? `&meta_detail=${encodeURIComponent(detail.slice(0, 160))}` : ''}`;
       res.statusCode = 302;
       res.setHeader('Location', target);
       return res.end();
     };
     try {
       if (req.query.error) return back('cancelled', String(req.query.error_description || req.query.error));
-      const { userId } = verifyOAuthState(String(req.query.state || ''));
+      const { userId, returnTo } = verifyOAuthState(String(req.query.state || ''));
+      if (returnTo === 'social_hub') returnSection = 'social_hub';
       if (!metaAppConfigured()) return back('not_configured');
       const supabase = getServiceSupabase();
       if (!supabase) return back('error', 'Supabase service_role não configurado.');
@@ -1280,7 +1282,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         });
       }
       const redirectUri = metaRedirectUri(req);
-      return res.status(200).json({ ok: true, url: buildMetaAuthUrl(signOAuthState(auth.userId || 'admin', 'projects'), redirectUri), redirect_uri: redirectUri });
+      const returnTo = body.return_to === 'social_hub' ? 'social_hub' : 'projects';
+      return res.status(200).json({ ok: true, url: buildMetaAuthUrl(signOAuthState(auth.userId || 'admin', returnTo), redirectUri), redirect_uri: redirectUri });
     }
 
     if (action === 'meta_status') {
@@ -1296,6 +1299,27 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }
       }
       return res.status(200).json({ ok: true, app_configured: metaAppConfigured(), redirect_uri: metaRedirectUri(req), connection: summary });
+    }
+
+    // Central de redes sociais: contas ligadas, seguidores, últimas publicações e anúncios (só leitura).
+    if (action === 'social_hub_overview') {
+      const supabase = getServiceSupabase();
+      if (!supabase) return res.status(503).json({ ok: false, error: 'Supabase service_role não configurado.' });
+      const { data: secret } = await supabase.from('ai_integration_secrets').select('encrypted_secret_payload').eq('provider_key', 'meta_ads').maybeSingle();
+      let conn: MetaConnection | null = null;
+      if (secret?.encrypted_secret_payload) {
+        try {
+          conn = JSON.parse(decryptIntegrationSecret(secret.encrypted_secret_payload)) as MetaConnection;
+        } catch {
+          conn = null;
+        }
+      }
+      const base = { ok: true, app_configured: metaAppConfigured(), redirect_uri: metaRedirectUri(req), generated_at: new Date().toISOString() };
+      if (!conn) return res.status(200).json({ ...base, connection: null, accounts: [], posts: [], ad_accounts: [] });
+      const expiresAt = conn.user_token_expires_at;
+      const daysLeft = expiresAt ? Math.floor((Date.parse(expiresAt) - Date.now()) / 86_400_000) : null;
+      const overview = await fetchSocialHubOverview(conn);
+      return res.status(200).json({ ...base, connection: { ...publicMetaSummary(conn), days_left: daysLeft }, ...overview });
     }
 
     if (action === 'meta_disconnect' && req.method === 'POST') {

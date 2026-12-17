@@ -184,3 +184,180 @@ export async function publishToInstagram(conn: MetaConnection, imageUrl: string,
   }
   return { id: pub.id, url };
 }
+
+/* ------------------------------------------------------------------------- */
+/* Central de redes sociais: leitura de contas, publicações e anúncios        */
+/* (só leitura: não publica, não cria nem altera campanhas, não gasta dinheiro) */
+/* ------------------------------------------------------------------------- */
+
+export interface SocialHubAccount {
+  network: 'facebook' | 'instagram';
+  id: string;
+  name: string;
+  username: string | null;
+  picture_url: string | null;
+  profile_url: string | null;
+  followers: number | null;
+  posts_count: number | null;
+  error: string | null;
+}
+
+export interface SocialHubPost {
+  network: 'facebook' | 'instagram';
+  account_id: string;
+  id: string;
+  caption: string;
+  image_url: string | null;
+  permalink: string | null;
+  posted_at: string | null;
+  likes: number | null;
+  comments: number | null;
+}
+
+export interface AdMetrics {
+  spend: number;
+  impressions: number;
+  reach: number;
+  clicks: number;
+  ctr: number | null;
+  cpc: number | null;
+}
+
+export interface SocialHubAdAccount {
+  id: string;
+  name: string;
+  currency: string | null;
+  status: string;
+  last_7d: AdMetrics | null;
+  last_30d: AdMetrics | null;
+  campaigns: Array<{
+    id: string;
+    name: string;
+    status: string;
+    objective: string | null;
+    daily_budget: number | null;
+    lifetime_budget: number | null;
+    spend_7d: number | null;
+    clicks_7d: number | null;
+  }>;
+  error: string | null;
+}
+
+const AD_ACCOUNT_STATUS: Record<number, string> = { 1: 'ativa', 2: 'desativada', 3: 'pagamento pendente', 7: 'em revisão de risco', 8: 'pendente de liquidação', 9: 'em período de carência', 100: 'encerramento pendente', 101: 'encerrada' };
+const CAMPAIGN_STATUS: Record<string, string> = { ACTIVE: 'ativa', PAUSED: 'pausada', DELETED: 'eliminada', ARCHIVED: 'arquivada', IN_PROCESS: 'em processamento', WITH_ISSUES: 'com problemas', CAMPAIGN_PAUSED: 'pausada', ADSET_PAUSED: 'conjunto pausado', PENDING_REVIEW: 'em revisão', DISAPPROVED: 'reprovada' };
+
+const num = (v: unknown): number | null => {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+};
+const errText = (e: unknown) => String((e as Error)?.message || e).replace(/access_token=[^&\s]+/g, 'access_token=***').slice(0, 200);
+
+function toMetrics(row: Record<string, unknown> | undefined): AdMetrics | null {
+  if (!row) return { spend: 0, impressions: 0, reach: 0, clicks: 0, ctr: null, cpc: null };
+  return {
+    spend: num(row.spend) ?? 0,
+    impressions: num(row.impressions) ?? 0,
+    reach: num(row.reach) ?? 0,
+    clicks: num(row.clicks) ?? 0,
+    ctr: num(row.ctr),
+    cpc: num(row.cpc),
+  };
+}
+
+/** Lê o estado de cada conta ligada. Uma conta com erro não impede as outras de aparecerem. */
+export async function fetchSocialHubOverview(conn: MetaConnection): Promise<{ accounts: SocialHubAccount[]; posts: SocialHubPost[]; ad_accounts: SocialHubAdAccount[] }> {
+  const accounts: SocialHubAccount[] = [];
+  const posts: SocialHubPost[] = [];
+
+  await Promise.all(
+    conn.pages.map(async (p) => {
+      try {
+        const pg = await graph<{ name?: string; fan_count?: number; followers_count?: number; link?: string; picture?: { data?: { url?: string } } }>(`/${p.id}`, {
+          fields: 'name,fan_count,followers_count,link,picture{url}',
+          access_token: p.access_token,
+        });
+        accounts.push({ network: 'facebook', id: p.id, name: pg.name || p.name, username: null, picture_url: pg.picture?.data?.url || null, profile_url: pg.link || `https://www.facebook.com/${p.id}`, followers: num(pg.followers_count ?? pg.fan_count), posts_count: null, error: null });
+        try {
+          const feed = await graph<{ data: Array<{ id: string; message?: string; full_picture?: string; permalink_url?: string; created_time?: string; reactions?: { summary?: { total_count?: number } }; comments?: { summary?: { total_count?: number } } }> }>(`/${p.id}/posts`, {
+            fields: 'id,message,full_picture,permalink_url,created_time,reactions.summary(true).limit(0),comments.summary(true).limit(0)',
+            limit: '6',
+            access_token: p.access_token,
+          });
+          for (const x of feed.data || []) {
+            posts.push({ network: 'facebook', account_id: p.id, id: x.id, caption: String(x.message || '').slice(0, 300), image_url: x.full_picture || null, permalink: x.permalink_url || null, posted_at: x.created_time || null, likes: num(x.reactions?.summary?.total_count), comments: num(x.comments?.summary?.total_count) });
+          }
+        } catch {
+          /* sem permissão de leitura do feed: a conta continua visível */
+        }
+      } catch (e) {
+        accounts.push({ network: 'facebook', id: p.id, name: p.name, username: null, picture_url: null, profile_url: `https://www.facebook.com/${p.id}`, followers: null, posts_count: null, error: errText(e) });
+      }
+
+      if (!p.instagram) return;
+      const ig = p.instagram;
+      try {
+        const acc = await graph<{ username?: string; name?: string; followers_count?: number; media_count?: number; profile_picture_url?: string }>(`/${ig.id}`, {
+          fields: 'username,name,followers_count,media_count,profile_picture_url',
+          access_token: p.access_token,
+        });
+        const username = acc.username || ig.username;
+        accounts.push({ network: 'instagram', id: ig.id, name: acc.name || username || 'Instagram', username: username || null, picture_url: acc.profile_picture_url || null, profile_url: username ? `https://www.instagram.com/${username}/` : null, followers: num(acc.followers_count), posts_count: num(acc.media_count), error: null });
+        try {
+          const media = await graph<{ data: Array<{ id: string; caption?: string; media_type?: string; media_url?: string; thumbnail_url?: string; permalink?: string; timestamp?: string; like_count?: number; comments_count?: number }> }>(`/${ig.id}/media`, {
+            fields: 'id,caption,media_type,media_url,thumbnail_url,permalink,timestamp,like_count,comments_count',
+            limit: '6',
+            access_token: p.access_token,
+          });
+          for (const m of media.data || []) {
+            posts.push({ network: 'instagram', account_id: ig.id, id: m.id, caption: String(m.caption || '').slice(0, 300), image_url: m.media_type === 'VIDEO' ? m.thumbnail_url || null : m.media_url || null, permalink: m.permalink || null, posted_at: m.timestamp || null, likes: num(m.like_count), comments: num(m.comments_count) });
+          }
+        } catch {
+          /* sem leitura de publicações */
+        }
+      } catch (e) {
+        accounts.push({ network: 'instagram', id: ig.id, name: ig.username || 'Instagram', username: ig.username, picture_url: null, profile_url: ig.username ? `https://www.instagram.com/${ig.username}/` : null, followers: null, posts_count: null, error: errText(e) });
+      }
+    })
+  );
+
+  const ad_accounts: SocialHubAdAccount[] = await Promise.all(
+    conn.ad_accounts.map(async (a) => {
+      const base: SocialHubAdAccount = { id: a.id, name: a.name, currency: a.currency, status: 'desconhecido', last_7d: null, last_30d: null, campaigns: [], error: null };
+      try {
+        const info = await graph<{ name?: string; currency?: string; account_status?: number }>(`/${a.id}`, { fields: 'name,currency,account_status', access_token: conn.user_token });
+        base.name = info.name || a.name;
+        base.currency = info.currency || a.currency;
+        base.status = AD_ACCOUNT_STATUS[Number(info.account_status)] || 'desconhecido';
+        const [i7, i30] = await Promise.all(
+          ['last_7d', 'last_30d'].map((preset) =>
+            graph<{ data: Array<Record<string, unknown>> }>(`/${a.id}/insights`, { fields: 'spend,impressions,reach,clicks,ctr,cpc', date_preset: preset, access_token: conn.user_token })
+          )
+        );
+        base.last_7d = toMetrics(i7.data?.[0]);
+        base.last_30d = toMetrics(i30.data?.[0]);
+        const camps = await graph<{ data: Array<{ id: string; name: string; effective_status?: string; status?: string; objective?: string; daily_budget?: string; lifetime_budget?: string; insights?: { data?: Array<Record<string, unknown>> } }> }>(`/${a.id}/campaigns`, {
+          fields: 'id,name,status,effective_status,objective,daily_budget,lifetime_budget,insights.date_preset(last_7d){spend,clicks}',
+          limit: '25',
+          access_token: conn.user_token,
+        });
+        base.campaigns = (camps.data || []).map((c) => ({
+          id: c.id,
+          name: c.name,
+          status: CAMPAIGN_STATUS[String(c.effective_status || c.status)] || String(c.effective_status || c.status || '').toLowerCase(),
+          objective: c.objective || null,
+          // A Meta devolve os orçamentos em cêntimos da moeda da conta.
+          daily_budget: c.daily_budget != null ? Number(c.daily_budget) / 100 : null,
+          lifetime_budget: c.lifetime_budget != null ? Number(c.lifetime_budget) / 100 : null,
+          spend_7d: num(c.insights?.data?.[0]?.spend) ?? 0,
+          clicks_7d: num(c.insights?.data?.[0]?.clicks) ?? 0,
+        }));
+      } catch (e) {
+        base.error = errText(e);
+      }
+      return base;
+    })
+  );
+
+  posts.sort((x, y) => String(y.posted_at || '').localeCompare(String(x.posted_at || '')));
+  return { accounts, posts: posts.slice(0, 12), ad_accounts };
+}

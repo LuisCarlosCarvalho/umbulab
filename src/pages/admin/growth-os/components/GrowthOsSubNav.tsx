@@ -11,8 +11,7 @@ import {
   Sliders,
   Rocket,
   FolderKanban,
-  CalendarDays,
-} from 'lucide-react';
+  CalendarDays, Share2 } from 'lucide-react';
 import { GrowthOsSection, GrowthOsSectionMeta } from '../../../../types/growthOs';
 
 interface GrowthOsSubNavProps {
@@ -24,6 +23,7 @@ interface GrowthOsSubNavProps {
 const SECTION_ICONS: Record<GrowthOsSection, React.ElementType> = {
   autopilot: Rocket,
   projects: FolderKanban,
+  social_hub: Share2,
   overview: LayoutGrid,
   agents: Bot,
   opportunities: Radar,

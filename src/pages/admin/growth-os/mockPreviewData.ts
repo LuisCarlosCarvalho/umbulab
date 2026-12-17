@@ -29,6 +29,13 @@ export const GROWTH_OS_SECTIONS_META: GrowthOsSectionMeta[] = [
     step_number: 0,
   },
   {
+    key: 'social_hub',
+    short_label: 'Central de Redes',
+    title: 'Central de Redes Sociais e Tráfego Pago',
+    description: 'As contas ligadas num só sítio: Facebook, Instagram e contas de anúncios, com seguidores, últimas publicações, gasto e resultados das campanhas. Só leitura: nada é publicado nem gasto sem a sua aprovação.',
+    step_number: 0,
+  },
+  {
     key: 'overview',
     short_label: 'Visão Geral',
     title: 'Visão Geral AI Growth OS',
