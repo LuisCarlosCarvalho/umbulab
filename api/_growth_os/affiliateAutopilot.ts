@@ -250,6 +250,13 @@ export const AFFILIATE_PLATFORMS: Array<{ label: string; segment: string; hosts:
   { label: 'AliExpress Portals', segment: 'Produtos físicos internacionais', hosts: /(^|\.)(aliexpress\.[a-z.]+|s\.click\.aliexpress\.com|a\.aliexpress\.com)$/ },
 ];
 
+/** Categoria do SEO de Gestão: infoproduto para cursos e produtos digitais; outros para produtos físicos e serviços. */
+export function categoryForPlatform(platform: string): 'infoproduto' | 'outros' {
+  const p = AFFILIATE_PLATFORMS.find((x) => x.label.toLowerCase() === String(platform || '').toLowerCase());
+  if (!p) return 'infoproduto';
+  return /digita|infoprodut|curso/i.test(p.segment) ? 'infoproduto' : 'outros';
+}
+
 /** Reconhece a plataforma pelo endereço (do produto ou do link de afiliado). */
 export function detectAffiliatePlatform(...urls: Array<string | null | undefined>): string | null {
   for (const u of urls) {

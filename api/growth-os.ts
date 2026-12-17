@@ -87,6 +87,7 @@ import { handleEmailAction, handleEmailUnsubscribe } from './_growth_os/emailMar
 import {
   AFFILIATE_DISCLOSURE,
   AffiliateAutopilotError,
+  categoryForPlatform,
   coverPromptFor,
   detectAffiliatePlatform,
   buildAffiliatePagePrompt,
@@ -3385,7 +3386,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         status: publishMode === 'auto' ? 'active' : 'draft',
         cta_label: generated.cta_label,
         cta_url: tracked('site'),
-        category: 'seo_gestao',
+        category: categoryForPlatform(platform),
         publish_to_social: false,
         seo_metadata: { primary_keyword: generated.primary_keyword, secondary_keywords: generated.secondary_keywords, target_audience: generated.target_audience, search_intent: generated.search_intent },
         copy_metadata: { headline: generated.headline, benefits: generated.benefits, pain_points: generated.pain_points, faq: generated.faq },
