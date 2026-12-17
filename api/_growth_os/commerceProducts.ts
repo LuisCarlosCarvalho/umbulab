@@ -52,6 +52,7 @@ export interface CommerceProductInput {
   rating?: number | null; // 0–5 reputação na fonte
   evidence_note?: string | null; // de onde veio o dado (ex.: "página do produto consultada em 24/11")
   affiliate_link?: string | null; // o link de afiliado do próprio Luis (hotlink), para onde a ligação rastreada redireciona
+  affiliate_links?: ExtraAffiliateLink[]; // outros links de divulgação do mesmo produto
 }
 
 export interface ScoringWeights {
@@ -172,8 +173,39 @@ export function shortChannel(channel: string): string {
   return ALIAS_BY_CHANNEL[channel] || channel;
 }
 /** Ligação curta pública: https://umbulab.com/r/<código>[/<canal>]. */
-export function shortAffiliateLink(code: string, channel?: string, origin = 'https://umbulab.com'): string {
+export function shortAffiliateLink(code: string, channel?: string, origin = 'https://umbulab.com', linkKey?: string | null): string {
+  if (linkKey) return `${origin}/r/${code}/${shortChannel(channel || 'direto')}/${linkKey}`;
   return `${origin}/r/${code}${channel ? `/${shortChannel(channel)}` : ''}`;
+}
+
+/** Outros links de divulgação do mesmo produto (aula grátis, mini curso…): cada um com nome e ligação curta própria. */
+export interface ExtraAffiliateLink {
+  key: string;
+  label: string;
+  url: string;
+}
+
+const LINK_KEY_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
+export function validateExtraAffiliateLinks(value: unknown, previous: ExtraAffiliateLink[] = []): ExtraAffiliateLink[] {
+  if (!Array.isArray(value)) throw new CommerceValidationError('Outros links: formato inválido.');
+  if (value.length > 12) throw new CommerceValidationError('Outros links: no máximo 12 por produto.');
+  const out: ExtraAffiliateLink[] = [];
+  for (const [i, raw] of value.entries()) {
+    const item = (raw || {}) as Record<string, unknown>;
+    const label = String(item.label ?? '').replace(/\s+/g, ' ').trim().slice(0, 90);
+    if (label.length < 2) throw new CommerceValidationError(`Outros links, linha ${i + 1}: falta o nome do link.`);
+    const url = validateAffiliateLink(item.url, `Outros links, "${label}"`);
+    if (!url) throw new CommerceValidationError(`Outros links, "${label}": falta o link.`);
+    // Mantém o código curto de um link que já existia (as ligações já divulgadas continuam a funcionar).
+    const kept = previous.find((p) => p.url === url || (typeof item.key === 'string' && p.key === item.key));
+    let key = kept?.key || '';
+    while (!key || out.some((o) => o.key === key)) {
+      key = Array.from({ length: 4 }, () => LINK_KEY_ALPHABET[Math.floor(Math.random() * LINK_KEY_ALPHABET.length)]).join('');
+    }
+    if (out.some((o) => o.url === url)) continue;
+    out.push({ key, label, url });
+  }
+  return out;
 }
 
 export function normalizeClickChannel(value: unknown): string {

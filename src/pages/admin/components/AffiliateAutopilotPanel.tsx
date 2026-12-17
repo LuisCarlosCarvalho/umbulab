@@ -23,10 +23,22 @@ const CHANNEL_LABEL: Record<string, string> = { instagram: 'Instagram', facebook
  * Piloto de afiliados no SEO de Gestão: o Luis cola o link da página do produto e o seu link de afiliado.
  * Os agentes leem a página pública e criam o produto, a página de venda e os posts. Nunca pede senhas.
  */
+/** "Nome | link" por linha → outros links do produto. Linhas sem link https são ignoradas. */
+function parseExtraLinks(text: string): Array<{ label: string; url: string }> {
+  return text
+    .split(/\r?\n/)
+    .map((line) => {
+      const m = line.match(/^(.*?)[|\t]\s*(https:\/\/\S+)\s*$/) || line.match(/^(.*?)\s+(https:\/\/\S+)\s*$/);
+      return m ? { label: m[1].replace(/[|:\s-]+$/, '').trim(), url: m[2] } : null;
+    })
+    .filter((x): x is { label: string; url: string } => Boolean(x && x.label.length >= 2));
+}
+
 export function AffiliateAutopilotPanel({ onCreated }: { onCreated: () => void }) {
   const [open, setOpen] = useState(false);
   const [productUrl, setProductUrl] = useState('');
   const [affiliateLink, setAffiliateLink] = useState('');
+  const [extraLinks, setExtraLinks] = useState('');
   const [destination, setDestination] = useState<'BR' | 'PT'>('BR');
   const [commission, setCommission] = useState('');
   const [price, setPrice] = useState('');
@@ -49,6 +61,7 @@ export function AffiliateAutopilotPanel({ onCreated }: { onCreated: () => void }
         body: {
           product_url: productUrl.trim(),
           affiliate_link: affiliateLink.trim(),
+          extra_links: parseExtraLinks(extraLinks),
           destination,
           commission_pct: commission.trim() || undefined,
           sale_price: price.trim() || undefined,
@@ -95,6 +108,7 @@ export function AffiliateAutopilotPanel({ onCreated }: { onCreated: () => void }
     setResult(null);
     setProductUrl('');
     setAffiliateLink('');
+    setExtraLinks('');
     setCommission('');
     setPrice('');
     setName('');
@@ -142,6 +156,10 @@ export function AffiliateAutopilotPanel({ onCreated }: { onCreated: () => void }
             <span className="block text-sm font-semibold text-gray-800">2. O seu link de afiliado <HelpTip text="Na Hotmart, na página de links do produto: Página de Vendas → Copiar link (go.hotmart.com/… sem ?dp nem ?ap). É o link que dá a comissão a si. Não use o Encurtar link: a UmbuLab cria o link curto umbulab.com/r/…" /></span>
             <span className="block text-xs text-gray-500 mb-1">Copiado da plataforma depois de se afiliar (ex.: https://go.hotmart.com/...).</span>
             <input value={affiliateLink} onChange={(e) => setAffiliateLink(e.target.value)} placeholder="https://go.hotmart.com/..." className="w-full border rounded-lg px-3 py-2 text-sm" />
+          </label>
+          <label className="block">
+            <span className="block text-sm font-semibold text-gray-800">Outros links do produto (opcional) <HelpTip text="Se o produto tiver mais links de divulgação (aula grátis, mini curso…), na Hotmart em Links de divulgação → Links para afiliados, cole um por linha no formato: Nome | link. Ex.: Aula grátis: 6 formas de gerar dinheiro | https://go.hotmart.com/…?ap=55e6. Cada um ganha a sua ligação curta umbulab.com." /></span>
+            <textarea value={extraLinks} onChange={(e) => setExtraLinks(e.target.value)} rows={3} placeholder={'Aula grátis: 6 formas de gerar dinheiro | https://go.hotmart.com/...?ap=55e6\nMini curso em 5 aulas | https://go.hotmart.com/...?ap=86e9'} className="w-full border rounded-lg px-3 py-2 text-xs font-mono" />
           </label>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <label className="block">

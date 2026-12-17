@@ -40,6 +40,7 @@ import {
   newAffiliateCode,
   normalizeClickChannel,
   shortAffiliateLink,
+  validateExtraAffiliateLinks,
   isBotUserAgent,
   COMMERCE_STAGE_LABELS,
   DEFAULT_WEIGHTS,
@@ -1216,7 +1217,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       .eq('raw_signals->>affiliate_code', code)
       .eq('raw_signals->>kind', 'commerce_product')
       .maybeSingle();
-    const target = prod?.status !== 'archived' ? String(prod?.raw_signals?.affiliate_link || '') : '';
+    // /r/<código>/<canal>/<link>: um dos outros links de divulgação do produto (aula grátis, mini curso…).
+    const linkKey = String(req.query.l || '').trim().toLowerCase();
+    const extra = linkKey && Array.isArray(prod?.raw_signals?.affiliate_links)
+      ? (prod!.raw_signals.affiliate_links as Array<{ key: string; url: string }>).find((x) => x.key === linkKey)
+      : null;
+    if (linkKey && !extra) return notFound();
+    const target = prod?.status !== 'archived' ? String(extra?.url || prod?.raw_signals?.affiliate_link || '') : '';
     if (!prod || !target.startsWith('https://')) return notFound();
     if (!isBotUserAgent(req.headers['user-agent'])) {
       let referrerHost: string | null = null;
@@ -1225,7 +1232,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       } catch {
         referrerHost = null;
       }
-      const { error: clickErr } = await db.from('ai_affiliate_clicks').insert({ opportunity_id: prod.id, channel: normalizeClickChannel(req.query.c || req.query.utm_source), referrer_host: referrerHost });
+      const { error: clickErr } = await db.from('ai_affiliate_clicks').insert({ opportunity_id: prod.id, channel: `${normalizeClickChannel(req.query.c || req.query.utm_source)}${extra ? `.${extra.key}` : ''}`.slice(0, 40), referrer_host: referrerHost });
       if (clickErr) console.warn('[affiliate_go] clique não registado:', clickErr.message);
     }
     res.setHeader('Cache-Control', 'no-store');
@@ -3058,7 +3065,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         .limit(300);
       if (error) return res.status(500).json({ ok: false, error: `PRODUCTS_QUERY_FAILED: ${error.message}` });
       const ids = (data || []).map((p: { id: string }) => p.id);
-      const stats = new Map<string, { total: number; last_7d: number; by_channel: Record<string, number>; last_click_at: string | null }>();
+      const stats = new Map<string, { total: number; last_7d: number; by_channel: Record<string, number>; by_link: Record<string, number>; last_click_at: string | null }>();
       if (ids.length) {
         const { data: clicks } = await supabase
           .from('ai_affiliate_clicks')
@@ -3068,15 +3075,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           .limit(20000);
         const weekAgo = Date.now() - 7 * 86400000;
         for (const c of clicks || []) {
-          const st = stats.get(c.opportunity_id) || { total: 0, last_7d: 0, by_channel: {}, last_click_at: null };
+          const st = stats.get(c.opportunity_id) || { total: 0, last_7d: 0, by_channel: {}, by_link: {}, last_click_at: null };
           st.total += 1;
           if (new Date(c.clicked_at).getTime() >= weekAgo) st.last_7d += 1;
-          st.by_channel[c.channel] = (st.by_channel[c.channel] || 0) + 1;
+          // Canal "instagram.k3xp" = clique no outro link k3xp vindo do Instagram.
+          const [chName, linkK] = String(c.channel).split('.');
+          st.by_channel[chName] = (st.by_channel[chName] || 0) + 1;
+          st.by_link[linkK || 'main'] = (st.by_link[linkK || 'main'] || 0) + 1;
           st.last_click_at = st.last_click_at || c.clicked_at;
           stats.set(c.opportunity_id, st);
         }
       }
-      const products = (data || []).map((p: { id: string }) => ({ ...p, click_stats: stats.get(p.id) || { total: 0, last_7d: 0, by_channel: {}, last_click_at: null } }));
+      const products = (data || []).map((p: { id: string }) => ({ ...p, click_stats: stats.get(p.id) || { total: 0, last_7d: 0, by_channel: {}, by_link: {}, last_click_at: null } }));
       return res.status(200).json({ ok: true, products, connectors: COMMERCE_CONNECTORS, stages: COMMERCE_STAGE_LABELS, default_weights: DEFAULT_WEIGHTS });
     }
 
@@ -3118,6 +3128,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         signals.affiliate_link = link;
         if (link && !signals.affiliate_code) signals.affiliate_code = newAffiliateCode();
         if (link && (signals.stage === 'found' || signals.stage === 'affiliation_available')) signals.stage = 'affiliation_authorized';
+      }
+      if (Array.isArray(body.affiliate_links)) {
+        try {
+          signals.affiliate_links = validateExtraAffiliateLinks(body.affiliate_links, Array.isArray(signals.affiliate_links) ? signals.affiliate_links : []);
+        } catch (err) {
+          return res.status(400).json({ ok: false, error: (err as Error).message });
+        }
+        if (signals.affiliate_links.length && !signals.affiliate_code) signals.affiliate_code = newAffiliateCode();
       }
       if (typeof body.planning_mission_code === 'string') {
         signals.planning_mission_code = body.planning_mission_code.slice(0, 40);
@@ -3228,6 +3246,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       } catch (err) {
         return res.status(400).json({ ok: false, error: (err as Error).message });
       }
+      // Outros links de divulgação do produto (aula grátis, mini curso…), opcionais.
+      let extraLinksInput: Array<{ label: string; url: string }> | null = null;
+      if (Array.isArray(body.extra_links) && body.extra_links.length) {
+        try {
+          extraLinksInput = validateExtraAffiliateLinks(body.extra_links);
+        } catch (err) {
+          return res.status(400).json({ ok: false, error: (err as Error).message });
+        }
+      }
       // preview_only: preenche o formulário do SEO de Gestão sem gravar a página (o admin revê e guarda).
       const previewOnly = body.preview_only === true;
       if (!affiliateLink && !previewOnly) return res.status(400).json({ ok: false, error: 'Cole o seu link de afiliado (https), copiado da plataforma.' });
@@ -3290,6 +3317,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         stage: prev?.raw_signals?.stage === 'sale_proven' ? 'sale_proven' : 'affiliation_authorized',
         affiliate_link: affiliateLink,
         affiliate_code: affiliateCode,
+        ...(extraLinksInput ? { affiliate_links: validateExtraAffiliateLinks(extraLinksInput, Array.isArray(prev?.raw_signals?.affiliate_links) ? prev!.raw_signals.affiliate_links : []) } : {}),
         provenance: prev?.raw_signals?.provenance || { source: 'user_import', source_label: `Piloto de afiliados — ${platform}`, import_id: `AUTO-${Date.now().toString(36).toUpperCase()}`, imported_at: nowIso, imported_by: auth.email || auth.userId || 'admin' },
         scoring: { ...scoring, weights: DEFAULT_WEIGHTS, computed_at: nowIso },
         product_page: { title: page.title, description: page.description, image_url: page.image_url, price: page.price, currency: page.currency, fetched_at: page.fetched_at, readable: page.readable },

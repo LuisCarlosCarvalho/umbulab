@@ -980,6 +980,8 @@ export interface CommerceProductSignals {
   /** Link de afiliado do próprio Luis; a ligação rastreada umbulab.com/r/<affiliate_code> redireciona para ele. */
   affiliate_link?: string | null;
   affiliate_code?: string;
+  /** Outros links de divulgação do produto (aula grátis, mini curso…), cada um com ligação curta umbulab.com/r/<código>/<canal>/<key>. */
+  affiliate_links?: Array<{ key: string; label: string; url: string }>;
   commissions?: AffiliateCommission[];
 }
 
@@ -997,6 +999,8 @@ export interface AffiliateClickStats {
   total: number;
   last_7d: number;
   by_channel: Record<string, number>;
+  /** Cliques por link: "main" = link principal; os outros pela key. */
+  by_link?: Record<string, number>;
   last_click_at: string | null;
 }
 

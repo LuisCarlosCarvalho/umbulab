@@ -4978,7 +4978,7 @@ export async function importCommerceProducts(
 
 export async function updateCommerceProduct(
   id: string,
-  changes: { stage?: CommerceStage; sale_evidence?: string; weights?: Record<string, number>; planning_mission_code?: string; affiliate_link?: string }
+  changes: { stage?: CommerceStage; sale_evidence?: string; weights?: Record<string, number>; planning_mission_code?: string; affiliate_link?: string; affiliate_links?: Array<{ key?: string; label: string; url: string }> }
 ): Promise<CommerceProductRecord> {
   const data = await callGrowthOsApi<{ product: CommerceProductRecord }>('commerce_update_product', {
     method: 'POST',

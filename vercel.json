@@ -33,6 +33,10 @@
   ],
   "rewrites": [
     {
+      "source": "/r/:code/:ch/:link",
+      "destination": "/api/growth-os?action=affiliate_go&code=:code&c=:ch&l=:link"
+    },
+    {
       "source": "/r/:code/:ch",
       "destination": "/api/growth-os?action=affiliate_go&code=:code&c=:ch"
     },

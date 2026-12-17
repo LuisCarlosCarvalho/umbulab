@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Copy, Link2, Loader2, MousePointerClick, Plus, Wallet } from 'lucide-react';
+import { Copy, Link2, Loader2, MousePointerClick, Plus, Trash2, Wallet } from 'lucide-react';
 import type { CommerceProductRecord } from '../../../../types/growthOs';
 import { importCommerceProducts, recordAffiliateCommission, updateCommerceProduct } from '../services/growthOsRuntime';
 import { showToast } from '../../../../components/ui/Toast';
@@ -33,9 +33,10 @@ const label = 'block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-0.5';
 
 const CHANNEL_SHORT: Record<string, string> = { instagram: 'ig', facebook: 'fb', whatsapp: 'wa', email: 'em', tiktok: 'tt', youtube: 'yt', site: 'si', campanha: 'cp', linkedin: 'li' };
 /** Ligação curta pública (umbulab.com/r/<código>/ig). Em testes locais usa o endereço local. */
-export const trackedLinkFor = (code: string, channel?: string) => {
+export const trackedLinkFor = (code: string, channel?: string, linkKey?: string) => {
   const local = typeof window !== 'undefined' && /^(localhost|127\.0\.0\.1)$/.test(window.location.hostname);
   const origin = local ? window.location.origin : 'https://umbulab.com';
+  if (linkKey) return `${origin}/r/${code}/${CHANNEL_SHORT[channel || 'site'] || channel}/${linkKey}`;
   return `${origin}/r/${code}${channel ? `/${CHANNEL_SHORT[channel] || channel}` : ''}`;
 };
 
@@ -157,10 +158,99 @@ export const AffiliateLinkBox: React.FC<{ product: CommerceProductRecord; onSave
           </p>
           <p className="text-[11px] text-zinc-500">Pré-visualizações automáticas (WhatsApp, Facebook, robôs) não contam como cliques. As vendas confirma-as na plataforma.</p>
         </>
-      ) : (
+      ) : null}
+      {s.affiliate_link ? <ExtraLinksBox product={product} onSaved={onSaved} /> : null}
+      {s.affiliate_link ? null : (
         <p className="text-[11px] text-amber-700 dark:text-amber-300">Ainda sem link de afiliado. Afilie-se ao produto na plataforma, copie o seu link e cole-o aqui para receber a ligação rastreada.</p>
       )}
     </section>
+  );
+};
+
+/** Outros links de divulgação do produto (como na Hotmart: aula grátis, mini curso…), cada um com ligação curta própria. */
+const ExtraLinksBox: React.FC<{ product: CommerceProductRecord; onSaved: () => void }> = ({ product, onSaved }) => {
+  const s = product.raw_signals;
+  const saved = s.affiliate_links || [];
+  const byLink = product.click_stats?.by_link || {};
+  const [rows, setRows] = useState<Array<{ key?: string; label: string; url: string }>>(saved);
+  const [label, setLabel] = useState('');
+  const [url, setUrl] = useState('');
+  const [channel, setChannel] = useState('instagram');
+  const [saving, setSaving] = useState(false);
+  const changed = JSON.stringify(rows.map((r) => [r.label, r.url])) !== JSON.stringify(saved.map((r) => [r.label, r.url]));
+
+  const add = () => {
+    if (label.trim().length < 2 || !url.trim().startsWith('https://')) {
+      showToast('Escreva o nome do link e cole o link https da plataforma.', 'error');
+      return;
+    }
+    setRows([...rows, { label: label.trim(), url: url.trim() }]);
+    setLabel('');
+    setUrl('');
+  };
+  const save = async () => {
+    setSaving(true);
+    try {
+      const p = await updateCommerceProduct(product.id, { affiliate_links: rows });
+      setRows(p.raw_signals.affiliate_links || []);
+      showToast('Outros links guardados.', 'success');
+      onSaved();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err), 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="mt-2 border-t border-zinc-200 dark:border-zinc-800 pt-2 space-y-1.5">
+      <h6 className="text-[11px] font-extrabold text-zinc-900 dark:text-white flex items-center gap-1">
+        Outros links de divulgação ({rows.length})
+        <HelpTip text="Alguns produtos têm mais links além da Página de Vendas: aula grátis, mini curso, página de captura… Na Hotmart estão em Links de divulgação → Links para afiliados. Copie o nome e o link de cada um (go.hotmart.com/…?ap=…) e adicione-o aqui. Cada um ganha a sua ligação curta umbulab.com e os cliques são contados." />
+      </h6>
+      {rows.length > 0 && (
+        <label className="flex items-center gap-1.5 text-[11px] text-zinc-600 dark:text-zinc-400">
+          Ligação curta para
+          <select value={channel} onChange={(e) => setChannel(e.target.value)} className="rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-1 py-0.5 text-[11px]">
+            {AFFILIATE_CHANNELS.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
+          </select>
+        </label>
+      )}
+      <ul className="space-y-1">
+        {rows.map((r, i) => {
+          const short = r.key && s.affiliate_code ? trackedLinkFor(s.affiliate_code, channel, r.key) : null;
+          return (
+            <li key={r.key || r.url} className="rounded border border-zinc-200 dark:border-zinc-800 p-1.5 text-[11px] space-y-0.5">
+              <div className="flex items-center gap-1.5">
+                <span className="flex-1 min-w-0 font-bold text-zinc-800 dark:text-zinc-200 truncate" title={r.url}>{r.label}</span>
+                {r.key && <span className="shrink-0 text-zinc-500" title="Cliques neste link">{byLink[r.key] || 0} cliques</span>}
+                <button type="button" onClick={() => setRows(rows.filter((_, j) => j !== i))} aria-label={`Remover ${r.label}`} className="rounded border border-zinc-300 dark:border-zinc-700 p-1 text-red-600"><Trash2 size={11} /></button>
+              </div>
+              {short ? (
+                <div className="flex items-center gap-1.5">
+                  <code className="flex-1 min-w-0 truncate rounded bg-zinc-100 dark:bg-zinc-800 px-1.5 py-0.5">{short}</code>
+                  <button type="button" onClick={() => void copy(short)} aria-label={`Copiar ligação de ${r.label}`} className="rounded border border-zinc-300 dark:border-zinc-700 p-1"><Copy size={11} /></button>
+                </div>
+              ) : (
+                <p className="text-amber-700 dark:text-amber-300">Guarde para receber a ligação curta.</p>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <div className="grid grid-cols-1 gap-1">
+        <input aria-label="Nome do outro link" className="rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-2 py-1 text-xs" placeholder="Nome (ex.: Aula grátis: 6 formas de gerar dinheiro)" value={label} onChange={(e) => setLabel(e.target.value)} />
+        <div className="flex gap-1.5">
+          <input aria-label="Link do outro link" type="url" className="flex-1 min-w-0 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-2 py-1 text-xs" placeholder="https://go.hotmart.com/…?ap=…" value={url} onChange={(e) => setUrl(e.target.value)} />
+          <button type="button" onClick={add} className="rounded-lg border border-zinc-300 dark:border-zinc-700 px-2 py-1 text-[11px] font-bold flex items-center gap-1"><Plus size={11} /> Adicionar</button>
+        </div>
+      </div>
+      {changed && (
+        <button type="button" disabled={saving} onClick={save} className="rounded-lg bg-umbu-primary px-2.5 py-1 text-[11px] font-bold text-white disabled:opacity-50">
+          {saving ? <Loader2 size={12} className="animate-spin" /> : 'Guardar outros links'}
+        </button>
+      )}
+    </div>
   );
 };
 
