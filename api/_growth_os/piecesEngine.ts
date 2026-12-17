@@ -6,7 +6,11 @@
  * Cada especialista recebe a estratégia aprovada, a memória do projeto e o que os colegas
  * anteriores produziram. Limites de caracteres dos canais são verificados no servidor
  * (não confiamos no modelo). Nada é publicado ou enviado: cada peça aguarda aprovação.
+ *
+ * As regras de copy (ganchos, pilares, carrosséis, frases proibidas) vêm de copyPlaybook.ts.
+ * Cada novo lote recebe os ganchos dos lotes anteriores do projeto para não os repetir.
  */
+import { ADS_RULES, CAROUSEL_RULES, COPY_PRINCIPLES, NO_AI_TELLS, OUTREACH_RULES, SOCIAL_RULES, findAiTells, textSimilarity } from './copyPlaybook.js';
 
 export interface PiecesContext {
   project_name: string;
@@ -15,6 +19,10 @@ export interface PiecesContext {
   strategy: Record<string, unknown>;
   knowledge: string[];
   channels: string[];
+  /** Ganchos e inícios dos posts dos lotes anteriores deste projeto (para não os repetir). */
+  previous_posts?: string[];
+  /** Número da primeira semana deste lote (continua a numeração dos lotes anteriores). */
+  week_start?: number;
 }
 
 export interface PieceSpec {
@@ -24,6 +32,7 @@ export interface PieceSpec {
   system_prompt: string;
   user_prompt: string;
   max_tokens: number;
+  temperature?: number;
 }
 
 export type PieceType = 'post' | 'ad_meta' | 'ad_google' | 'email' | 'whatsapp';
@@ -64,14 +73,25 @@ function ctxBlock(c: PiecesContext): string {
     .join('\n');
 }
 
+const weekStart = (c: PiecesContext) => Math.max(1, Math.floor(c.week_start || 1));
+
+/** Ganchos já usados neste projeto: os agentes não os podem repetir. */
+function previousBlock(c: PiecesContext): string {
+  const prev = (c.previous_posts || []).filter(Boolean).slice(-18);
+  return prev.length
+    ? `\n\nJÁ USADO EM SEMANAS ANTERIORES DESTE PROJETO (não repitas estes ganchos, ângulos nem temas; traz ideias novas):\n- ${prev.map((p) => p.slice(0, 160)).join('\n- ')}`
+    : '';
+}
+
 export function calendarSpec(c: PiecesContext): PieceSpec {
   return {
     agent_key: 'marketing_seo',
     skill_key: 'content_calendar',
     title: 'Calendário de conteúdo (2 semanas)',
     max_tokens: 8000,
-    system_prompt: `És o especialista de Marketing de Conteúdo e SEO local de uma agência digital. Escreves posts que param o scroll e levam à ação, sem clichés.\n${RULES(c.market)}`,
-    user_prompt: `${ctxBlock(c)}\n\nTAREFA: cria 6 posts para 2 semanas (3 por semana) para Instagram e Facebook. Devolve JSON:\n{"posts":[{"dia":"Semana 1 — segunda","canal":"Instagram|Facebook","formato":"carrossel|imagem|reel (só guião, sem gerar vídeo)","gancho":"primeira linha","texto":"legenda completa até 900 caracteres","hashtags":["#..."],"cta":"chamada para ação"}]}`,
+    temperature: 0.85,
+    system_prompt: `És o copywriter sénior de redes sociais de uma agência digital: escreves posts que param o scroll e levam à ação, com detalhes concretos do negócio e sem clichés.\n${COPY_PRINCIPLES}\n${SOCIAL_RULES}\n${CAROUSEL_RULES}\n${NO_AI_TELLS}\n${RULES(c.market)}`,
+    user_prompt: `${ctxBlock(c)}${previousBlock(c)}\n\nTAREFA: cria 6 posts para 2 semanas (3 por semana, segunda, quarta e sexta), para Instagram e Facebook.\n- Começa na Semana ${weekStart(c)} e continua a numeração.\n- Os 6 posts usam pilares diferentes (no máximo 1 de oferta) e alternam a família de gancho; nenhum gancho começa da mesma forma que outro.\n- Pelo menos 2 posts são carrosséis: para esses, preenche "estrutura" e "slides" (4 a 6, um título curto e uma frase por slide; o slide 1 é a capa). Para os outros, deixa "slides" vazio.\nDevolve JSON:\n{"posts":[{"dia":"Semana ${weekStart(c)} — segunda","canal":"Instagram|Facebook","formato":"carrossel|imagem|reel (só guião, sem gerar vídeo)","pilar":"educativo|bastidores|prova|objeção|história|oferta","tipo_gancho":"curiosidade|história|valor|contrário|pergunta do cliente","gancho":"primeira linha","texto":"legenda completa até 900 caracteres","hashtags":["#..."],"cta":"chamada para ação","estrutura":"lista de valor|problema e sistema|técnicas com nome|passo a passo","slides":[{"titulo":"...","texto":"..."}]}]}`,
   };
 }
 
@@ -81,8 +101,9 @@ export function adsSpec(c: PiecesContext, calendar: unknown): PieceSpec {
     skill_key: 'ab_ads',
     title: 'Anúncios A/B',
     max_tokens: 6000,
-    system_prompt: `És o Diretor Criativo de uma agência digital. Escreves anúncios curtos e claros, com uma ideia por variante, respeitando os limites de cada canal.\n${RULES(c.market)}`,
-    user_prompt: `${ctxBlock(c)}\n\nO COLEGA DE CONTEÚDO PREPAROU ESTE CALENDÁRIO (mantém o mesmo tom):\n${JSON.stringify(calendar).slice(0, 3000)}\n\nTAREFA: devolve JSON:\n{"meta":[{"variante":"A","angulo":"...","titulo":"máx ${CHANNEL_LIMITS.meta_headline} caracteres","texto_principal":"máx ${CHANNEL_LIMITS.meta_primary} caracteres","cta":"Saber mais|Enviar mensagem|Marcar"},{"variante":"B",...}],"google":[{"variante":"A","titulos":["máx ${CHANNEL_LIMITS.google_headline} car.","...","..."],"descricoes":["máx ${CHANNEL_LIMITS.google_description} car.","..."]},{"variante":"B",...}]}\nConta os caracteres: textos acima do limite são rejeitados.`,
+    temperature: 0.75,
+    system_prompt: `És o Diretor Criativo de uma agência digital. Escreves anúncios curtos e claros, com uma ideia por variante, respeitando os limites de cada canal.\n${COPY_PRINCIPLES}\n${ADS_RULES}\n${NO_AI_TELLS}\n${RULES(c.market)}`,
+    user_prompt: `${ctxBlock(c)}${previousBlock(c)}\n\nO COLEGA DE CONTEÚDO PREPAROU ESTE CALENDÁRIO (mantém o mesmo tom):\n${JSON.stringify(calendar).slice(0, 3000)}\n\nTAREFA: devolve JSON:\n{"meta":[{"variante":"A","angulo":"...","titulo":"máx ${CHANNEL_LIMITS.meta_headline} caracteres","texto_principal":"máx ${CHANNEL_LIMITS.meta_primary} caracteres","cta":"Saber mais|Enviar mensagem|Marcar"},{"variante":"B",...}],"google":[{"variante":"A","titulos":["máx ${CHANNEL_LIMITS.google_headline} car.","...","..."],"descricoes":["máx ${CHANNEL_LIMITS.google_description} car.","..."]},{"variante":"B",...}]}\nConta os caracteres: textos acima do limite são rejeitados.`,
   };
 }
 
@@ -92,7 +113,8 @@ export function outreachSpec(c: PiecesContext): PieceSpec {
     skill_key: 'outreach_message',
     title: 'Mensagem de abordagem',
     max_tokens: 4000,
-    system_prompt: `És o Prospetor B2B de uma agência digital. Escreves mensagens curtas, pessoais e respeitosas para pequenos negócios, sem pressão.\n${RULES(c.market)}`,
+    temperature: 0.7,
+    system_prompt: `És o Prospetor B2B de uma agência digital. Escreves mensagens curtas, pessoais e respeitosas para pequenos negócios, sem pressão.\n${OUTREACH_RULES}\n${NO_AI_TELLS}\n${RULES(c.market)}`,
     user_prompt: `${ctxBlock(c)}\n\nTAREFA: escreve a mensagem base de abordagem (o nome do negócio entra como {{negocio}} e a constatação do diagnóstico como {{constatacao}}). Inclui sempre uma forma simples de recusar contactos futuros. Devolve JSON:\n{"email":{"assunto":"...","corpo":"até 900 caracteres"},"whatsapp":"até 500 caracteres"}`,
   };
 }
@@ -104,8 +126,8 @@ export function reviewSpec(c: PiecesContext, items: PieceItem[]): PieceSpec {
     skill_key: 'pieces_review',
     title: 'Revisão das peças',
     max_tokens: 6000,
-    system_prompt: `És o Auditor de Qualidade de uma agência digital. Revês cada peça antes do cliente: coerência com a estratégia aprovada, promessas exageradas, factos inventados, RGPD/LGPD e regras de publicidade.\n${RULES(c.market)}`,
-    user_prompt: `${ctxBlock(c)}\n\nPEÇAS A REVER:\n${JSON.stringify(compact).slice(0, 9000)}\n\nTAREFA: devolve JSON com uma entrada por peça:\n{"revisao":[{"id":"...","ok":true|false,"problemas":["..."]}]}`,
+    system_prompt: `És o Auditor de Qualidade de uma agência digital. Revês cada peça antes do cliente: coerência com a estratégia aprovada, promessas exageradas, factos inventados, RGPD/LGPD, regras de publicidade, frases genéricas ou com cara de texto gerado por IA, e repetição de ganchos ou temas de semanas anteriores.\n${NO_AI_TELLS}\n${RULES(c.market)}`,
+    user_prompt: `${ctxBlock(c)}${previousBlock(c)}\n\nPEÇAS A REVER:\n${JSON.stringify(compact).slice(0, 9000)}\n\nTAREFA: devolve JSON com uma entrada por peça:\n{"revisao":[{"id":"...","ok":true|false,"problemas":["..."]}]}`,
   };
 }
 
@@ -113,12 +135,22 @@ const str = (v: unknown) => (typeof v === 'string' ? v.trim() : v == null ? '' :
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
 /** Converte as respostas dos especialistas numa lista de peças com verificação de limites. */
-export function normalizePieces(calendar: Record<string, unknown>, ads: Record<string, unknown>, outreach: Record<string, unknown>): PieceItem[] {
+export function normalizePieces(calendar: Record<string, unknown>, ads: Record<string, unknown>, outreach: Record<string, unknown>, previous: string[] = []): PieceItem[] {
   const out: PieceItem[] = [];
   arr(calendar.posts).forEach((raw, i) => {
     const p = (raw || {}) as Record<string, unknown>;
     const texto = str(p.texto);
+    const gancho = str(p.gancho);
     const issues = texto.length > 2200 ? [`Legenda com ${texto.length} caracteres (Instagram aceita até 2200).`] : [];
+    const tells = findAiTells(`${gancho}\n${texto}`);
+    if (tells.length) issues.push(`Soa a texto gerado por IA: ${tells.join(', ')}. Reescreva antes de aprovar.`);
+    const twin = previous.find((x) => textSimilarity(gancho, x) >= 0.7);
+    if (gancho && twin) issues.push(`Gancho muito parecido com um post anterior: "${twin.slice(0, 80)}".`);
+    const slides = arr(p.slides)
+      .map((x) => (x || {}) as Record<string, unknown>)
+      .map((x) => ({ titulo: str(x.titulo).slice(0, 120), texto: str(x.texto).slice(0, 300) }))
+      .filter((x) => x.titulo || x.texto)
+      .slice(0, 10);
     out.push({
       id: `post-${i + 1}`,
       type: 'post',
@@ -126,7 +158,7 @@ export function normalizePieces(calendar: Record<string, unknown>, ads: Record<s
       channel: str(p.canal) || 'Instagram',
       title: `${str(p.dia) || `Post ${i + 1}`} · ${str(p.formato) || 'post'}`,
       body: texto,
-      details: { gancho: str(p.gancho), hashtags: arr(p.hashtags).map(str), cta: str(p.cta), formato: str(p.formato) },
+      details: { gancho, hashtags: arr(p.hashtags).map(str), cta: str(p.cta), formato: str(p.formato), pilar: str(p.pilar), tipo_gancho: str(p.tipo_gancho), estrutura: slides.length ? str(p.estrutura) : '', slides },
       limit_issues: issues,
       audit: null,
     });

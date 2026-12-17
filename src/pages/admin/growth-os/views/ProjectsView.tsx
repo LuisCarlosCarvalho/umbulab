@@ -954,7 +954,8 @@ const PieceCard: React.FC<{
   const artLocal = Boolean(chosenArt && /\/\/(127\.0\.0\.1|localhost)[:/]/.test(chosenArt.url));
   const issues = [...piece.limit_issues, ...(piece.audit && !piece.audit.ok ? piece.audit.issues : [])];
   const copy = async () => {
-    const text = [d.titulo, d.gancho, piece.body, Array.isArray(d.hashtags) ? (d.hashtags as string[]).join(' ') : '', d.cta].filter(Boolean).join('\n\n');
+    const slideText = Array.isArray(d.slides) ? (d.slides as Array<{ titulo?: string; texto?: string }>).map((sl, i) => `Slide ${i + 1}: ${sl.titulo || ''}${sl.texto ? ` — ${sl.texto}` : ''}`).join('\n') : '';
+    const text = [d.titulo, d.gancho, piece.body, Array.isArray(d.hashtags) ? (d.hashtags as string[]).join(' ') : '', d.cta, slideText].filter(Boolean).join('\n\n');
     try {
       await navigator.clipboard.writeText(String(text));
       showToast('Texto copiado.', 'success');
@@ -1011,6 +1012,28 @@ const PieceCard: React.FC<{
         )}
         {Array.isArray(d.hashtags) && (d.hashtags as string[]).length > 0 && <p className="text-xs text-sky-700 dark:text-sky-300">{(d.hashtags as string[]).join(' ')}</p>}
         {typeof d.cta === 'string' && d.cta && <p className="text-xs font-semibold text-umbu-primary dark:text-umbu-neon">Chamada: {d.cta}</p>}
+        {(typeof d.pilar === 'string' && d.pilar) || (typeof d.tipo_gancho === 'string' && d.tipo_gancho) ? (
+          <p className="text-[11px] text-zinc-500">
+            {d.pilar ? `Pilar: ${String(d.pilar)}` : ''}
+            {d.pilar && d.tipo_gancho ? ' · ' : ''}
+            {d.tipo_gancho ? `Gancho: ${String(d.tipo_gancho)}` : ''}
+          </p>
+        ) : null}
+        {Array.isArray(d.slides) && (d.slides as Array<{ titulo?: string; texto?: string }>).length > 0 && (
+          <div className="rounded-lg bg-zinc-50 p-2 dark:bg-zinc-900/60">
+            <p className="mb-1 text-[11px] font-bold uppercase tracking-wide text-zinc-500">
+              Texto dos slides{typeof d.estrutura === 'string' && d.estrutura ? ` · ${d.estrutura}` : ''}
+            </p>
+            <ol className="space-y-0.5 text-xs">
+              {(d.slides as Array<{ titulo?: string; texto?: string }>).map((sl, i) => (
+                <li key={i}>
+                  <span className="font-semibold">{i + 1}. {sl.titulo}</span>
+                  {sl.texto ? <span className="text-zinc-600 dark:text-zinc-400"> {sl.texto}</span> : null}
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
       </div>
       {issues.length > 0 && (
         <ul className="mt-2 space-y-0.5 rounded-lg bg-amber-50 p-2 text-[11px] text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">

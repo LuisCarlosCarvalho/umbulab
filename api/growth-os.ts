@@ -197,7 +197,7 @@ async function runProjectJsonStep(
   opts: {
     mission_id: string;
     order: number;
-    spec: { agent_key: string; skill_key: string; title: string; system_prompt: string; user_prompt: string; max_tokens: number };
+    spec: { agent_key: string; skill_key: string; title: string; system_prompt: string; user_prompt: string; max_tokens: number; temperature?: number };
     currency: string;
     cap_cents: number | null;
     spent_before_cents: () => number;
@@ -255,7 +255,7 @@ async function runProjectJsonStep(
         lastFailure === 'json'
           ? `${spec.user_prompt}\n\nIMPORTANTE: a resposta anterior não era JSON válido. Devolve só o objeto JSON pedido, completo e bem fechado.`
           : spec.user_prompt,
-      temperature: lastFailure === 'json' ? 0.2 : 0.5,
+      temperature: lastFailure === 'json' ? 0.2 : (spec.temperature ?? 0.5),
       max_tokens: spec.max_tokens,
       shared_api_key: opts.shared_api_key,
       response_json: true,
@@ -1715,7 +1715,23 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         strategy: (proj.metadata.strategy?.doc?.strategy || {}) as Record<string, unknown>,
         knowledge: ((proj.metadata.knowledge || []) as Array<{ text: string }>).map((k) => k.text).slice(-15),
         channels: (proj.metadata.plan?.channels || []) as string[],
+        previous_posts: [] as string[],
+        week_start: 1,
       };
+      // Lotes anteriores do projeto: os ganchos já usados não se repetem e as semanas continuam a numeração.
+      const { data: prevBatches } = await supabase
+        .from('ai_missions')
+        .select('metadata, created_at')
+        .eq('metadata->>kind', 'project_pieces')
+        .eq('metadata->>project_id', proj.id)
+        .order('created_at', { ascending: true });
+      const prevItems = (prevBatches || []).flatMap((b: { metadata?: { items?: Array<{ type: string; body?: string; details?: { gancho?: string } }> } }) => b.metadata?.items || []);
+      ctx.previous_posts = prevItems
+        .filter((p) => p.type === 'post')
+        .map((p) => String(p.details?.gancho || '').trim() || String(p.body || '').slice(0, 140))
+        .filter(Boolean)
+        .slice(-18);
+      ctx.week_start = 1 + 2 * (prevBatches || []).filter((b: { metadata?: { items?: unknown[] } }) => (b.metadata?.items || []).length > 0).length;
       const sharedApiKey = await vaultGeminiKey(supabase);
       const nowIso = new Date().toISOString();
       const year = new Date().getFullYear();
@@ -1752,7 +1768,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const calendar = await step(1, calendarSpec(ctx));
         const ads = await step(2, adsSpec(ctx, calendar.parsed));
         const outreach = await step(3, outreachSpec(ctx));
-        let items = normalizePieces(calendar.parsed, ads.parsed, outreach.parsed);
+        let items = normalizePieces(calendar.parsed, ads.parsed, outreach.parsed, ctx.previous_posts);
         if (!items.length) throw Object.assign(new Error('A IA não produziu peças utilizáveis.'), { status: 502 });
         const review = await step(4, piecesReviewSpec(ctx, items));
         items = applyReview(items, review.parsed);

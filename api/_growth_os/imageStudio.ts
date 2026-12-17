@@ -130,8 +130,11 @@ export function isCarouselPiece(piece: { title?: string; details?: Record<string
 }
 
 /** Igual à direção de arte do post, mas pede uma série de imagens que se leem em sequência. */
-export function carouselArtPromptSpec(c: ArtPieceInput, slides = CAROUSEL_SLIDES) {
+export function carouselArtPromptSpec(c: ArtPieceInput, slidesWanted?: number) {
   const base = artPromptSpec(c);
+  const plan = (Array.isArray(c.piece.details?.slides) ? (c.piece.details.slides as Array<{ titulo?: string; texto?: string }>) : []).slice(0, CAROUSEL_MAX_SLIDES);
+  const slides = slidesWanted || (plan.length >= 2 ? Math.min(plan.length, 6) : CAROUSEL_SLIDES);
+  const planText = plan.length >= 2 ? `\nPLANO DOS SLIDES (uma imagem por slide, pela mesma ordem; o texto entra depois por cima ou na legenda, a imagem não tem letras):\n${plan.map((p, i) => `${i + 1}. ${String(p.titulo || '')} ${String(p.texto || '')}`.trim()).join('\n')}\n` : '';
   return {
     ...base,
     skill_key: 'carousel_art_prompt',
@@ -139,6 +142,7 @@ export function carouselArtPromptSpec(c: ArtPieceInput, slides = CAROUSEL_SLIDES
     max_tokens: 4000,
     user_prompt:
       base.user_prompt.replace(/\nTAREFA:[\s\S]*$/, '') +
+      planText +
       `\nESTE POST É UM CARROSSEL: cria ${slides} imagens que se leem em sequência. O slide 1 prende a atenção, os do meio desenvolvem a ideia e o último convida à ação. Todas com o mesmo estilo, a mesma luz e as mesmas cores, para parecerem da mesma série, mas cada uma com uma cena diferente.\n` +
       `\nTAREFA: devolve JSON:\n{"slides":[{"prompt_en":"descrição visual em inglês, 40 a 90 palavras: cena, sujeito, luz, enquadramento, cores; termina com: no text, no letters, no logos","descricao_pt":"uma frase a explicar ao admin o que este slide mostra"}]}\nDevolve exatamente ${slides} slides.`,
   };
