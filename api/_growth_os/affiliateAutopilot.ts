@@ -51,6 +51,8 @@ export interface GeneratedAffiliatePage {
   cta_label: string;
   social_posts: Array<{ channel: 'instagram' | 'facebook' | 'whatsapp'; text: string }>;
   cover_prompt_en: string;
+  product_format: string;
+  specs: Array<{ name: string; value: string }>;
 }
 
 const FETCH_TIMEOUT_MS = 10_000;
@@ -250,6 +252,22 @@ export const AFFILIATE_PLATFORMS: Array<{ label: string; segment: string; hosts:
   { label: 'AliExpress Portals', segment: 'Produtos físicos internacionais', hosts: /(^|\.)(aliexpress\.[a-z.]+|s\.click\.aliexpress\.com|a\.aliexpress\.com)$/ },
 ];
 
+/** Código do produto na plataforma, lido do endereço (ex.: Hotmart …/produtos/<nome>/Q102787245V). */
+export function productCodeFromUrl(url: string): string | null {
+  try {
+    const u = new URL(url);
+    const hot = u.pathname.match(/\/produtos\/[^/]+\/([A-Z0-9]{6,15})\/?$/i);
+    if (hot) return hot[1].toUpperCase();
+    const amz = u.pathname.match(/\/(?:dp|gp\/product)\/([A-Z0-9]{10})/i);
+    if (amz) return amz[1].toUpperCase();
+    const ml = u.pathname.match(/\b(MLB-?\d{6,12})\b/i);
+    if (ml) return ml[1].toUpperCase();
+  } catch {
+    /* endereço inválido */
+  }
+  return null;
+}
+
 /** Categoria do SEO de Gestão: infoproduto para cursos e produtos digitais; outros para produtos físicos e serviços. */
 export function categoryForPlatform(platform: string): 'infoproduto' | 'outros' {
   const p = AFFILIATE_PLATFORMS.find((x) => x.label.toLowerCase() === String(platform || '').toLowerCase());
@@ -326,6 +344,8 @@ export function buildAffiliatePagePrompt(input: { page: ProductPageData; platfor
       '"faq":[{"question":"...","answer":"..."}],"primary_keyword":"palavra-chave principal","secondary_keywords":["3 a 6"],' +
       '"target_audience":"público-alvo","search_intent":"comercial ou informacional","niche":"nicho","cta_label":"texto do botão até 30 caracteres",' +
       '"social_posts":[{"channel":"instagram","text":"legenda com 3 a 6 hashtags"},{"channel":"facebook","text":"..."},{"channel":"whatsapp","text":"mensagem curta"}],' +
+      '"product_format":"formato do produto, ex.: Curso online, E-book, Mentoria, Software, Produto físico",' +
+      '"specs":[{"name":"ex.: Idioma, Nº de aulas, Garantia, Certificado, Acesso","value":"só o que está na página"}],' +
       '"cover_prompt_en":"descrição em inglês, 40 a 80 palavras, de uma imagem de capa fotográfica para este produto: cena, sujeito, luz e cores; sem texto, letras, logótipos, ecrãs ligados nem pessoas famosas"}\n' +
       'Nos posts não ponhas link: a UmbuLab acrescenta a ligação rastreada de cada canal.',
   };
@@ -364,6 +384,13 @@ export function validateGeneratedPage(raw: Record<string, unknown>): GeneratedAf
           .slice(0, 6)
       : [],
     cover_prompt_en: str(raw.cover_prompt_en, 900),
+    product_format: str(raw.product_format, 60),
+    specs: Array.isArray(raw.specs)
+      ? (raw.specs as Array<Record<string, unknown>>)
+          .map((x) => ({ name: str(x?.name, 40), value: str(x?.value, 120) }))
+          .filter((x) => x.name && x.value && !/^(model|ean|affiliate)$/i.test(x.name))
+          .slice(0, 8)
+      : [],
   };
   if (page.title.length < 10 || page.description.length < 80) throw new AffiliateAutopilotError('A IA devolveu uma página incompleta.', 502);
   const all = JSON.stringify(page);
@@ -405,6 +432,8 @@ export function templateAffiliatePage(page: ProductPageData, destination: 'PT' |
       { channel: 'whatsapp', text: br ? `Olha esse produto: ${name}. Tem todos os detalhes no link.` : `Veja este produto: ${name}. Tem todos os detalhes na ligação.` },
     ],
     cover_prompt_en: '',
+    product_format: '',
+    specs: [],
   };
 }
 

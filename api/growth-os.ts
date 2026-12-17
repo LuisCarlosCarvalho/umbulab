@@ -88,6 +88,7 @@ import {
   AFFILIATE_DISCLOSURE,
   AffiliateAutopilotError,
   categoryForPlatform,
+  productCodeFromUrl,
   coverPromptFor,
   detectAffiliatePlatform,
   buildAffiliatePagePrompt,
@@ -3374,7 +3375,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           opportunity_id: opp?.id || null, platform, source_url: productUrl, affiliate_code: affiliateCode,
           generation, mission_code: mission?.code || null, disclosure: Boolean(affiliateLink), created_by_autopilot_at: nowIso, cover_generated: coverGenerated, cover_prompt_en: generated.cover_prompt_en || null,
         },
-        ...(input.sale_price != null ? { preco_na_fonte: `${input.sale_price} ${currency}` } : {}),
+        // Ficha técnica visível no formulário (só texto; o objeto "affiliate" acima é interno).
+        model: generated.product_format || (categoryForPlatform(platform) === 'infoproduto' ? 'Produto digital' : ''),
+        ean: productCodeFromUrl(page.final_url || productUrl) || productCodeFromUrl(productUrl) || '',
+        Plataforma: platform,
+        ...(input.sale_price != null ? { Preço: `${input.sale_price} ${currency}` } : {}),
+        Público: destination === 'BR' ? 'Brasil' : 'Portugal',
+        ...Object.fromEntries(generated.specs.map((x) => [x.name, x.value])),
       };
       const pagePayload = {
         title: generated.title,

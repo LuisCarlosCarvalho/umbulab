@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { MarketingProduct } from '../../../types';
 import { SeoAutofillBox } from './SeoAutofillBox';
+import { callGrowthOsApi } from '../growth-os/services/growthOsRuntime';
 
 interface ProductRegistrationStepperProps {
   product?: MarketingProduct | null;
@@ -61,6 +62,23 @@ export function ProductRegistrationStepper({ product, onSave, onClose }: Product
   });
 
   const [visibilityScore, setVisibilityScore] = useState(0);
+  const [coverBusy, setCoverBusy] = useState(false);
+  const [coverError, setCoverError] = useState<string | null>(null);
+
+  // Capa com IA (sem texto) para uma página já guardada; fica como primeira imagem.
+  const generateCover = async () => {
+    if (!product?.id) return;
+    setCoverBusy(true);
+    setCoverError(null);
+    try {
+      const r = await callGrowthOsApi<{ ok: true; image_url: string }>('affiliate_page_cover', { method: 'POST', body: { page_id: product.id } });
+      setFormData((prev) => ({ ...prev, image_urls: [r.image_url, ...(prev.image_urls || []).filter((u) => !/\/affiliate\//.test(u))].slice(0, 10) }));
+    } catch (err) {
+      setCoverError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setCoverBusy(false);
+    }
+  };
 
   useEffect(() => {
     calculateScore();
@@ -467,7 +485,7 @@ export function ProductRegistrationStepper({ product, onSave, onClose }: Product
               <div>
                 <label className="block text-xs font-black text-gray-400 uppercase tracking-widest mb-1">Especificações customizadas (JSON style)</label>
                 <div className="space-y-2">
-                  {Object.entries(formData.technical_attributes || {}).filter(([k]) => k !== 'model' && k !== 'ean').map(([key, val], i) => (
+                  {Object.entries(formData.technical_attributes || {}).filter(([k, v]) => k !== 'model' && k !== 'ean' && (v === null || typeof v !== 'object')).map(([key, val], i) => (
                     <div key={i} className="flex gap-2">
                       <input
                         type="text"
@@ -514,7 +532,7 @@ export function ProductRegistrationStepper({ product, onSave, onClose }: Product
                           (document.getElementById('newAttrVal') as HTMLInputElement).value = '';
                         }
                       }}
-                      className="px-4 py-1 bg-gray-900 text-zinc-900 dark:text-white text-[10px] font-bold rounded uppercase"
+                      className="px-4 py-1 bg-gray-900 text-white text-[10px] font-bold rounded uppercase"
                     >
                       Add
                     </button>
@@ -538,6 +556,19 @@ export function ProductRegistrationStepper({ product, onSave, onClose }: Product
                    <h4 className="font-bold text-green-900">Galeria de Imagens</h4>
                    <p className="text-xs text-green-600">Recomendado: 1080x1080, Fundo Branco, WebP</p>
                  </div>
+               </div>
+               <div className="mb-4 flex flex-wrap items-center gap-3">
+                 <button
+                   type="button"
+                   onClick={() => void generateCover()}
+                   disabled={!product?.id || coverBusy}
+                   title={product?.id ? 'Gera uma capa fotográfica sem texto, ligada ao tema do produto, e põe-na como primeira imagem.' : 'Guarde o produto primeiro; depois pode gerar a capa aqui ou no botão de imagem da lista.'}
+                   className="inline-flex items-center gap-2 rounded-lg bg-orange-600 px-3 py-2 text-xs font-bold text-white hover:bg-orange-700 disabled:opacity-50"
+                 >
+                   {coverBusy ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />} Gerar capa com IA
+                 </button>
+                 {!product?.id && <span className="text-xs text-gray-500">Disponível depois de guardar o produto.</span>}
+                 {coverError && <span className="text-xs text-red-600">{coverError}</span>}
                </div>
 
                <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
@@ -618,7 +649,7 @@ export function ProductRegistrationStepper({ product, onSave, onClose }: Product
                     </div>
                     <div className="p-6 bg-white space-y-1">
                        <p className="text-[#1a0dab] text-xl hover:underline cursor-pointer truncate">{formData.title}</p>
-                       <p className="text-[#006621] text-sm flex items-center gap-1">https://umbulab.com/produtos/{formData.public_code} <ChevronRight size={10} /></p>
+                       <p className="text-[#006621] text-sm flex items-center gap-1">https://umbulab.com/{formData.public_code} <ChevronRight size={10} /></p>
                        <p className="text-[#4d5156] text-sm line-clamp-2">{formData.description || formData.subtitle}</p>
                     </div>
                   </div>
@@ -759,7 +790,7 @@ export function ProductRegistrationStepper({ product, onSave, onClose }: Product
              {currentStep < 6 ? (
                <button 
                 onClick={handleNext}
-                className="px-8 py-4 bg-gray-900 text-zinc-900 dark:text-white rounded-2xl font-bold hover:bg-green-600 transition-all flex items-center gap-2 shadow-lg shadow-gray-200 active:scale-95"
+                className="px-8 py-4 bg-gray-900 text-white rounded-2xl font-bold hover:bg-green-600 transition-all flex items-center gap-2 shadow-lg shadow-gray-200 active:scale-95"
                >
                  Próxima Etapa
                  <ChevronRight size={20} />
