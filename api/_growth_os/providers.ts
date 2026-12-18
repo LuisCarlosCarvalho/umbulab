@@ -58,6 +58,8 @@ export interface AgentLLMExecutionRequest {
   /** Pede ao Gemini resposta em JSON (generationConfig.responseMimeType). */
   response_json?: boolean;
   fetch_impl?: typeof fetch;
+  /** Tempo máximo desta chamada (ms). Respostas JSON longas precisam de mais do que o valor por defeito. */
+  timeout_ms?: number;
 }
 
 export interface AgentLLMExecutionResult {
@@ -375,6 +377,7 @@ async function invokeGeminiSingleAttempt(params: {
   enableGrounding: boolean;
   responseJson?: boolean;
   fetchImpl: typeof fetch;
+  timeoutMs?: number;
 }): Promise<SingleModelAttemptResult> {
   const circuit = getOrCreateCircuit('google_gemini', params.model);
   if (Date.now() < circuit.tripped_until_ms) {
@@ -420,7 +423,7 @@ async function invokeGeminiSingleAttempt(params: {
           'Content-Type': 'application/json',
           'x-goog-api-key': params.apiKey,
         },
-        signal: AbortSignal.timeout(HTTP_TIMEOUT_MS),
+        signal: AbortSignal.timeout(params.timeoutMs && params.timeoutMs > 0 ? params.timeoutMs : HTTP_TIMEOUT_MS),
         body: JSON.stringify(requestBody),
       }
     );
@@ -595,6 +598,7 @@ export async function executeAgentPrompt(
       enableGrounding: Boolean(req.enable_grounding),
       responseJson: Boolean(req.response_json),
       fetchImpl,
+      timeoutMs: req.timeout_ms,
     });
 
     if (primaryAttempt.ok) {
@@ -658,6 +662,7 @@ export async function executeAgentPrompt(
         enableGrounding: Boolean(req.enable_grounding),
       responseJson: Boolean(req.response_json),
         fetchImpl,
+        timeoutMs: req.timeout_ms,
       });
 
       const fbReason = `PRIMARY_TRANSIENT_FAILURE:${primaryAttempt.error_code || 'UNAVAILABLE'}`;

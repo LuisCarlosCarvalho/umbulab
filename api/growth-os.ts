@@ -197,11 +197,13 @@ async function runProjectJsonStep(
   opts: {
     mission_id: string;
     order: number;
-    spec: { agent_key: string; skill_key: string; title: string; system_prompt: string; user_prompt: string; max_tokens: number; temperature?: number };
+    spec: { agent_key: string; skill_key: string; title: string; system_prompt: string; user_prompt: string; max_tokens: number; temperature?: number; timeout_ms?: number };
     currency: string;
     cap_cents: number | null;
     spent_before_cents: () => number;
     shared_api_key: string | null;
+    /** Hora limite (ms) para terminar: o pedido inteiro tem de caber nos 60 s da Vercel. */
+    deadline_ms?: number;
   }
 ): Promise<{ parsed: Record<string, unknown>; cents: number; model: string }> {
   const { spec } = opts;
@@ -231,7 +233,7 @@ async function runProjectJsonStep(
   const OVERLOAD_MODELS = ['gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.6-flash'];
   const OVERLOAD_WAIT_MS = [1500, 4000, 7000];
   let modelChoice = 'gemini-3.5-flash-lite';
-  let lastFailure: 'none' | 'json' | 'overload' = 'none';
+  let lastFailure: 'none' | 'json' | 'overload' | 'timeout' = 'none';
   let overloadRetries = 0;
   let paidAttempts = 0;
   for (let attempt = 1; paidAttempts < 2 && !parsed; attempt++) {
@@ -240,7 +242,15 @@ async function runProjectJsonStep(
       await failTask();
       throw Object.assign(new Error(stop), { status: 402 });
     }
+    // Tempo que resta: sem margem para uma chamada útil, pára já com uma mensagem clara (em vez de a Vercel cortar).
+    const remaining = opts.deadline_ms ? opts.deadline_ms - Date.now() - 2500 : Infinity;
+    if (remaining < 6000) {
+      await failTask();
+      throw Object.assign(new Error(lastFailure === 'timeout' ? 'A IA da Google está lenta e não respondeu a tempo. Nada foi cobrado; tente de novo dentro de alguns minutos.' : 'Não houve tempo para concluir este passo da IA. Nada foi cobrado; tente de novo.'), { status: 503 });
+    }
+    const callTimeout = Math.min(spec.timeout_ms ?? 9000, remaining);
     const exec = await executeAgentPrompt({
+      timeout_ms: callTimeout,
       agent_key: spec.agent_key,
       skill_key: spec.skill_key,
       preferred_provider: 'google_gemini',
@@ -263,12 +273,14 @@ async function runProjectJsonStep(
     if (exec.execution_mode !== 'live_api') {
       // Sobrecarga momentânea da Google (HTTP 503/timeout): espera 4 s e tenta outra vez (sem custo, nada foi gerado).
       const transient = /503|high demand|timeout|indispon/i.test(`${exec.error_message} ${exec.error_code}`);
+      const timedOut = /timeout|aborted/i.test(`${exec.error_message} ${exec.error_code}`);
       if (transient && overloadRetries < OVERLOAD_MODELS.length) {
         resetProviderCircuitBreaker('google_gemini');
         modelChoice = OVERLOAD_MODELS[overloadRetries];
-        await new Promise((r) => setTimeout(r, OVERLOAD_WAIT_MS[overloadRetries]));
+        // Depois de um timeout não vale a pena esperar: a chamada já gastou o tempo.
+        if (!timedOut) await new Promise((r) => setTimeout(r, OVERLOAD_WAIT_MS[overloadRetries]));
         overloadRetries++;
-        lastFailure = 'overload';
+        lastFailure = timedOut ? 'timeout' : 'overload';
         continue;
       }
       await failTask();
@@ -276,7 +288,9 @@ async function runProjectJsonStep(
         new Error(
           exec.execution_mode === 'blocked'
             ? transient
-              ? 'A Google continua sobrecarregada (HTTP 503) depois de 4 tentativas com 2 modelos. Nada foi cobrado; tente de novo dentro de alguns minutos.'
+              ? lastFailure === 'timeout' || /timeout|aborted/i.test(`${exec.error_message} ${exec.error_code}`)
+                ? 'A IA da Google está lenta e não respondeu a tempo (4 tentativas). Nada foi cobrado; tente de novo dentro de alguns minutos.'
+                : 'A Google continua sobrecarregada (HTTP 503) depois de 4 tentativas com 2 modelos. Nada foi cobrado; tente de novo dentro de alguns minutos.'
               : `IA bloqueada: ${exec.error_message || exec.error_code}`
             : 'IA em modo de testes (sem chave Gemini válida no servidor).'
         ),
@@ -1759,15 +1773,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (mErr || !mission) return res.status(500).json({ ok: false, error: `PIECES_MISSION_FAILED: ${mErr?.message}` });
 
       let total = 0;
+      // O pedido inteiro tem de caber nos 60 s da Vercel.
+      const deadline = Date.now() + 55_000;
       const step = (order: number, spec: Parameters<typeof runProjectJsonStep>[1]['spec']) =>
-        runProjectJsonStep(supabase, { mission_id: mission.id, order, spec, currency, cap_cents: cap, spent_before_cents: () => spentBefore + total, shared_api_key: sharedApiKey }).then((r) => {
+        runProjectJsonStep(supabase, { mission_id: mission.id, order, spec, currency, cap_cents: cap, spent_before_cents: () => spentBefore + total, shared_api_key: sharedApiKey, deadline_ms: deadline }).then((r) => {
           total += r.cents;
           return r;
         });
       try {
-        const calendar = await step(1, calendarSpec(ctx));
+        // O calendário é a resposta mais longa; a prospeção não depende dele e corre ao mesmo tempo.
+        const [calendar, outreach] = await Promise.all([step(1, calendarSpec(ctx)), step(3, outreachSpec(ctx))]);
         const ads = await step(2, adsSpec(ctx, calendar.parsed));
-        const outreach = await step(3, outreachSpec(ctx));
         let items = normalizePieces(calendar.parsed, ads.parsed, outreach.parsed, ctx.previous_posts);
         if (!items.length) throw Object.assign(new Error('A IA não produziu peças utilizáveis.'), { status: 502 });
         const review = await step(4, piecesReviewSpec(ctx, items));
