@@ -1749,9 +1749,34 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const sharedApiKey = await vaultGeminiKey(supabase);
       const nowIso = new Date().toISOString();
       const year = new Date().getFullYear();
+      // Um lote que não terminou a tempo guarda os passos já feitos: o novo pedido continua dele em vez de pagar tudo de novo.
+      type PieceStepResult = { parsed: Record<string, unknown>; cents: number; model: string };
+      const resumeSince = new Date(Date.now() - 3 * 3600_000).toISOString();
+      const { data: unfinished } = await supabase
+        .from('ai_missions')
+        .select('id, code, metadata, spent_amount_cents')
+        .eq('metadata->>kind', 'project_pieces')
+        .eq('metadata->>project_id', proj.id)
+        .eq('status', 'failed')
+        .gte('created_at', resumeSince)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      const resumable =
+        unfinished && unfinished.metadata?.strategy_code === proj.metadata.strategy?.code && unfinished.metadata?.partial && Object.keys(unfinished.metadata.partial).length
+          ? unfinished
+          : null;
+      const partial: Record<string, PieceStepResult> = { ...((resumable?.metadata?.partial || {}) as Record<string, PieceStepResult>) };
       const { count } = await supabase.from('ai_missions').select('id', { count: 'exact', head: true }).like('code', `PCS-${year}-%`);
       const code = `PCS-${year}-${String((count || 0) + 1).padStart(3, '0')}`;
-      const { data: mission, error: mErr } = await supabase
+      const { data: mission, error: mErr } = resumable
+        ? await supabase
+            .from('ai_missions')
+            .update({ status: 'running', result_summary: 'A continuar a partir dos passos já feitos.', updated_at: nowIso })
+            .eq('id', resumable.id)
+            .select('id, code')
+            .single()
+        : await supabase
         .from('ai_missions')
         .insert({
           code,
@@ -1772,21 +1797,31 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         .single();
       if (mErr || !mission) return res.status(500).json({ ok: false, error: `PIECES_MISSION_FAILED: ${mErr?.message}` });
 
+      // Custo dos passos já feitos num pedido anterior (já registado no orçamento: não se volta a lançar).
+      const carried = Object.values(partial).reduce((sum, r) => sum + (r.cents || 0), 0);
       let total = 0;
       // O pedido inteiro tem de caber nos 60 s da Vercel.
       const deadline = Date.now() + 55_000;
-      const step = (order: number, spec: Parameters<typeof runProjectJsonStep>[1]['spec']) =>
-        runProjectJsonStep(supabase, { mission_id: mission.id, order, spec, currency, cap_cents: cap, spent_before_cents: () => spentBefore + total, shared_api_key: sharedApiKey, deadline_ms: deadline }).then((r) => {
-          total += r.cents;
-          return r;
-        });
+      const savePartial = () =>
+        supabase
+          .from('ai_missions')
+          .update({ metadata: { kind: 'project_pieces', project_id: proj.id, strategy_code: proj.metadata.strategy?.code, partial }, spent_amount_cents: carried + total, updated_at: new Date().toISOString() })
+          .eq('id', mission.id);
+      const step = async (order: number, key: string, spec: Parameters<typeof runProjectJsonStep>[1]['spec']): Promise<PieceStepResult> => {
+        if (partial[key]) return partial[key];
+        const r = await runProjectJsonStep(supabase, { mission_id: mission.id, order, spec, currency, cap_cents: cap, spent_before_cents: () => spentBefore + total, shared_api_key: sharedApiKey, deadline_ms: deadline });
+        total += r.cents;
+        partial[key] = r;
+        await savePartial();
+        return r;
+      };
       try {
         // O calendário é a resposta mais longa; a prospeção não depende dele e corre ao mesmo tempo.
-        const [calendar, outreach] = await Promise.all([step(1, calendarSpec(ctx)), step(3, outreachSpec(ctx))]);
-        const ads = await step(2, adsSpec(ctx, calendar.parsed));
+        const [calendar, outreach] = await Promise.all([step(1, 'calendar', calendarSpec(ctx)), step(3, 'outreach', outreachSpec(ctx))]);
+        const ads = await step(2, 'ads', adsSpec(ctx, calendar.parsed));
         let items = normalizePieces(calendar.parsed, ads.parsed, outreach.parsed, ctx.previous_posts);
         if (!items.length) throw Object.assign(new Error('A IA não produziu peças utilizáveis.'), { status: 502 });
-        const review = await step(4, piecesReviewSpec(ctx, items));
+        const review = await step(4, 'review', piecesReviewSpec(ctx, items));
         items = applyReview(items, review.parsed);
         const perAgent: Record<string, number> = { marketing_seo: calendar.cents, creative_director: ads.cents, b2b_prospector: outreach.cents, quality_auditor: review.cents };
         await supabase
@@ -1794,9 +1829,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           .update({
             status: 'waiting_approval',
             progress_percent: 100,
-            spent_amount_cents: total,
-            result_summary: `${items.length} peças geradas e revistas (custo ${(total / 100).toFixed(2)} ${currency}); a aguardar aprovação peça a peça.`,
-            metadata: { kind: 'project_pieces', project_id: proj.id, strategy_code: proj.metadata.strategy?.code, items, decisions: {}, cost_by_agent: perAgent, total_cents: total, generated_at: new Date().toISOString() },
+            spent_amount_cents: carried + total,
+            result_summary: `${items.length} peças geradas e revistas (custo ${((carried + total) / 100).toFixed(2)} ${currency}); a aguardar aprovação peça a peça.`,
+            metadata: { kind: 'project_pieces', project_id: proj.id, strategy_code: proj.metadata.strategy?.code, items, decisions: {}, cost_by_agent: perAgent, total_cents: carried + total, generated_at: new Date().toISOString() },
             updated_at: new Date().toISOString(),
           })
           .eq('id', mission.id);
@@ -1809,10 +1844,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           risk_level: 'medium',
           status: 'pending',
         });
-        return res.status(200).json({ ok: true, code: mission.code, pieces: items.length, cost_cents: total });
+        return res.status(200).json({ ok: true, code: mission.code, pieces: items.length, cost_cents: carried + total, resumed: Boolean(resumable) });
       } catch (err) {
-        await supabase.from('ai_missions').update({ status: 'failed', spent_amount_cents: total, result_summary: (err as Error).message.slice(0, 300), updated_at: new Date().toISOString() }).eq('id', mission.id);
-        return res.status((err as { status?: number }).status || 500).json({ ok: false, error: (err as Error).message, cost_cents: total });
+        const done = Object.keys(partial).length;
+        let message = (err as Error).message;
+        if (total > 0) message = message.replace(/ ?Nada foi cobrado;? ?/, ' ');
+        if (done) message = `${message.trim()} Ficaram guardados ${done} de 4 passos: clique outra vez em "Gerar peças" para terminar, sem pagar de novo o que já foi feito.`;
+        await supabase.from('ai_missions').update({ status: 'failed', spent_amount_cents: carried + total, result_summary: message.slice(0, 300), updated_at: new Date().toISOString() }).eq('id', mission.id);
+        return res.status((err as { status?: number }).status || 500).json({ ok: false, error: message, cost_cents: total, steps_saved: done });
       }
     }
 
