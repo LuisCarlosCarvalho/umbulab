@@ -625,7 +625,16 @@ const ArtPanel: React.FC<{
       let target: number | undefined;
       for (let i = 0; i < src.length; i++) {
         const o = i < overlay.length ? overlay[i] : { title: '', text: '' };
-        const dataUrl = await composeWithText(src[i], { title: o.title, text: o.text, index: i + 1, total: src.length, accent });
+        const dataUrl = await composeWithText(src[i], {
+          title: o.title,
+          text: o.text,
+          index: i + 1,
+          total: src.length,
+          accent,
+          // A logo da empresa do projeto; sem ela, a da UmbuLab (versão de texto branco).
+          logoUrl: brand?.logo_url || '/brand/umbulab-logo-dark.png',
+          logoBackdrop: brand?.logo_url ? 'light' : 'dark',
+        });
         const r = await uploadPieceArt(batchId, pieceId, dataUrl, 'text', index, target);
         target = r.chosen;
       }
@@ -808,7 +817,7 @@ const ArtPanel: React.FC<{
             Usar esta arte
           </button>
         )}
-        {v.source !== 'logo' && (
+        {v.source !== 'logo' && v.source !== 'text' && (
           <button
             type="button"
             disabled={disabled || !!working || full || !brand?.logo_url}
@@ -825,7 +834,7 @@ const ArtPanel: React.FC<{
             disabled={disabled || !!working || full}
             onClick={() => void applyText(idx)}
             className="inline-flex items-center gap-1 rounded-lg border border-umbu-primary px-3 py-1.5 text-xs font-bold text-umbu-primary disabled:opacity-50 dark:border-umbu-neon dark:text-umbu-neon"
-            title={carousel ? 'Escreve o título e o texto de cada slide por cima das imagens (nova versão). Depois pode aplicar a logo.' : 'Escreve o gancho do post por cima da imagem (nova versão). Depois pode aplicar a logo.'}
+            title={carousel ? 'Escreve o título e o texto de cada slide por cima das imagens, com a logo no canto (nova versão).' : 'Escreve o gancho do post por cima da imagem, com a logo no canto (nova versão).'}
           >
             {working === 'text' ? <Loader2 size={12} className="animate-spin" /> : <Type size={12} />} Escrever textos na imagem
           </button>

@@ -108,6 +108,10 @@ export interface SlideText {
   total?: number;
   /** Cor de destaque da marca (hex). */
   accent?: string;
+  /** Logo a pôr no canto superior esquerdo, sobre uma pastilha que garante contraste. */
+  logoUrl?: string;
+  /** Pastilha clara (logo de texto escuro) ou escura (logo de texto branco). */
+  logoBackdrop?: 'light' | 'dark';
 }
 
 /**
@@ -163,6 +167,22 @@ export async function composeWithText(imageUrl: string, slide: SlideText): Promi
         ctx.fillText(l, pad, y);
         y += textSize * 1.35;
       }
+    }
+  }
+  if (slide.logoUrl) {
+    const logo = await loadImage(slide.logoUrl).catch(() => null);
+    if (logo) {
+      ctx.shadowBlur = 0;
+      const lw = Math.round(W * 0.26);
+      const lh = Math.round((logo.naturalHeight / logo.naturalWidth) * lw);
+      const px = Math.round(W * 0.022);
+      const x = pad * 0.7;
+      const y = pad * 0.7;
+      ctx.fillStyle = slide.logoBackdrop === 'light' ? 'rgba(255,255,255,0.85)' : 'rgba(0,0,0,0.5)';
+      ctx.beginPath();
+      ctx.roundRect(x, y, lw + px * 2, lh + px * 2, Math.round(W * 0.02));
+      ctx.fill();
+      ctx.drawImage(logo, x + px, y + px, lw, lh);
     }
   }
   if (slide.index && slide.total && slide.total > 1) {
