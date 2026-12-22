@@ -78,3 +78,109 @@ export async function composeWithLogo(imageUrl: string, logoUrl: string, positio
   ctx.drawImage(logo, x, y, lw, lh);
   return c.toDataURL('image/jpeg', 0.92);
 }
+
+function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number, maxLines: number): string[] {
+  const words = text.replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
+  const lines: string[] = [];
+  let line = '';
+  for (const w of words) {
+    const next = line ? `${line} ${w}` : w;
+    if (ctx.measureText(next).width <= maxWidth || !line) line = next;
+    else {
+      lines.push(line);
+      line = w;
+    }
+  }
+  if (line) lines.push(line);
+  if (lines.length > maxLines) {
+    const cut = lines.slice(0, maxLines);
+    cut[maxLines - 1] = cut[maxLines - 1].replace(/[\s,.;:!?-]*$/, '') + '…';
+    return cut;
+  }
+  return lines;
+}
+
+export interface SlideText {
+  title: string;
+  text?: string;
+  /** Posição no carrossel (1, 2…) e total, para o indicador "1/5". */
+  index?: number;
+  total?: number;
+  /** Cor de destaque da marca (hex). */
+  accent?: string;
+}
+
+/**
+ * Escreve o título (e o texto curto) do slide sobre a arte: faixa escura em degradê em baixo,
+ * título em negrito branco, barra de destaque na cor da marca e indicador "1/5" no canto.
+ * Tudo no navegador; devolve um JPEG pronto a publicar.
+ */
+export async function composeWithText(imageUrl: string, slide: SlideText): Promise<string> {
+  const img = await loadImage(imageUrl);
+  const W = img.naturalWidth;
+  const H = img.naturalHeight;
+  const { c, ctx } = canvasFor(W, H);
+  ctx.drawImage(img, 0, 0, W, H);
+  if (document.fonts?.load) await document.fonts.load(`800 ${Math.round(W * 0.06)}px Poppins`).catch(() => undefined);
+  const font = "Poppins, 'Plus Jakarta Sans', system-ui, sans-serif";
+  const pad = Math.round(W * 0.07);
+  const maxW = W - pad * 2;
+  const titleSize = Math.round(W * 0.066);
+  const textSize = Math.round(W * 0.036);
+  ctx.font = `800 ${titleSize}px ${font}`;
+  const titleLines = slide.title.trim() ? wrapLines(ctx, slide.title, maxW, 3) : [];
+  ctx.font = `500 ${textSize}px ${font}`;
+  const textLines = titleLines.length && slide.text ? wrapLines(ctx, slide.text, maxW, 3) : [];
+  const titleH = titleLines.length * titleSize * 1.15;
+  const textH = textLines.length ? textLines.length * textSize * 1.35 + textSize * 0.6 : 0;
+  const block = titleH + textH + pad * 0.35;
+  const top = H - pad - block;
+  if (titleLines.length) {
+    const g = ctx.createLinearGradient(0, Math.max(0, top - H * 0.22), 0, H);
+    g.addColorStop(0, 'rgba(0,0,0,0)');
+    g.addColorStop(0.35, 'rgba(0,0,0,0.55)');
+    g.addColorStop(1, 'rgba(0,0,0,0.88)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, Math.max(0, top - H * 0.22), W, H);
+    const accent = /^#[0-9a-f]{6}$/i.test(slide.accent || '') ? (slide.accent as string) : '#22c55e';
+    ctx.fillStyle = accent;
+    ctx.fillRect(pad, top - Math.round(W * 0.012), Math.round(W * 0.12), Math.max(4, Math.round(W * 0.008)));
+    ctx.textBaseline = 'top';
+    ctx.shadowColor = 'rgba(0,0,0,0.45)';
+    ctx.shadowBlur = Math.round(W * 0.01);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `800 ${titleSize}px ${font}`;
+    let y = top + pad * 0.25;
+    for (const l of titleLines) {
+      ctx.fillText(l, pad, y);
+      y += titleSize * 1.15;
+    }
+    if (textLines.length) {
+      y += textSize * 0.6;
+      ctx.font = `500 ${textSize}px ${font}`;
+      ctx.fillStyle = 'rgba(255,255,255,0.92)';
+      for (const l of textLines) {
+        ctx.fillText(l, pad, y);
+        y += textSize * 1.35;
+      }
+    }
+  }
+  if (slide.index && slide.total && slide.total > 1) {
+    ctx.shadowBlur = 0;
+    const label = `${slide.index}/${slide.total}`;
+    const s = Math.round(W * 0.03);
+    ctx.font = `700 ${s}px ${font}`;
+    const lw = ctx.measureText(label).width + s * 1.2;
+    const lh = s * 1.8;
+    const x = W - pad - lw;
+    const yy = pad * 0.7;
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    ctx.beginPath();
+    ctx.roundRect(x, yy, lw, lh, lh / 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, x + s * 0.6, yy + lh / 2);
+  }
+  return c.toDataURL('image/jpeg', 0.92);
+}

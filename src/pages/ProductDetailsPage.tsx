@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { supabase, MarketingProduct } from '../lib/supabase';
-import { ExternalLink, ArrowLeft, ShoppingCart, AlertTriangle } from 'lucide-react';
+import { ExternalLink, ArrowLeft, ShoppingCart, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { ProductVideo } from '../components/ProductVideo';
 import { ProductGallery } from '../components/ProductGallery';
 
@@ -108,6 +108,15 @@ export function ProductDetailsPage() {
     );
   }
 
+  const benefits = (product.copy_metadata?.benefits || []).filter(Boolean).slice(0, 8);
+  const faq = (product.copy_metadata?.faq || []).filter((q) => q?.question && q?.answer).slice(0, 8);
+  const affiliate = product.technical_attributes?.affiliate as { platform?: string; disclosure?: boolean } | undefined;
+  // Ficha técnica: só os campos simples e úteis ao visitante (sem dados internos).
+  const specs = Object.entries(product.technical_attributes || {}).filter(
+    ([k, v]) => !['affiliate', 'ean', 'model', 'preco_na_fonte'].includes(k) && v != null && v !== '' && typeof v !== 'object',
+  );
+  const cleanTitle = product.title.replace(/\s*[|–-]\s*UmbuLab\s*$/i, '');
+
   return (
     <main className="flex-grow pt-24 pb-12 px-4 sm:px-6 lg:px-8">
       <div className="max-w-7xl mx-auto">
@@ -120,8 +129,8 @@ export function ProductDetailsPage() {
         </Link>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-start">
-          {/* Image Section */}
-          <div className="w-full space-y-6">
+          {/* Image Section: no telemóvel fica depois do título, para o título aparecer logo */}
+          <div className="order-2 w-full space-y-6 lg:order-1 lg:sticky lg:top-24">
             {(product.video_urls || []).slice(0, 1).map((v) => (
               <ProductVideo key={v} url={v} title={product.title} />
             ))}
@@ -140,15 +149,15 @@ export function ProductDetailsPage() {
           </div>
 
           {/* Content Section */}
-          <div className="space-y-8">
+          <div className="order-1 space-y-8 lg:order-2">
             <div>
               <span className="inline-block px-4 py-1.5 bg-blue-100 text-blue-800 font-semibold rounded-full text-sm mb-4">
                 {product.subtitle || 'Oferta Especial'}
               </span>
-              <h1 className="text-4xl sm:text-5xl font-bold text-gray-900 leading-tight mb-6">
-                {product.title}
+              <h1 className="text-3xl sm:text-5xl font-bold text-gray-900 dark:text-white leading-tight mb-6">
+                {cleanTitle}
               </h1>
-              <div className="prose prose-lg text-gray-600 max-w-none">
+              <div className="prose prose-lg text-gray-600 dark:text-gray-300 max-w-none">
                 <p className="whitespace-pre-wrap">{product.description}</p>
               </div>
             </div>
@@ -159,7 +168,7 @@ export function ProductDetailsPage() {
                   href={product.cta_url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex-1 bg-blue-600 text-zinc-900 dark:text-white text-center px-8 py-4 rounded-xl font-bold text-lg hover:bg-blue-700 transition-all shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 flex items-center justify-center gap-2"
+                  className="flex-1 bg-blue-600 text-white text-center px-8 py-4 rounded-xl font-bold text-lg hover:bg-blue-700 transition-all shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 flex items-center justify-center gap-2"
                 >
                   {product.cta_label || 'Comprar Agora'}
                   <ExternalLink size={20} />
@@ -167,9 +176,53 @@ export function ProductDetailsPage() {
               )}
             </div>
             
-            <div className="bg-gray-50 rounded-xl p-6 border border-gray-100">
-              <p className="text-sm text-gray-500 text-center">
-                Pagamento seguro • Acesso imediato • Suporte dedicado
+            {benefits.length > 0 && (
+              <div>
+                <h2 className="mb-3 text-lg font-bold text-gray-900 dark:text-white">O que inclui</h2>
+                <ul className="space-y-2">
+                  {benefits.map((b) => (
+                    <li key={b} className="flex items-start gap-2 text-gray-700 dark:text-gray-300">
+                      <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-emerald-600" />
+                      <span>{b}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {specs.length > 0 && (
+              <div>
+                <h2 className="mb-3 text-lg font-bold text-gray-900 dark:text-white">Ficha técnica</h2>
+                <dl className="divide-y divide-gray-100 rounded-xl border border-gray-100 dark:divide-zinc-800 dark:border-zinc-800">
+                  {specs.map(([k, v]) => (
+                    <div key={k} className="flex justify-between gap-4 px-4 py-2.5 text-sm">
+                      <dt className="font-medium text-gray-500 dark:text-gray-400">{k.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase())}</dt>
+                      <dd className="text-right text-gray-900 dark:text-gray-100">{String(v)}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            )}
+
+            {faq.length > 0 && (
+              <div>
+                <h2 className="mb-3 text-lg font-bold text-gray-900 dark:text-white">Perguntas frequentes</h2>
+                <div className="space-y-2">
+                  {faq.map((q) => (
+                    <details key={q.question} className="group rounded-xl border border-gray-100 px-4 py-3 dark:border-zinc-800">
+                      <summary className="cursor-pointer list-none font-semibold text-gray-900 dark:text-white">{q.question}</summary>
+                      <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">{q.answer}</p>
+                    </details>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="bg-gray-50 rounded-xl p-6 border border-gray-100 dark:bg-zinc-900 dark:border-zinc-800">
+              <p className="text-sm text-gray-500 dark:text-gray-400 text-center">
+                {affiliate
+                  ? `Compra, pagamento e acesso feitos na ${affiliate.platform || 'plataforma do produtor'}. Este é um link de afiliado: se comprar por ele, a UmbuLab pode receber uma comissão, sem custo extra.`
+                  : 'Pagamento seguro • Acesso imediato'}
               </p>
             </div>
           </div>

@@ -162,7 +162,7 @@ export interface PieceBatch {
 }
 
 export interface PieceArt {
-  versions: Array<{ url: string; description: string; prompt: string; prompt_cost_cents: number; at: string; source?: 'ai' | 'upload' | 'logo'; slides?: Array<{ url: string; description?: string }> }>;
+  versions: Array<{ url: string; description: string; prompt: string; prompt_cost_cents: number; at: string; source?: 'ai' | 'upload' | 'logo' | 'text'; slides?: Array<{ url: string; description?: string }> }>;
   chosen: number | null;
 }
 
@@ -193,7 +193,7 @@ export async function saveBrand(
 
 /** Envia uma arte do admin (imagem própria ou arte com a logo aplicada). Fica escolhida automaticamente. */
 /** appendTo: junta a imagem como slide seguinte de um carrossel enviado pelo admin (ou com a logo). */
-export async function uploadPieceArt(batchId: string, pieceId: string, imageBase64: string, source: 'upload' | 'logo', baseIndex?: number, appendTo?: number) {
+export async function uploadPieceArt(batchId: string, pieceId: string, imageBase64: string, source: 'upload' | 'logo' | 'text', baseIndex?: number, appendTo?: number) {
   return callGrowthOsApi<{ url: string; versions: number; chosen: number; slides?: number }>('project_piece_art_upload', {
     method: 'POST',
     body: { batch_id: batchId, piece_id: pieceId, image_base64: imageBase64, source, base_index: baseIndex, append_to: appendTo },
@@ -212,6 +212,11 @@ export async function choosePieceArt(batchId: string, pieceId: string, index: nu
 
 export async function generateProjectPieces(projectId: string) {
   return callGrowthOsApi<{ code: string; pieces: number; cost_cents: number }>('project_pieces_generate', { method: 'POST', body: { project_id: projectId } });
+}
+
+/** Edita o texto de um post (gancho, texto, chamada, hashtags, slides) antes de publicar. Sem IA, sem custo. */
+export async function editPiece(batchId: string, pieceId: string, edit: { gancho?: string; body: string; cta?: string; hashtags?: string; slides?: Array<{ titulo: string; texto: string }> }) {
+  return callGrowthOsApi<{ piece: unknown }>('project_piece_edit', { method: 'POST', body: { batch_id: batchId, piece_id: pieceId, ...edit } });
 }
 
 export async function decidePiece(batchId: string, pieceId: string | '*', decision: 'approved' | 'rejected') {

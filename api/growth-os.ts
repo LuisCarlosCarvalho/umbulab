@@ -728,6 +728,51 @@ async function verifyAdminOrWorkerAuth(req: VercelRequest): Promise<{
 
 // Pesquisas em bases de dados públicas (geocodificação + Overpass) podem demorar 20–45 s:
 // sem isto a Vercel termina a função antes de a pesquisa acabar.
+/**
+ * Factos verificados do assunto de um projeto (empresa ou produto), para a estratégia e as peças.
+ * Num produto de afiliado junta os dados da página pública (preço, garantia, benefícios, ficha técnica).
+ */
+async function projectSubjectFacts(supabase: any, opportunityId: string | null | undefined): Promise<{ facts: string[]; affiliate: boolean }> {
+  const facts: string[] = [];
+  if (!opportunityId) return { facts, affiliate: false };
+  const { data: opp } = await supabase.from('ai_opportunities').select('title, raw_signals').eq('id', opportunityId).maybeSingle();
+  const s = (opp?.raw_signals || {}) as Record<string, any>;
+  if (s.kind === 'b2b_company') {
+    facts.push(`Empresa: ${s.name} (${s.category || 'setor a confirmar'}), ${s.city || ''} ${s.country || ''}`.trim());
+    facts.push(`Presença web: ${s.website_kind === 'own' ? `site próprio ${s.website}` : s.website ? `só ${s.website} (não é site próprio)` : 'sem website identificado'}`);
+    if (s.diagnostic_report?.headline) facts.push(`Diagnóstico: ${s.diagnostic_report.headline}`);
+    for (const f of (s.diagnostic_report?.findings || []).slice(0, 5)) facts.push(`Constatação: ${f.text}`);
+    return { facts, affiliate: false };
+  }
+  if (s.kind !== 'commerce_product') return { facts, affiliate: false };
+  const affiliate = /affiliate/.test(String(s.model || '')) || Boolean(s.affiliate_code);
+  facts.push(`Produto: ${opp?.title}${s.platform ? ` (na ${s.platform})` : ''}`);
+  const price = s.sale_price ?? s.price;
+  if (price != null) facts.push(`Preço: ${price} ${s.currency || ''}`.trim());
+  if (s.scoring?.economics?.margin_pct != null) facts.push(`Margem estimada: ${s.scoring.economics.margin_pct}%`);
+  if (affiliate) {
+    const { data: page } = await supabase
+      .from('marketing_products')
+      .select('title, subtitle, copy_metadata, technical_attributes')
+      .eq('technical_attributes->affiliate->>opportunity_id', opportunityId)
+      .order('updated_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (page) {
+      const cm = (page.copy_metadata || {}) as Record<string, any>;
+      const ta = (page.technical_attributes || {}) as Record<string, any>;
+      if (page.subtitle) facts.push(`Resumo: ${String(page.subtitle).slice(0, 200)}`);
+      for (const b of (Array.isArray(cm.benefits) ? cm.benefits : []).slice(0, 6)) facts.push(`Benefício: ${String(b).slice(0, 160)}`);
+      for (const [k, v] of Object.entries(ta)) {
+        if (['affiliate', 'ean', 'model'].includes(k) || typeof v === 'object' || v == null || v === '') continue;
+        facts.push(`${k}: ${String(v).slice(0, 120)}`);
+      }
+      for (const q of (Array.isArray(cm.faq) ? cm.faq : []).slice(0, 4)) if (q?.question && q?.answer) facts.push(`FAQ: ${String(q.question).slice(0, 120)} → ${String(q.answer).slice(0, 160)}`);
+    }
+  }
+  return { facts, affiliate };
+}
+
 export const config = { maxDuration: 60 };
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -1489,21 +1534,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }
       }
 
-      const subjectFacts: string[] = [];
-      if (proj.metadata?.subject?.opportunity_id) {
-        const { data: opp } = await supabase.from('ai_opportunities').select('title, raw_signals').eq('id', proj.metadata.subject.opportunity_id).maybeSingle();
-        const s = (opp?.raw_signals || {}) as Record<string, any>;
-        if (s.kind === 'b2b_company') {
-          subjectFacts.push(`Empresa: ${s.name} (${s.category || 'setor a confirmar'}), ${s.city || ''} ${s.country || ''}`.trim());
-          subjectFacts.push(`Presença web: ${s.website_kind === 'own' ? `site próprio ${s.website}` : s.website ? `só ${s.website} (não é site próprio)` : 'sem website identificado'}`);
-          if (s.diagnostic_report?.headline) subjectFacts.push(`Diagnóstico: ${s.diagnostic_report.headline}`);
-          for (const f of (s.diagnostic_report?.findings || []).slice(0, 5)) subjectFacts.push(`Constatação: ${f.text}`);
-        } else if (s.kind === 'commerce_product') {
-          subjectFacts.push(`Produto: ${opp?.title}`);
-          if (s.price != null) subjectFacts.push(`Preço: ${s.price} ${s.currency || ''}`);
-          if (s.scoring?.economics?.margin_pct != null) subjectFacts.push(`Margem estimada: ${s.scoring.economics.margin_pct}%`);
-        }
-      }
+      const subjectInfo = await projectSubjectFacts(supabase, proj.metadata?.subject?.opportunity_id);
+      const subjectFacts: string[] = subjectInfo.affiliate
+        ? [...subjectInfo.facts, 'Este é um produto de AFILIADO: a UmbuLab recomenda-o e ganha comissão; não é o vendedor nem dá o suporte. Usa o preço e a garantia acima quando existirem; só escreve "a confirmar" se não estiverem aqui.']
+        : subjectInfo.facts;
       const ctx = {
         project_name: String(proj.title),
         market: (currency === 'BRL' ? 'BR' : 'PT') as 'PT' | 'BR',
@@ -1731,6 +1765,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         channels: (proj.metadata.plan?.channels || []) as string[],
         previous_posts: [] as string[],
         week_start: 1,
+        ...(await (async () => {
+          const info = await projectSubjectFacts(supabase, proj.metadata?.subject?.opportunity_id);
+          return { subject_facts: info.facts, affiliate: info.affiliate };
+        })()),
       };
       // Lotes anteriores do projeto: os ganchos já usados não se repetem e as semanas continuam a numeração.
       const { data: prevBatches } = await supabase
@@ -1856,6 +1894,46 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     // Aprovação peça a peça (não publica nem envia). Peças aprovadas entram na memória do projeto.
+    // Edição humana do texto de um post antes de publicar (gancho, texto, chamada, hashtags e slides).
+    // Não chama a IA nem tem custo; fica registado quem editou. Um post já publicado não se edita.
+    if (action === 'project_piece_edit' && req.method === 'POST') {
+      const supabase = getServiceSupabase();
+      if (!supabase) return res.status(503).json({ ok: false, error: 'Supabase service_role não configurado.' });
+      const { data: batch } = await supabase.from('ai_missions').select('id, metadata').eq('id', String(body.batch_id || '')).maybeSingle();
+      if (!batch || batch.metadata?.kind !== 'project_pieces') return res.status(404).json({ ok: false, error: 'Lote de peças não encontrado.' });
+      const items = [...((batch.metadata.items || []) as Array<Record<string, any>>)];
+      const idx = items.findIndex((p) => p.id === String(body.piece_id || ''));
+      if (idx < 0) return res.status(404).json({ ok: false, error: 'Peça não encontrada.' });
+      const piece = items[idx];
+      if (piece.type !== 'post') return res.status(409).json({ ok: false, error: 'Só os posts do calendário se editam aqui.' });
+      if (((batch.metadata.publications || {})[piece.id] || []).length) return res.status(409).json({ ok: false, error: 'Este post já foi publicado: não se edita. Copie-o e crie um novo, se precisar.' });
+      const clean = (v: unknown, max: number) => String(v ?? '').replace(/\r\n/g, '\n').trim().slice(0, max);
+      const text = clean(body.body, 2000);
+      if (text.length < 10) return res.status(400).json({ ok: false, error: 'O texto do post está vazio ou é demasiado curto.' });
+      const details = { ...(piece.details || {}) } as Record<string, unknown>;
+      if (body.gancho !== undefined) details.gancho = clean(body.gancho, 220);
+      if (body.cta !== undefined) details.cta = clean(body.cta, 200);
+      if (body.hashtags !== undefined) {
+        const tags = String(body.hashtags || '')
+          .split(/[\s,]+/)
+          .map((t) => t.replace(/^#*/, '').replace(/[^\p{L}\p{N}_]/gu, ''))
+          .filter(Boolean)
+          .slice(0, 15)
+          .map((t) => `#${t}`);
+        details.hashtags = tags;
+      }
+      if (Array.isArray(body.slides)) {
+        details.slides = (body.slides as Array<{ titulo?: unknown; texto?: unknown }>)
+          .slice(0, CAROUSEL_MAX_SLIDES)
+          .map((sl) => ({ titulo: clean(sl?.titulo, 90), texto: clean(sl?.texto, 160) }))
+          .filter((sl) => sl.titulo);
+      }
+      const nowIso = new Date().toISOString();
+      items[idx] = { ...piece, body: text, details, edited_at: nowIso, edited_by: auth.email || auth.userId || 'admin' };
+      await supabase.from('ai_missions').update({ metadata: { ...batch.metadata, items }, updated_at: nowIso }).eq('id', batch.id);
+      return res.status(200).json({ ok: true, piece: items[idx] });
+    }
+
     if (action === 'project_piece_decide' && req.method === 'POST') {
       const supabase = getServiceSupabase();
       if (!supabase) return res.status(503).json({ ok: false, error: 'Supabase service_role não configurado.' });
@@ -2090,7 +2168,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!piece) return res.status(404).json({ ok: false, error: 'Peça não encontrada.' });
       if (piece.type !== 'post') return res.status(409).json({ ok: false, error: 'Só os posts do calendário têm arte.' });
       if (batch.metadata.decisions?.[piece.id]?.decision !== 'approved') return res.status(409).json({ ok: false, error: 'Aprove o texto do post antes de juntar a arte.' });
-      const source = body.source === 'logo' ? 'logo' : 'upload';
+      const source = body.source === 'logo' ? 'logo' : body.source === 'text' ? 'text' : 'upload';
       let img: ReturnType<typeof decodeImagePayload>;
       try {
         img = decodeImagePayload(String(body.image_base64 || ''), 3 * 1024 * 1024);
@@ -2107,7 +2185,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       type Slide = { url: string; path?: string; description?: string };
       let currentSlides: Slide[] = [];
       if (appendTo !== null) {
-        if (!appendTarget || (appendTarget.source !== 'upload' && appendTarget.source !== 'logo'))
+        if (!appendTarget || (appendTarget.source !== 'upload' && appendTarget.source !== 'logo' && appendTarget.source !== 'text'))
           return res.status(409).json({ ok: false, error: 'Só se juntam imagens a um carrossel enviado por si ou com a logo.' });
         currentSlides = Array.isArray(appendTarget.slides) && appendTarget.slides.length ? (appendTarget.slides as Slide[]) : [{ url: String(appendTarget.url), path: String(appendTarget.path || '') }];
         if (currentSlides.length >= CAROUSEL_MAX_SLIDES) return res.status(409).json({ ok: false, error: `Um carrossel tem no máximo ${CAROUSEL_MAX_SLIDES} imagens.` });
@@ -2122,8 +2200,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         url,
         path,
         prompt: '',
-        description: source === 'logo' ? `Versão ${(baseIdx ?? 0) + 1} com a logo da empresa.` : String(body.description || 'Imagem enviada pelo administrador.').slice(0, 200),
-        model: source === 'logo' ? 'logo_overlay' : 'admin_upload',
+        description:
+          source === 'logo'
+            ? `Versão ${(baseIdx ?? 0) + 1} com a logo da empresa.`
+            : source === 'text'
+              ? `Versão ${(baseIdx ?? 0) + 1} com os textos escritos na imagem.`
+              : String(body.description || 'Imagem enviada pelo administrador.').slice(0, 200),
+        model: source === 'logo' ? 'logo_overlay' : source === 'text' ? 'text_overlay' : 'admin_upload',
         source,
         prompt_cost_cents: 0,
         at: nowIso,
@@ -2131,7 +2214,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       };
       if (appendTo !== null && appendTarget) {
         const slides = [...currentSlides, { url, path, description: '' }];
-        const versionsA = entry.versions.map((x, i) => (i === appendTo ? { ...x, slides, description: `Carrossel com ${slides.length} imagens${source === 'logo' ? ' com a logo da empresa' : ''}.` } : x));
+        const versionsA = entry.versions.map((x, i) => (i === appendTo ? { ...x, slides, description: `Carrossel com ${slides.length} imagens${source === 'logo' ? ' com a logo da empresa' : source === 'text' ? ' com os textos escritos' : ''}.` } : x));
         art[piece.id] = { versions: versionsA, chosen: appendTo };
         await supabase.from('ai_missions').update({ metadata: { ...meta, art }, updated_at: nowIso }).eq('id', batch.id);
         return res.status(200).json({ ok: true, url, versions: versionsA.length, chosen: appendTo, slides: slides.length });

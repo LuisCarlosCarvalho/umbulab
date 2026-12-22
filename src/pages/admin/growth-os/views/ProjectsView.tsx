@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   Sparkles,
   Stamp,
+  Type,
   Unlink,
   Upload,
   Wallet,
@@ -42,12 +43,14 @@ import {
   type MetaStatus,
   saveBrand,
   uploadPieceArt,
+  editPiece,
   type BrandKit,
   type PieceArt,
   type PieceItem,
   type ProjectRecord,
 } from '../services/projectsRuntime';
-import { composeWithLogo, fileToJpegDataUrl, logoFileToPngDataUrl } from '../services/imageTools';
+import { HelpTip } from '../../../../components/ui/HelpTip';
+import { composeWithLogo, composeWithText, fileToJpegDataUrl, logoFileToPngDataUrl } from '../services/imageTools';
 import { GenerateCampaignForm } from '../components/GenerateCampaignForm';
 import { showToast } from '../../../../components/ui/Toast';
 
@@ -532,12 +535,24 @@ const PIECE_GROUPS: Array<{ type: PieceItem['type'][]; label: string; agent: str
 ];
 
 /** Arte do post: criar com IA, enviar a sua própria imagem, aplicar a logo, ver e escolher a que vai ser publicada. */
-const ArtPanel: React.FC<{ batchId: string; pieceId: string; art?: PieceArt; brand?: BrandKit; currency: string; disabled: boolean; carousel?: boolean; onChanged: () => void }> = ({
+const ArtPanel: React.FC<{
+  batchId: string;
+  pieceId: string;
+  art?: PieceArt;
+  brand?: BrandKit;
+  currency: string;
+  disabled: boolean;
+  carousel?: boolean;
+  /** Textos a escrever sobre a imagem: um por slide (ou o gancho, num post de imagem única). */
+  overlay?: Array<{ title: string; text?: string }>;
+  onChanged: () => void;
+}> = ({
   batchId,
   pieceId,
   art,
   brand,
   currency,
+  overlay = [],
   disabled,
   carousel = false,
   onChanged,
@@ -546,7 +561,7 @@ const ArtPanel: React.FC<{ batchId: string; pieceId: string; art?: PieceArt; bra
   const [view, setView] = useState<number>(art?.chosen ?? versions.length - 1);
   const [slide, setSlide] = useState(0);
   useEffect(() => setSlide(0), [view]);
-  const [working, setWorking] = useState<null | 'ai' | 'upload' | 'logo' | 'choose'>(null);
+  const [working, setWorking] = useState<null | 'ai' | 'upload' | 'logo' | 'text' | 'choose'>(null);
   const [feedback, setFeedback] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -555,7 +570,7 @@ const ArtPanel: React.FC<{ batchId: string; pieceId: string; art?: PieceArt; bra
   const aiCount = versions.filter((x) => !x.source || x.source === 'ai').length;
   const full = versions.length >= 12;
 
-  const run = async (kind: 'ai' | 'upload' | 'logo' | 'choose', fn: () => Promise<void>) => {
+  const run = async (kind: 'ai' | 'upload' | 'logo' | 'text' | 'choose', fn: () => Promise<void>) => {
     setWorking(kind);
     try {
       await fn();
@@ -600,6 +615,21 @@ const ArtPanel: React.FC<{ batchId: string; pieceId: string; art?: PieceArt; bra
         target = r.chosen;
       }
       showToast(src.length > 1 ? `Logo aplicada nas ${src.length} imagens do carrossel. A nova versão ficou escolhida.` : 'Logo aplicada. A nova versão ficou escolhida para publicar.', 'success');
+    });
+  // Escreve o título de cada slide (e o texto curto) sobre a imagem, no navegador. Cria uma versão nova e escolhe-a.
+  const applyText = (index: number) =>
+    run('text', async () => {
+      if (!overlay.length) throw new Error('Este post não tem textos para escrever na imagem.');
+      const src = versions[index].slides?.length ? versions[index].slides!.map((x) => x.url) : [versions[index].url];
+      const accent = brand?.colors?.find((c) => /^#[0-9a-f]{6}$/i.test(c));
+      let target: number | undefined;
+      for (let i = 0; i < src.length; i++) {
+        const o = i < overlay.length ? overlay[i] : { title: '', text: '' };
+        const dataUrl = await composeWithText(src[i], { title: o.title, text: o.text, index: i + 1, total: src.length, accent });
+        const r = await uploadPieceArt(batchId, pieceId, dataUrl, 'text', index, target);
+        target = r.chosen;
+      }
+      showToast(src.length > 1 ? `Textos escritos nas ${src.length} imagens do carrossel. A nova versão ficou escolhida.` : 'Texto escrito na imagem. A nova versão ficou escolhida para publicar.', 'success');
     });
   const choose = (index: number | null) => run('choose', () => choosePieceArt(batchId, pieceId, index).then(() => undefined));
   const remove = (index: number, slideIndex?: number) => {
@@ -789,6 +819,17 @@ const ArtPanel: React.FC<{ batchId: string; pieceId: string; art?: PieceArt; bra
             <Stamp size={12} /> Aplicar logo
           </button>
         )}
+        {v.source !== 'text' && v.source !== 'logo' && overlay.length > 0 && (
+          <button
+            type="button"
+            disabled={disabled || !!working || full}
+            onClick={() => void applyText(idx)}
+            className="inline-flex items-center gap-1 rounded-lg border border-umbu-primary px-3 py-1.5 text-xs font-bold text-umbu-primary disabled:opacity-50 dark:border-umbu-neon dark:text-umbu-neon"
+            title={carousel ? 'Escreve o título e o texto de cada slide por cima das imagens (nova versão). Depois pode aplicar a logo.' : 'Escreve o gancho do post por cima da imagem (nova versão). Depois pode aplicar a logo.'}
+          >
+            {working === 'text' ? <Loader2 size={12} className="animate-spin" /> : <Type size={12} />} Escrever textos na imagem
+          </button>
+        )}
         {uploadButton}
       </div>
       <div className="flex flex-wrap gap-1.5">
@@ -963,6 +1004,97 @@ const BrandPanel: React.FC<{ project: ProjectRecord; onChanged: () => void }> = 
   );
 };
 
+/** Editor do texto de um post: o admin corrige o que a IA escreveu antes de aprovar ou publicar. */
+const PieceEditor: React.FC<{ batchId: string; piece: PieceItem; onClose: () => void; onSaved: () => void }> = ({ batchId, piece, onClose, onSaved }) => {
+  const d = piece.details as Record<string, unknown>;
+  const [gancho, setGancho] = useState(typeof d.gancho === 'string' ? d.gancho : '');
+  const [body, setBody] = useState(piece.body);
+  const [cta, setCta] = useState(typeof d.cta === 'string' ? d.cta : '');
+  const [tags, setTags] = useState(Array.isArray(d.hashtags) ? (d.hashtags as string[]).join(' ') : '');
+  const [slides, setSlides] = useState<Array<{ titulo: string; texto: string }>>(
+    Array.isArray(d.slides) ? (d.slides as Array<{ titulo?: string; texto?: string }>).map((x) => ({ titulo: String(x.titulo || ''), texto: String(x.texto || '') })) : [],
+  );
+  const [saving, setSaving] = useState(false);
+  const input = 'w-full rounded-lg border border-zinc-300 px-2 py-1.5 text-sm dark:border-zinc-700 dark:bg-zinc-900';
+  const label = 'mb-0.5 flex items-center gap-1 text-[11px] font-bold uppercase tracking-wide text-zinc-500';
+  const save = async () => {
+    setSaving(true);
+    try {
+      await editPiece(batchId, piece.id, { gancho, body, cta, hashtags: tags, slides: slides.length ? slides : undefined });
+      showToast('Texto do post guardado.', 'success');
+      onSaved();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err), 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <div className="mt-2 space-y-2 rounded-lg border border-umbu-primary/40 bg-white p-3 dark:border-umbu-neon/40 dark:bg-zinc-950">
+      <div>
+        <label className={label} htmlFor={`ed-g-${piece.id}`}>
+          Gancho (1.ª frase) <HelpTip text="A primeira frase do post: é o que aparece antes do 'ver mais'. Curta e concreta, para fazer parar quem está a ver." />
+        </label>
+        <input id={`ed-g-${piece.id}`} className={input} value={gancho} maxLength={220} onChange={(e) => setGancho(e.target.value)} />
+      </div>
+      <div>
+        <label className={label} htmlFor={`ed-b-${piece.id}`}>
+          Texto <HelpTip text="O corpo do post. Ao publicar, o link de afiliado e o aviso de comissão são juntados automaticamente no fim: não precisa de os escrever." />
+        </label>
+        <textarea id={`ed-b-${piece.id}`} className={input} rows={5} value={body} maxLength={2000} onChange={(e) => setBody(e.target.value)} />
+        <p className="text-right text-[11px] text-zinc-500">{body.length}/2000</p>
+      </div>
+      <div>
+        <label className={label} htmlFor={`ed-c-${piece.id}`}>
+          Chamada para ação <HelpTip text="O que quer que a pessoa faça a seguir. Num produto de afiliado, prefira 'Veja o programa completo no link' a 'Envie uma mensagem'." />
+        </label>
+        <input id={`ed-c-${piece.id}`} className={input} value={cta} maxLength={200} onChange={(e) => setCta(e.target.value)} />
+      </div>
+      <div>
+        <label className={label} htmlFor={`ed-h-${piece.id}`}>
+          Hashtags <HelpTip text="Separadas por espaço. O # é acrescentado se faltar. Máximo 15; 3 a 5 relevantes funcionam melhor." />
+        </label>
+        <input id={`ed-h-${piece.id}`} className={input} value={tags} onChange={(e) => setTags(e.target.value)} />
+      </div>
+      {slides.length > 0 && (
+        <div className="space-y-1.5">
+          <p className={label}>
+            Slides do carrossel <HelpTip text="Título (curto, vai em letra grande na imagem) e texto de apoio de cada slide. Depois de mudar, use 'Escrever textos na imagem' para gerar a nova versão." />
+          </p>
+          {slides.map((sl, i) => (
+            <div key={i} className="grid gap-1 sm:grid-cols-[1fr_1.4fr]">
+              <input
+                aria-label={`Título do slide ${i + 1}`}
+                className={input}
+                value={sl.titulo}
+                maxLength={90}
+                placeholder={`Slide ${i + 1}: título`}
+                onChange={(e) => setSlides(slides.map((x, j) => (j === i ? { ...x, titulo: e.target.value } : x)))}
+              />
+              <input
+                aria-label={`Texto do slide ${i + 1}`}
+                className={input}
+                value={sl.texto}
+                maxLength={160}
+                placeholder="Texto de apoio"
+                onChange={(e) => setSlides(slides.map((x, j) => (j === i ? { ...x, texto: e.target.value } : x)))}
+              />
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="flex gap-1.5">
+        <button type="button" disabled={saving} onClick={() => void save()} className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50">
+          {saving && <Loader2 size={12} className="animate-spin" />} Guardar texto
+        </button>
+        <button type="button" disabled={saving} onClick={onClose} className="rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-bold text-zinc-700 dark:border-zinc-700 dark:text-zinc-300">
+          Cancelar
+        </button>
+      </div>
+    </div>
+  );
+};
+
 const PieceCard: React.FC<{
   piece: PieceItem;
   decision?: 'approved' | 'rejected';
@@ -978,6 +1110,7 @@ const PieceCard: React.FC<{
   onChanged?: () => void;
 }> = ({ piece, decision, busy, onDecide, published = [], canPublish = false, onPublish, batchId, art, brand, currency = 'EUR', onChanged }) => {
   const d = piece.details as Record<string, unknown>;
+  const [editing, setEditing] = useState(false);
   const [igImage, setIgImage] = useState('');
   const [showIg, setShowIg] = useState(false);
   const chosenArt = art && art.chosen != null ? art.versions[art.chosen] : undefined;
@@ -1068,7 +1201,18 @@ const PieceCard: React.FC<{
           </div>
         )}
       </div>
-      {issues.length > 0 && (
+      {editing && batchId && onChanged && (
+        <PieceEditor
+          batchId={batchId}
+          piece={piece}
+          onClose={() => setEditing(false)}
+          onSaved={() => {
+            setEditing(false);
+            onChanged();
+          }}
+        />
+      )}
+      {issues.length > 0 && !editing && (
         <ul className="mt-2 space-y-0.5 rounded-lg bg-amber-50 p-2 text-[11px] text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
           {issues.map((x, i) => (
             <li key={i}>• {x}</li>
@@ -1088,6 +1232,17 @@ const PieceCard: React.FC<{
             </button>
           </>
         )}
+        {piece.type === 'post' && batchId && onChanged && published.length === 0 && !editing && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => setEditing(true)}
+            title="Mudar o gancho, o texto, a chamada, as hashtags ou os slides antes de publicar. Não gasta IA."
+            className="rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-bold text-zinc-700 dark:border-zinc-700 dark:text-zinc-300 disabled:opacity-50"
+          >
+            Editar texto
+          </button>
+        )}
         <button type="button" onClick={() => void copy()} className="ml-auto rounded-lg px-2 py-1 text-xs font-semibold text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800">
           Copiar
         </button>
@@ -1105,7 +1260,23 @@ const PieceCard: React.FC<{
             </p>
           ))}
           {batchId && onChanged && (
-            <ArtPanel batchId={batchId} pieceId={piece.id} art={art} brand={brand} currency={currency} disabled={busy} carousel={isCarousel} onChanged={onChanged} />
+            <ArtPanel
+              batchId={batchId}
+              pieceId={piece.id}
+              art={art}
+              brand={brand}
+              currency={currency}
+              disabled={busy}
+              carousel={isCarousel}
+              overlay={
+                Array.isArray(d.slides) && (d.slides as unknown[]).length
+                  ? (d.slides as Array<{ titulo?: string; texto?: string }>).map((x) => ({ title: String(x.titulo || ''), text: String(x.texto || '') })).filter((x) => x.title)
+                  : typeof d.gancho === 'string' && d.gancho
+                    ? [{ title: d.gancho }]
+                    : []
+              }
+              onChanged={onChanged}
+            />
           )}
           {canPublish ? (
             <>
