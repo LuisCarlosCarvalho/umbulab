@@ -221,7 +221,10 @@ export function ProductDetailsPage() {
             <div className="bg-gray-50 rounded-xl p-6 border border-gray-100 dark:bg-zinc-900 dark:border-zinc-800">
               <p className="text-sm text-gray-500 dark:text-gray-400 text-center">
                 {affiliate
-                  ? `Compra, pagamento e acesso feitos na ${affiliate.platform || 'plataforma do produtor'}. Este é um link de afiliado: se comprar por ele, a UmbuLab pode receber uma comissão, sem custo extra.`
+                  ? `Compra, pagamento e acesso feitos na ${affiliate.platform || 'plataforma do produtor'}.${
+                      // O aviso de afiliado já vem no texto da página: não o repetir aqui.
+                      /link de afiliado/i.test(product.description || '') ? '' : ' Este é um link de afiliado: se comprar por ele, a UmbuLab pode receber uma comissão, sem custo extra.'
+                    }`
                   : 'Pagamento seguro • Acesso imediato'}
               </p>
             </div>
