@@ -1936,6 +1936,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           cap_cents: cap,
           spent_before_cents: () => spentBefore,
           shared_api_key: await vaultGeminiKey(supabase),
+          // As imagens são geradas depois: o texto da direção de arte tem de deixar ~20 s livres.
+          deadline_ms: Date.now() + 38_000,
         });
       } catch (err) {
         return res.status((err as { status?: number }).status || 500).json({ ok: false, error: (err as Error).message });
@@ -2169,7 +2171,23 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
       const d = piece.details || {};
       const hashtags = Array.isArray(d.hashtags) ? (d.hashtags as string[]).join(' ') : '';
-      const text = [typeof d.gancho === 'string' ? d.gancho : '', piece.body, typeof d.cta === 'string' ? d.cta : '', hashtags].filter(Boolean).join('\n\n').slice(0, 2200);
+      // Projeto de um produto de afiliado: o post leva sempre o link curto do canal e o aviso de comissão.
+      let affiliateTail = '';
+      {
+        const { data: projRow } = await supabase.from('ai_missions').select('metadata, currency_code').eq('id', String(batch.metadata.project_id || '')).maybeSingle();
+        const oppId = projRow?.metadata?.subject?.opportunity_id;
+        if (oppId) {
+          const { data: opp } = await supabase.from('ai_opportunities').select('raw_signals').eq('id', String(oppId)).maybeSingle();
+          const affCode = opp?.raw_signals?.affiliate_code ? String(opp.raw_signals.affiliate_code) : '';
+          if (affCode) {
+            const link = shortAffiliateLink(affCode, target);
+            const br = String(projRow?.currency_code || '').toUpperCase() === 'BRL';
+            affiliateTail = `👉 ${link}\n\n${br ? 'Link de afiliado: se comprar por ele, a UmbuLab pode receber uma comissão, sem custo extra para você.' : 'Ligação de afiliado: se comprar através dela, a UmbuLab pode receber uma comissão, sem custo extra para si.'}`;
+          }
+        }
+      }
+      const mainText = [typeof d.gancho === 'string' ? d.gancho : '', piece.body, typeof d.cta === 'string' ? d.cta : ''].filter(Boolean).join('\n\n');
+      const text = [mainText.slice(0, 2200 - affiliateTail.length - hashtags.length - 8), affiliateTail, hashtags].filter(Boolean).join('\n\n').slice(0, 2200);
       let result: { id: string; url: string | null };
       try {
         const artEntry = batch.metadata.art?.[piece.id] as { versions: Array<{ url: string; slides?: Array<{ url: string }> }>; chosen?: number | null } | undefined;

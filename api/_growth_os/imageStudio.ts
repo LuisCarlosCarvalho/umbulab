@@ -101,6 +101,7 @@ export function artPromptSpec(c: ArtPieceInput) {
     skill_key: 'post_art_prompt',
     title: 'Direção de arte do post',
     max_tokens: 3000,
+    timeout_ms: 25000,
     system_prompt:
       'És o Diretor Criativo de uma agência digital. Defines a imagem de um post de Instagram/Facebook para um gerador de imagens. ' +
       'A imagem NÃO pode ter texto, letras, números, logótipos nem marcas (o texto vai na legenda). ' +
@@ -140,6 +141,7 @@ export function carouselArtPromptSpec(c: ArtPieceInput, slidesWanted?: number) {
     skill_key: 'carousel_art_prompt',
     title: 'Direção de arte do carrossel',
     max_tokens: 4000,
+    timeout_ms: 30000,
     user_prompt:
       base.user_prompt.replace(/\nTAREFA:[\s\S]*$/, '') +
       planText +
