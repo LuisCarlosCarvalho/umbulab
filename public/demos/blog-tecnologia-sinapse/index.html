@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sinapse — Tecnologia e inteligência artificial (demonstração)</title>
+<meta name="description" content="Projeto demonstrativo UmbuLab: blog de tecnologia e inteligência artificial.">
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;800&family=Newsreader:ital,opsz,wght@0,6..72,400;1,6..72,400&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#FAFAF7;--ink:#101113;--m:#5D6069;--line:#E4E4DE;--acc:#2E5BFF;--chip:#EEF1FF}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font:400 16px/1.6 'Schibsted Grotesk',sans-serif}
+a{color:inherit;text-decoration:none}
+.mono{font:400 12px/1 'JetBrains Mono',monospace;letter-spacing:.04em;text-transform:uppercase;color:var(--m)}
+.wrap{max-width:1200px;margin:0 auto;padding:0 24px}
+header{border-bottom:1px solid var(--ink);position:sticky;top:0;background:var(--bg);z-index:10}
+.bar{display:flex;align-items:center;gap:24px;height:64px}
+.logo{font:800 24px/1 'Schibsted Grotesk';letter-spacing:-.04em;display:flex;align-items:center;gap:8px}
+.logo i{width:14px;height:14px;border-radius:50%;background:var(--acc);box-shadow:10px 0 0 -3px var(--ink)}
+.cats{display:flex;gap:4px;flex:1;overflow-x:auto}
+.cats a{padding:8px 12px;border-radius:999px;font-size:14px;white-space:nowrap}
+.cats a.on,.cats a:hover{background:var(--ink);color:var(--bg)}
+.search{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:999px;padding:0 12px;background:#fff}
+.search input{border:0;outline:0;font:inherit;font-size:14px;padding:9px 0;width:180px;background:transparent}
+.view{display:none}.view.on{display:block}
+.lead{display:grid;grid-template-columns:1.4fr 1fr;gap:0;border-bottom:1px solid var(--ink)}
+.lead .main{padding:40px 32px 40px 0;border-right:1px solid var(--line)}
+.lead .main h1{font:800 clamp(36px,4.6vw,66px)/1.02 'Schibsted Grotesk';letter-spacing:-.035em;margin:16px 0}
+.lead .main p{color:var(--m);font-size:18px;max-width:34em}
+.art{width:100%;aspect-ratio:16/9;border-radius:6px;margin-top:26px;overflow:hidden;position:relative}
+.side{padding:24px 0 24px 32px;display:grid;gap:0}
+.side a{padding:18px 0;border-bottom:1px solid var(--line);display:grid;gap:6px}
+.side a:last-child{border-bottom:0}
+.side h3{font:600 19px/1.25 'Schibsted Grotesk';letter-spacing:-.01em}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:28px;padding:40px 0}
+.card{display:grid;gap:10px;align-content:start}
+.card .thumb{aspect-ratio:4/3;border-radius:6px;overflow:hidden}
+.card h3{font:600 22px/1.2 'Schibsted Grotesk';letter-spacing:-.02em}
+.card p{color:var(--m);font-size:15px}
+.card:hover h3,.side a:hover h3{color:var(--acc)}
+.chip{display:inline-block;background:var(--chip);color:var(--acc);border-radius:999px;padding:5px 10px;font:600 12px 'Schibsted Grotesk'}
+.news{background:var(--ink);color:var(--bg);border-radius:10px;padding:36px;display:grid;grid-template-columns:1fr 1fr;gap:30px;align-items:center;margin:20px 0 60px}
+.news form{display:flex;gap:8px}
+.news input{flex:1;min-width:0;border:0;border-radius:999px;padding:14px 18px;font:inherit}
+.news button,.btn{border:0;border-radius:999px;background:var(--acc);color:#fff;padding:14px 20px;font:600 15px 'Schibsted Grotesk';cursor:pointer}
+[data-demo-output]{grid-column:1/-1;color:#9fb4ff;font-size:14px}
+.post{max-width:720px;margin:0 auto;padding:50px 0 80px}
+.post h1{font:800 clamp(34px,4.4vw,56px)/1.05 'Schibsted Grotesk';letter-spacing:-.035em;margin:18px 0}
+.post .dek{font:italic 400 22px/1.45 Newsreader,serif;color:var(--m)}
+.post .body{font:400 20px/1.7 Newsreader,serif;margin-top:30px}
+.post .body p{margin-bottom:22px}
+.post .body h2{font:600 26px/1.2 'Schibsted Grotesk';margin:36px 0 14px;letter-spacing:-.02em}
+.post .body blockquote{border-left:3px solid var(--acc);padding-left:20px;font-style:italic;color:var(--m)}
+.post .body pre{background:#101113;color:#dfe3ea;font:13px/1.6 'JetBrains Mono';padding:18px;border-radius:8px;overflow:auto;margin-bottom:22px}
+.byline{display:flex;gap:12px;align-items:center;border-block:1px solid var(--line);padding:14px 0;margin-top:24px}
+.av{width:40px;height:40px;border-radius:50%;background:var(--acc);color:#fff;display:grid;place-items:center;font-weight:800}
+.progress{position:fixed;top:0;left:0;height:3px;background:var(--acc);z-index:20;width:0}
+.empty{padding:60px 0;color:var(--m)}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+footer{border-top:1px solid var(--ink);padding:30px 0 90px;font-size:13px;color:var(--m)}
+footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+@media(max-width:900px){
+  .bar{flex-wrap:wrap;height:auto;padding:12px 0;gap:10px}.cats{order:3;flex-basis:100%}.search{margin-left:auto}.search input{width:110px}
+  .lead{grid-template-columns:1fr}.lead .main{padding:28px 0;border-right:0;border-bottom:1px solid var(--line)}.side{padding:10px 0}
+  .grid{grid-template-columns:1fr}.news{grid-template-columns:1fr;padding:24px}
+  .post .body{font-size:18px}
+}
+</style>
+</head>
+<body>
+<div class="progress" id="progress" aria-hidden="true"></div>
+<header><div class="wrap bar">
+  <a class="logo" href="#/"><i></i>sinapse</a>
+  <nav class="cats" aria-label="Categorias" id="cats"></nav>
+  <form class="search" id="searchForm" role="search"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="#5D6069" stroke-width="2"/><path d="M20 20l-4-4" stroke="#5D6069" stroke-width="2"/></svg><input id="q" type="search" placeholder="Pesquisar" aria-label="Pesquisar artigos"></form>
+</div></header>
+<main class="wrap">
+  <div class="view" id="home"></div>
+  <div class="view" id="list"></div>
+  <article class="view post" id="post"></article>
+</main>
+<footer><div class="wrap"><span>Sinapse — blog fictício criado pela UmbuLab para demonstração. Artigos originais escritos para esta demonstração.</span><span>Ilustrações geradas em código</span></div></footer>
+<script>
+var CATS=[['ia','Inteligência artificial'],['dev','Desenvolvimento'],['seguranca','Segurança'],['produto','Produto']];
+var ART=[
+{id:'agentes-no-trabalho',cat:'ia',t:'Agentes de IA no trabalho: o que muda de verdade',d:'Menos tarefas repetitivas, mais revisão. Como equipes pequenas estão a organizar o dia com assistentes que executam.',a:'Clara Nogueira',min:7,date:'12 dez',h:[200,265],
+ b:'<p>Durante anos, a promessa da inteligência artificial no escritório foi responder perguntas. A mudança recente é outra: os chamados agentes não só respondem, como executam passos — abrem um documento, preenchem uma planilha, preparam um rascunho de e-mail.</p><h2>Onde ajudam mais</h2><p>Os ganhos aparecem em trabalhos com regras claras e muitas repetições: triagem de pedidos, organização de dados, primeiras versões de relatórios. O papel humano desloca-se para a definição do objetivo e para a revisão.</p><blockquote>Um bom agente não substitui o critério da equipe; ele chega mais depressa ao ponto em que esse critério é necessário.</blockquote><h2>Os cuidados</h2><p>Permissões mínimas, registo de cada ação e aprovação humana antes de qualquer passo com impacto externo — enviar, pagar, publicar. Sem isso, a automação vira risco.</p>'},
+{id:'rag-explicado',cat:'ia',t:'RAG explicado sem jargão',d:'Por que tantos produtos de IA “consultam” os seus documentos antes de responder — e quando isso não basta.',a:'Rafael Lima',min:5,date:'08 dez',h:[160,220],
+ b:'<p>RAG significa geração aumentada por recuperação. Em português simples: antes de responder, o sistema procura trechos relevantes nos seus documentos e entrega-os ao modelo como contexto.</p><h2>Na prática</h2><pre>pergunta → procurar trechos → montar contexto → gerar resposta com fontes</pre><p>Isso reduz respostas inventadas e permite citar a origem. Mas a qualidade depende da organização dos documentos: arquivos desatualizados geram respostas desatualizadas.</p>'},
+{id:'typescript-estrito',cat:'dev',t:'Modo estrito do TypeScript: vale a dor inicial?',d:'O que aprendemos ao ligar o strict num projeto com três anos de código.',a:'Bruno Matos',min:6,date:'02 dez',h:[20,60],
+ b:'<p>Ligar o modo estrito num projeto antigo revela centenas de erros de uma vez. A tentação é desligar de novo. A alternativa que funcionou para nós foi migrar por pastas, começando pelos módulos de dados.</p><h2>O resultado</h2><p>Menos erros em produção ligados a valores nulos e contratos de API mais claros. O custo foi concentrado nas primeiras semanas.</p>'},
+{id:'senhas-passkeys',cat:'seguranca',t:'Passkeys: o fim das senhas está próximo?',d:'Como funcionam as chaves de acesso e o que muda para quem gere um site com login.',a:'Ana Ribeiro',min:4,date:'28 nov',h:[330,20],
+ b:'<p>Uma passkey troca a senha por um par de chaves criptográficas guardado no aparelho. O site nunca vê um segredo reutilizável, o que reduz muito o risco de phishing.</p><h2>Para quem desenvolve</h2><p>A adoção pode ser gradual: oferecer a passkey como opção, mantendo o login atual, e medir quantos utilizadores aderem.</p>'},
+{id:'metricas-produto',cat:'produto',t:'Três métricas de produto que dizem mais do que visitas',d:'Ativação, retenção e tempo até ao primeiro valor — e como medir sem ferramentas caras.',a:'Clara Nogueira',min:5,date:'21 nov',h:[45,140],
+ b:'<p>Visitas mostram interesse; não mostram valor. Três medidas ajudam a perceber se o produto funciona: quantos chegam à primeira ação útil, quantos voltam, e quanto tempo demoram até lá.</p><h2>Começar simples</h2><p>Uma planilha semanal com estes três números já orienta melhor as decisões do que painéis cheios de gráficos.</p>'},
+{id:'ia-local',cat:'ia',t:'Modelos de IA a correr no próprio portátil',d:'Privacidade e custo zero por pedido, mas com limites. Um guia para decidir.',a:'Rafael Lima',min:6,date:'15 nov',h:[260,300],
+ b:'<p>Modelos menores já correm em computadores comuns. A vantagem é clara: os dados não saem da máquina. A desvantagem é a qualidade e a velocidade inferiores aos modelos maiores na nuvem.</p><h2>Quando escolher</h2><p>Tarefas com dados sensíveis e exigência moderada — resumos internos, classificação de textos — são boas candidatas.</p>'}
+];
+function art(h){return '<svg viewBox="0 0 400 300" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="g'+h[0]+'" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl('+h[0]+',85%,62%)"/><stop offset="1" stop-color="hsl('+h[1]+',80%,30%)"/></linearGradient></defs><rect width="400" height="300" fill="url(#g'+h[0]+')"/>'+
+ Array.from({length:7},function(_,i){return '<circle cx="'+(60+i*48)+'" cy="'+(150+Math.sin(i*1.3+h[0])*70)+'" r="'+(6+i%3*4)+'" fill="#fff" opacity=".85"/>'}).join('')+
+ '<path d="'+Array.from({length:7},function(_,i){return (i?'L':'M')+(60+i*48)+' '+(150+Math.sin(i*1.3+h[0])*70)}).join(' ')+'" stroke="#fff" stroke-width="1.5" fill="none" opacity=".6"/></svg>';}
+var catName=function(c){return (CATS.find(function(x){return x[0]===c})||['',''])[1]};
+function card(a){return '<a class="card" href="#/artigo/'+a.id+'"><div class="thumb">'+art(a.h)+'</div><span class="chip">'+catName(a.cat)+'</span><h3>'+a.t+'</h3><p>'+a.d+'</p><span class="mono">'+a.date+' · '+a.min+' min</span></a>'}
+document.getElementById('cats').innerHTML='<a href="#/">Início</a>'+CATS.map(function(c){return '<a href="#/categoria/'+c[0]+'">'+c[1]+'</a>'}).join('');
+function views(id){['home','list','post'].forEach(function(v){document.getElementById(v).classList.toggle('on',v===id)});window.scrollTo(0,0)}
+function setCat(h){[].forEach.call(document.querySelectorAll('#cats a'),function(a){a.classList.toggle('on',a.getAttribute('href')===h)})}
+function home(){var l=ART[0];document.getElementById('home').innerHTML=
+ '<section class="lead"><a class="main" href="#/artigo/'+l.id+'"><span class="chip">Destaque · '+catName(l.cat)+'</span><h1>'+l.t+'</h1><p>'+l.d+'</p><div class="art">'+art(l.h)+'</div></a><div class="side">'+ART.slice(1,5).map(function(a){return '<a href="#/artigo/'+a.id+'"><span class="mono">'+catName(a.cat)+'</span><h3>'+a.t+'</h3><span class="mono">'+a.min+' min</span></a>'}).join('')+'</div></section>'+
+ '<div class="grid">'+ART.slice(1).map(card).join('')+'</div>'+
+ '<section class="news"><div><span class="mono" style="color:#9aa0ab">Newsletter semanal</span><h2 style="font:800 30px/1.1 Schibsted Grotesk;letter-spacing:-.03em;margin-top:10px">Uma ideia por semana sobre IA aplicada.</h2></div><form data-demo-form data-demo-message="Inscrição simulada: nenhum e-mail foi registado."><input type="email" required placeholder="o.seu@email.com" aria-label="E-mail"><button type="submit">Assinar</button></form></section>';
+ views('home');setCat('#/');}
+function list(title,items){document.getElementById('list').innerHTML='<h1 style="font:800 clamp(34px,4vw,56px)/1 Schibsted Grotesk;letter-spacing:-.035em;padding:40px 0 10px">'+title+'</h1><p class="mono">'+items.length+' artigo(s)</p>'+(items.length?'<div class="grid">'+items.map(card).join('')+'</div>':'<p class="empty">Nada encontrado. Tente outra palavra, como “IA” ou “segurança”.</p>');views('list');}
+function post(id){var a=ART.find(function(x){return x.id===id});if(!a)return home();
+ var rel=ART.filter(function(x){return x.cat===a.cat&&x.id!==a.id}).slice(0,2);
+ document.getElementById('post').innerHTML='<a class="mono" href="#/categoria/'+a.cat+'">← '+catName(a.cat)+'</a><h1>'+a.t+'</h1><p class="dek">'+a.d+'</p><div class="byline"><div class="av">'+a.a.split(' ').map(function(w){return w[0]}).join('')+'</div><div><b>'+a.a+'</b><div class="mono">'+a.date+' · '+a.min+' min de leitura</div></div></div><div class="art" style="margin-top:26px">'+art(a.h)+'</div><div class="body">'+a.b+'</div>'+(rel.length?'<h2 style="font:800 24px Schibsted Grotesk;margin-top:30px">Leia também</h2><div class="grid" style="grid-template-columns:1fr 1fr">'+rel.map(card).join('')+'</div>':'');
+ views('post');setCat('');}
+function route(){var h=location.hash||'#/',p=h.slice(2).split('/');
+ if(p[0]==='artigo')post(p[1]);else if(p[0]==='categoria'){list(catName(p[1]),ART.filter(function(a){return a.cat===p[1]}));setCat(h)}
+ else if(p[0]==='busca'){var q=decodeURIComponent(p[1]||'').toLowerCase();list('Resultados para “'+decodeURIComponent(p[1]||'')+'”',ART.filter(function(a){return (a.t+' '+a.d+' '+catName(a.cat)+' '+a.b).toLowerCase().indexOf(q)>=0}));setCat('')}
+ else home();}
+document.getElementById('searchForm').onsubmit=function(e){e.preventDefault();var q=document.getElementById('q').value.trim();if(q)location.hash='#/busca/'+encodeURIComponent(q)};
+window.addEventListener('hashchange',route);route();
+window.addEventListener('scroll',function(){var pr=document.getElementById('progress');if(!document.getElementById('post').classList.contains('on')){pr.style.width=0;return}var h=document.documentElement;pr.style.width=(h.scrollTop/(h.scrollHeight-h.clientHeight)*100)+'%'},{passive:true});
+</script>
+<script src="/demos/_shared/demo.js" defer></script>
+</body>
+</html>

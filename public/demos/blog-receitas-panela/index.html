@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panela de Barro — Receitas de casa (demonstração)</title>
+<meta name="description" content="Projeto demonstrativo UmbuLab: blog de gastronomia e receitas.">
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Gloock&family=Figtree:wght@400;600;800&family=Caveat:wght@600&display=swap" rel="stylesheet">
+<style>
+:root{--paper:#FFFBF4;--tomato:#D9622B;--olive:#5F6B2E;--ink:#2B211B;--m:#7B6C60;--line:#EADFCF;--butter:#F7E3B0}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--paper);color:var(--ink);font:400 16px/1.6 Figtree,sans-serif}
+a{color:inherit;text-decoration:none}
+.gl{font-family:Gloock,serif;font-weight:400}
+.hand{font:600 24px/1 Caveat,cursive;color:var(--tomato)}
+.wrap{max-width:1180px;margin:0 auto;padding:0 24px}
+header{border-bottom:1px solid var(--line);background:var(--paper);position:sticky;top:0;z-index:10}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:16px;height:70px}
+.brand{display:flex;align-items:center;gap:10px;font:400 26px Gloock}
+.brand i{width:34px;height:26px;background:var(--tomato);border-radius:6px 6px 18px 18px;position:relative}
+.brand i::before{content:'';position:absolute;top:-6px;left:-4px;right:-4px;height:6px;background:var(--ink);border-radius:3px}
+.bar form{display:flex;align-items:center;background:#fff;border:1px solid var(--line);border-radius:12px;padding:0 6px 0 14px}
+.bar input{border:0;outline:0;font:inherit;padding:10px 0;width:200px;background:transparent}
+.bar button,.btn{border:0;background:var(--ink);color:#fff;border-radius:9px;padding:8px 14px;font:600 14px Figtree;cursor:pointer}
+.view{display:none}.view.on{display:block}
+.hero{display:grid;grid-template-columns:1fr 1.1fr;gap:40px;align-items:center;padding:50px 0}
+.hero h1{font-size:clamp(44px,5.6vw,82px);line-height:1;margin:14px 0 18px}
+.hero .ph{position:relative}
+.hero .ph img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:50%;box-shadow:0 30px 60px rgba(43,33,27,.18)}
+.hero .ph .stk{position:absolute;left:-10px;bottom:30px;background:var(--butter);padding:16px 18px;border-radius:14px;transform:rotate(-4deg);box-shadow:0 10px 20px rgba(0,0,0,.08)}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 24px}
+.filters button{border:1.5px solid var(--ink);background:#fff;border-radius:10px;padding:8px 14px;font:600 14px Figtree;cursor:pointer;color:var(--ink)}
+.filters button[aria-pressed=true]{background:var(--tomato);border-color:var(--tomato);color:#fff}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;padding-bottom:70px}
+.rc{background:#fff;border:1px solid var(--line);border-radius:18px;overflow:hidden;display:grid;transition:transform .25s,box-shadow .25s}
+.rc:hover{transform:translateY(-4px);box-shadow:0 18px 30px rgba(43,33,27,.08)}
+.rc img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block}
+.rc .in{padding:16px 18px 20px;display:grid;gap:8px}
+.rc h3{font:400 23px/1.15 Gloock}
+.meta{display:flex;gap:12px;font-size:13px;color:var(--m)}
+.tag{display:inline-block;background:var(--butter);border-radius:6px;padding:3px 8px;font:600 12px Figtree}
+.empty{padding:30px 0 80px;color:var(--m)}
+.recipe{display:grid;grid-template-columns:380px 1fr;gap:50px;padding:40px 0 80px;align-items:start}
+.recipe aside{position:sticky;top:90px;background:#fff;border:1px solid var(--line);border-radius:18px;padding:24px}
+.recipe aside h2,.steps h2{font:400 26px Gloock;margin-bottom:12px}
+.serv{display:flex;align-items:center;gap:10px;margin-bottom:16px}
+.serv button{width:34px;height:34px;border-radius:50%;border:1.5px solid var(--ink);background:#fff;font:800 18px Figtree;cursor:pointer;color:var(--ink)}
+.ing label{display:flex;gap:10px;padding:9px 0;border-bottom:1px dashed var(--line);cursor:pointer}
+.ing input{accent-color:var(--olive);width:18px;height:18px;margin-top:3px}
+.ing input:checked + span{text-decoration:line-through;color:var(--m)}
+.steps ol{list-style:none;counter-reset:s;display:grid;gap:18px}
+.steps li{counter-increment:s;display:grid;grid-template-columns:52px 1fr;gap:16px;background:#fff;border:1px solid var(--line);border-radius:16px;padding:18px}
+.steps li::before{content:counter(s);font:400 30px/1 Gloock;color:var(--tomato)}
+.timer{margin-top:10px;display:inline-flex;align-items:center;gap:8px;background:var(--butter);border:0;border-radius:999px;padding:6px 12px;font:600 13px Figtree;cursor:pointer;color:var(--ink)}
+.timer.run{background:var(--olive);color:#fff}
+.rhero{display:grid;grid-template-columns:1.2fr 1fr;gap:30px;align-items:end;padding-top:30px}
+.rhero img{width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:22px}
+.rhero h1{font:400 clamp(38px,5vw,66px)/1 Gloock;margin:12px 0}
+.facts{display:flex;gap:22px;margin-top:16px;flex-wrap:wrap}
+.facts div{font-size:13px;color:var(--m)}.facts b{display:block;color:var(--ink);font-size:18px}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--tomato);outline-offset:2px}
+footer{border-top:1px solid var(--line);padding:30px 0 100px;font-size:13px;color:var(--m)}
+@media(max-width:900px){.bar input{width:110px}.brand{font-size:21px}.hero,.recipe,.rhero{grid-template-columns:1fr}.hero{padding:30px 0}.hero .ph{order:-1;max-width:360px;margin:0 auto}.grid{grid-template-columns:1fr}.recipe aside{position:static}}
+</style>
+</head>
+<body>
+<header><div class="wrap bar"><a class="brand" href="#/"><i></i>Panela de Barro</a><form id="sf" role="search"><input id="q" type="search" placeholder="Buscar receita" aria-label="Buscar receita"><button>Buscar</button></form></div></header>
+<main class="wrap"><div class="view" id="home"></div><article class="view" id="rec"></article></main>
+<footer><div class="wrap">Panela de Barro é um blog fictício criado pela UmbuLab para demonstração. Receitas originais escritas para esta demonstração. Fotografias: Unsplash.</div></footer>
+<script>
+var U=function(id,w){return 'https://images.unsplash.com/photo-'+id+'?w='+(w||900)+'&q=72&auto=format&fit=crop'};
+var TYPES=['Todas','Almoço','Massas','Saudável','Bebidas'];
+var REC=[
+{id:'bowl-salmao',type:'Saudável',img:'1546069901-ba9599a7e63c',t:'Bowl de salmão com arroz e legumes',d:'Fresco, colorido e pronto em 25 minutos.',time:25,lvl:'Fácil',serv:2,
+ ing:[[300,'g','de salmão em cubos'],[1,'xícara','de arroz cozido'],[1,'un.','abacate'],[1,'un.','pepino'],[2,'colheres','de molho shoyu'],[1,'colher','de gergelim']],
+ steps:[['Tempere o salmão com shoyu e deixe descansar.',300],['Corte o abacate e o pepino em fatias finas.',0],['Sele o salmão numa frigideira bem quente, 2 minutos de cada lado.',240],['Monte o bowl com arroz, legumes e salmão; finalize com gergelim.',0]]},
+{id:'pizza-caseira',type:'Massas',img:'1565299624946-b28f40a0ae38',t:'Pizza caseira de fermentação lenta',d:'Massa leve, borda alta e só quatro ingredientes.',time:90,lvl:'Médio',serv:4,
+ ing:[[500,'g','de farinha'],[325,'ml','de água'],[10,'g','de sal'],[3,'g','de fermento seco'],[200,'g','de molho de tomate'],[250,'g','de muçarela']],
+ steps:[['Misture farinha, água e fermento; descanse 20 minutos.',1200],['Junte o sal e sove por 8 minutos.',480],['Deixe a massa crescer coberta até dobrar de volume.',3600],['Abra, cubra e asse no forno no máximo por 10 minutos.',600]]},
+{id:'prato-do-dia',type:'Almoço',img:'1504674900247-0877df9cc836',t:'Mesa de domingo: quatro pratos simples',d:'Um almoço para partilhar, com preparação em paralelo.',time:60,lvl:'Médio',serv:6,
+ ing:[[1,'kg','de legumes da estação'],[500,'g','de grão-de-bico cozido'],[3,'colheres','de azeite'],[2,'dentes','de alho'],[1,'maço','de salsa']],
+ steps:[['Asse os legumes com azeite e sal.',1800],['Refogue o grão-de-bico com alho.',420],['Pique a salsa e prepare um molho de azeite e limão.',0],['Sirva tudo ao centro da mesa.',0]]},
+{id:'cafe-cremoso',type:'Bebidas',img:'1495474472287-4d71bcdd2085',t:'Café cremoso feito em casa',d:'A técnica para uma espuma firme sem máquina profissional.',time:10,lvl:'Fácil',serv:1,
+ ing:[[1,'dose','de café forte'],[150,'ml','de leite'],[1,'colher','de açúcar (opcional)']],
+ steps:[['Prepare o café bem forte.',0],['Aqueça o leite sem ferver.',120],['Bata o leite num frasco fechado por 30 segundos.',30],['Despeje sobre o café segurando a espuma com uma colher.',0]]},
+{id:'prato-autor',type:'Almoço',img:'1414235077428-338989a2e8c0',t:'Peixe grelhado com purê de mandioquinha',d:'Um prato de restaurante adaptado para a cozinha de casa.',time:40,lvl:'Médio',serv:2,
+ ing:[[2,'filés','de peixe branco'],[400,'g','de mandioquinha'],[2,'colheres','de manteiga'],[1,'un.','limão']],
+ steps:[['Cozinhe a mandioquinha até ficar macia.',1200],['Amasse com manteiga e sal.',0],['Grelhe o peixe 3 minutos de cada lado.',360],['Finalize com raspas de limão.',0]]}
+];
+var cur='Todas';
+function card(r){return '<a class="rc" href="#/receita/'+r.id+'"><img src="'+U(r.img)+'" alt="'+r.t+'" loading="lazy"><div class="in"><span class="tag">'+r.type+'</span><h3>'+r.t+'</h3><p style="color:var(--m);font-size:15px">'+r.d+'</p><div class="meta"><span>⏱ '+r.time+' min</span><span>· '+r.lvl+'</span><span>· '+r.serv+' porç.</span></div></div></a>'}
+function show(id){['home','rec'].forEach(function(v){document.getElementById(v).classList.toggle('on',v===id)});window.scrollTo(0,0)}
+function home(q){var list=REC.filter(function(r){return (cur==='Todas'||r.type===cur)&&(!q||(r.t+r.d+r.type+r.ing.map(function(i){return i[2]}).join(' ')).toLowerCase().indexOf(q.toLowerCase())>=0)});
+ document.getElementById('home').innerHTML=(q?'':'<section class="hero"><div><span class="hand">receitas de casa, sem complicação</span><h1 class="gl">Cozinhar bem é cozinhar com calma.</h1><p style="color:var(--m);font-size:18px;max-width:30em">Receitas testadas, com ingredientes fáceis de encontrar e passos claros. Ajuste as porções e use os cronómetros de cada etapa.</p></div><div class="ph"><img src="'+U('1504674900247-0877df9cc836',1100)+'" alt="Mesa com vários pratos" fetchpriority="high"><div class="stk"><span class="hand" style="font-size:22px">nova!</span><div style="font-weight:800">Mesa de domingo</div></div></div></section>')+
+ (q?'<h1 class="gl" style="font-size:44px;padding:30px 0 6px">Resultados para “'+q+'”</h1>':'<h2 class="gl" style="font-size:34px">Receitas</h2>')+
+ '<div class="filters" role="group" aria-label="Filtrar por tipo">'+TYPES.map(function(t){return '<button aria-pressed="'+(t===cur)+'" data-t="'+t+'">'+t+'</button>'}).join('')+'</div>'+
+ (list.length?'<div class="grid">'+list.map(card).join('')+'</div>':'<p class="empty">Nenhuma receita encontrada. Tente “salmão”, “café” ou “massa”.</p>');
+ [].forEach.call(document.querySelectorAll('.filters button'),function(b){b.onclick=function(){cur=b.dataset.t;home(q)}});show('home');}
+function fmt(n){return (Math.round(n*10)/10).toString().replace('.',',')}
+function fmtT(s){return Math.floor(s/60)+':'+('0'+s%60).slice(-2)}
+function recipe(id){var r=REC.find(function(x){return x.id===id});if(!r)return home();var serv=r.serv;
+ function ing(){return r.ing.map(function(i,k){return '<label><input type="checkbox"><span><b>'+fmt(i[0]*serv/r.serv)+' '+i[1]+'</b> '+i[2]+'</span></label>'}).join('')}
+ document.getElementById('rec').innerHTML='<div class="rhero"><img src="'+U(r.img,1400)+'" alt="'+r.t+'"><div><a href="#/" style="color:var(--m);font-size:14px">← Todas as receitas</a><br><span class="tag" style="margin-top:12px">'+r.type+'</span><h1>'+r.t+'</h1><p style="color:var(--m);font-size:18px">'+r.d+'</p><div class="facts"><div>Tempo<b>'+r.time+' min</b></div><div>Dificuldade<b>'+r.lvl+'</b></div><div>Rende<b>'+r.serv+' porções</b></div></div></div></div>'+
+ '<div class="recipe"><aside><h2>Ingredientes</h2><div class="serv"><button id="minus" aria-label="Menos porções">−</button><b id="sv" aria-live="polite">'+serv+' porções</b><button id="plus" aria-label="Mais porções">+</button></div><div class="ing" id="ing">'+ing()+'</div></aside>'+
+ '<div class="steps"><h2>Modo de preparo</h2><ol>'+r.steps.map(function(s){return '<li><div>'+s[0]+(s[1]?'<br><button class="timer" data-s="'+s[1]+'">⏱ <span>'+fmtT(s[1])+'</span> · iniciar</button>':'')+'</div></li>'}).join('')+'</ol><p class="hand" style="margin-top:24px">bom apetite!</p></div></div>';
+ function upd(){document.getElementById('sv').textContent=serv+' porç'+(serv>1?'ões':'ão');document.getElementById('ing').innerHTML=ing()}
+ document.getElementById('minus').onclick=function(){if(serv>1){serv--;upd()}};document.getElementById('plus').onclick=function(){if(serv<20){serv++;upd()}};
+ [].forEach.call(document.querySelectorAll('.timer'),function(b){var left=+b.dataset.s,iv=null;b.onclick=function(){if(iv){clearInterval(iv);iv=null;b.classList.remove('run');b.lastChild.textContent=' · continuar';return}b.classList.add('run');b.lastChild.textContent=' · pausar';iv=setInterval(function(){left--;b.querySelector('span').textContent=fmtT(Math.max(left,0));if(left<=0){clearInterval(iv);iv=null;b.classList.remove('run');b.lastChild.textContent=' · pronto!'}},1000)}});
+ show('rec');}
+function route(){var p=(location.hash||'#/').slice(2).split('/');if(p[0]==='receita')recipe(p[1]);else if(p[0]==='busca')home(decodeURIComponent(p[1]||''));else home();}
+document.getElementById('sf').onsubmit=function(e){e.preventDefault();var q=document.getElementById('q').value.trim();location.hash=q?'#/busca/'+encodeURIComponent(q):'#/'};
+window.addEventListener('hashchange',route);route();
+</script>
+<script src="/demos/_shared/demo.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rota Lenta — Viagens e experiências (demonstração)</title>
+<meta name="description" content="Projeto demonstrativo UmbuLab: revista digital de viagens sem pressa.">
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,800;1,500&family=Instrument+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--sand:#F3EADB;--ink:#1E2A2A;--sea:#1F6F78;--sun:#E08E45;--m:#6B6A62}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--sand);color:var(--ink);font:400 17px/1.65 'Instrument Sans',sans-serif}
+a{color:inherit;text-decoration:none}
+.pf{font-family:'Playfair Display',serif}
+.k{font:600 11px/1 'Instrument Sans';letter-spacing:.22em;text-transform:uppercase}
+header{position:absolute;inset:0 0 auto;z-index:5;display:flex;align-items:center;justify-content:space-between;padding:22px 32px;color:#fff}
+header.solid{position:sticky;top:0;background:var(--sand);color:var(--ink);border-bottom:1px solid #d9ccb4}
+.brand{font:italic 500 28px/1 'Playfair Display'}
+nav{display:flex;gap:22px}
+nav a{font:600 14px 'Instrument Sans'}
+nav a.on{text-decoration:underline;text-underline-offset:6px}
+.menu{display:none;background:none;border:1px solid currentColor;color:inherit;border-radius:999px;padding:8px 14px;font:600 13px 'Instrument Sans'}
+.view{display:none}.view.on{display:block}
+.cover{position:relative;height:100svh;min-height:620px;color:#fff;display:flex;align-items:flex-end;padding:0 32px 64px;overflow:hidden}
+.cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scale(1.04);animation:kb 20s ease-out forwards}
+@keyframes kb{to{transform:scale(1)}}
+.cover::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.25),transparent 30%,rgba(0,0,0,.6))}
+.cover .in{position:relative;z-index:1;max-width:820px}
+.cover h1{font-size:clamp(46px,7vw,112px);line-height:.95;font-weight:800;margin:16px 0}
+.cover p{font-size:19px;max-width:32em;opacity:.92}
+.issue{position:absolute;right:32px;bottom:64px;z-index:1;text-align:right}
+.wrap{max-width:1240px;margin:0 auto;padding:0 32px}
+.regions{display:flex;gap:10px;flex-wrap:wrap;padding:40px 0 10px}
+.regions button{border:1px solid var(--ink);background:none;border-radius:999px;padding:9px 16px;font:600 14px 'Instrument Sans';cursor:pointer;color:var(--ink)}
+.regions button[aria-pressed=true]{background:var(--ink);color:var(--sand)}
+.mag{display:grid;grid-template-columns:repeat(12,1fr);gap:28px;padding:30px 0 80px}
+.st{display:grid;gap:12px;align-content:start}
+.st .ph{overflow:hidden;border-radius:2px}
+.st img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .8s ease}
+.st:hover img{transform:scale(1.04)}
+.st h3{font:500 28px/1.12 'Playfair Display'}
+.st p{color:var(--m);font-size:15px}
+.w7{grid-column:span 7}.w5{grid-column:span 5}.w4{grid-column:span 4}.w6{grid-column:span 6}
+.w7 .ph{aspect-ratio:4/3}.w5 .ph{aspect-ratio:4/5}.w4 .ph{aspect-ratio:1}.w6 .ph{aspect-ratio:3/2}
+.quote{background:var(--sea);color:#fff;padding:90px 32px;text-align:center}
+.quote p{font:italic 500 clamp(28px,3.4vw,48px)/1.25 'Playfair Display';max-width:22em;margin:0 auto}
+.search{display:flex;gap:10px;max-width:620px;margin:50px auto 0}
+.search input{flex:1;min-width:0;border:0;border-bottom:2px solid var(--ink);background:transparent;font:500 24px 'Playfair Display';padding:10px 0;color:var(--ink)}
+.search button{border:0;background:var(--sun);color:#fff;border-radius:999px;padding:0 22px;font:600 14px 'Instrument Sans';cursor:pointer}
+.story-hero{position:relative;height:84svh;min-height:520px;color:#fff;display:flex;align-items:flex-end}
+.story-hero img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.story-hero::after{content:'';position:absolute;inset:0;background:linear-gradient(transparent 40%,rgba(0,0,0,.65))}
+.story-hero .in{position:relative;z-index:1;padding:0 32px 50px;max-width:900px}
+.story-hero h1{font:800 clamp(40px,6vw,86px)/1 'Playfair Display';margin-top:12px}
+.facts{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid #d9ccb4}
+.facts div{padding:22px 32px;border-right:1px solid #d9ccb4}
+.facts b{display:block;font:500 22px 'Playfair Display';margin-top:6px}
+.body{max-width:680px;margin:0 auto;padding:60px 32px}
+.body p{font:400 21px/1.7 'Playfair Display';margin-bottom:24px}
+.body p:first-child::first-letter{float:left;font:800 82px/.8 'Playfair Display';padding:8px 10px 0 0;color:var(--sea)}
+.body h2{font:600 13px 'Instrument Sans';letter-spacing:.2em;text-transform:uppercase;margin:40px 0 16px;color:var(--sun)}
+.tip{background:#fff;border-left:4px solid var(--sun);padding:20px 24px;margin:30px 0;font-size:16px}
+.empty{padding:40px 0;color:var(--m)}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--sun);outline-offset:3px}
+footer{background:var(--ink);color:#cfc6b4;padding:50px 32px 100px;font-size:14px}
+footer .brand{color:#fff;display:block;margin-bottom:10px}
+@media(max-width:900px){
+ header{padding:16px 20px}nav{display:none;position:absolute;top:100%;left:0;right:0;background:var(--sand);color:var(--ink);flex-direction:column;padding:20px;gap:14px;border-bottom:1px solid #d9ccb4}nav.open{display:flex}.menu{display:block}
+ .cover{padding:0 20px 40px}.issue{display:none}.wrap{padding:0 20px}
+ .mag{grid-template-columns:1fr;gap:34px}.w7,.w5,.w4,.w6{grid-column:auto}.w5 .ph{aspect-ratio:4/3}
+ .facts{grid-template-columns:1fr 1fr}.facts div{padding:16px 20px}.story-hero .in{padding:0 20px 36px}.body{padding:40px 20px}.body p{font-size:19px}
+}
+@media(prefers-reduced-motion:reduce){.cover img{animation:none;transform:none}}
+</style>
+</head>
+<body>
+<header id="hdr"><a class="brand" href="#/">Rota Lenta</a><button class="menu" id="menuBtn" aria-expanded="false" aria-controls="nav">Menu</button><nav id="nav"><a href="#/">Início</a><a href="#/regiao/litoral">Litoral</a><a href="#/regiao/interior">Interior</a><a href="#/regiao/cidades">Cidades</a><a href="#/procurar">Procurar</a></nav></header>
+<main>
+ <div class="view" id="home"></div>
+ <div class="view" id="region"></div>
+ <div class="view" id="find"></div>
+ <article class="view" id="story"></article>
+</main>
+<footer><span class="brand">Rota Lenta</span>Revista fictícia criada pela UmbuLab para demonstração. Textos originais. Fotografias: Unsplash.</footer>
+<script>
+var U=function(id,w){return 'https://images.unsplash.com/photo-'+id+'?w='+(w||1200)+'&q=72&auto=format&fit=crop'};
+var R={litoral:'Litoral',interior:'Interior',cidades:'Cidades'};
+var S=[
+{id:'costa-ao-por-do-sol',r:'litoral',img:'1507525428034-b723cf961d3e',t:'Uma semana a seguir o pôr do sol pela costa',d:'Sem roteiro fixo: só uma regra, estar à beira-mar quando o dia acaba.',days:'7 dias',best:'Set–Out',cost:'Médio',move:'Carro',
+ b:['Há viagens que se planeiam ao minuto. Esta foi o contrário: uma mochila, um carro pequeno e a decisão de chegar a cada praia antes do sol se pôr.','Nos primeiros dias, a pressa ainda vinha connosco. Ao terceiro, já ninguém olhava para o relógio — só para a cor do céu.'],tip:'Leve um casaco leve: à beira-mar, a temperatura desce depressa depois do pôr do sol.'},
+{id:'estrada-do-deserto',r:'interior',img:'1469854523086-cc02fe5d8800',t:'A estrada que atravessa o nada — e o que lá encontrámos',d:'Quinhentos quilómetros de horizonte, três aldeias e um café que ninguém esquece.',days:'4 dias',best:'Mar–Mai',cost:'Baixo',move:'Carrinha',
+ b:['Na estrada vazia, cada placa é um acontecimento. Parámos em todas as aldeias, mesmo as que tinham só uma rua.','O melhor da viagem foi um café de beira de estrada, onde o dono desenhou num guardanapo o caminho para uma lagoa escondida.'],tip:'Abasteça sempre que puder: os postos de combustível podem ficar a mais de 100 km uns dos outros.'},
+{id:'mapa-sem-pressa',r:'cidades',img:'1488646953014-85cb44e25828',t:'Como planear uma viagem lenta em cinco passos',d:'Menos destinos, mais tempo em cada um. Um método simples para quem quer viajar melhor.',days:'Guia',best:'Todo o ano',cost:'—',move:'—',
+ b:['Viajar devagar começa no planeamento: escolher metade dos lugares que quer ver e ficar o dobro do tempo em cada um.','Reserve uma tarde livre por cada dois dias. É nesses espaços vazios que acontecem as melhores descobertas.'],tip:'Escolha alojamentos com cozinha: comprar no mercado local é uma forma de conhecer o lugar.'},
+{id:'mesa-com-vista',r:'litoral',img:'1559339352-11d035aa65de',t:'Jantar com vista para o mar, sem gastar uma fortuna',d:'Onde os pescadores comem e porque vale a pena chegar cedo.',days:'1 noite',best:'Jun–Set',cost:'Médio',move:'A pé',
+ b:['As melhores mesas com vista raramente estão nos guias. Estão nas tascas onde os pescadores almoçam.','Chegue antes das oito: a esplanada enche depressa e o peixe do dia acaba ainda mais cedo.'],tip:'Pergunte sempre pelo peixe do dia: é o mais fresco e, muitas vezes, o mais barato.'},
+{id:'cidade-a-pe',r:'cidades',img:'1600585154340-be6161a56a0c',t:'Uma cidade inteira a pé, de bairro em bairro',d:'Vinte quilómetros em três dias, sem transportes, sem pressa.',days:'3 dias',best:'Abr–Jun',cost:'Baixo',move:'A pé',
+ b:['Andar a pé obriga a ver os detalhes: as portas, os azulejos, as mercearias de esquina.','Dividimos a cidade em bairros e dedicámos meia jornada a cada um, sempre com uma pausa longa para almoço.'],tip:'Calçado confortável e uma garrafa reutilizável fazem mais diferença do que qualquer aplicação.'}
+];
+var reg=function(r){return R[r]};
+function st(s,cls){return '<a class="st '+cls+'" href="#/historia/'+s.id+'"><div class="ph"><img src="'+U(s.img,900)+'" alt="" loading="lazy"></div><span class="k" style="color:var(--sea)">'+reg(s.r)+' · '+s.days+'</span><h3>'+s.t+'</h3><p>'+s.d+'</p></a>'}
+function show(id){['home','region','find','story'].forEach(function(v){document.getElementById(v).classList.toggle('on',v===id)});var solid=id!=='home'&&id!=='story';document.getElementById('hdr').classList.toggle('solid',solid);window.scrollTo(0,0);document.getElementById('nav').classList.remove('open')}
+function navOn(h){[].forEach.call(document.querySelectorAll('nav a'),function(a){a.classList.toggle('on',a.getAttribute('href')===h)})}
+function home(){var c=S[0];document.getElementById('home').innerHTML=
+ '<section class="cover"><img src="'+U(c.img,1800)+'" alt="Praia ao pôr do sol" fetchpriority="high"><div class="in"><span class="k">Edição de verão · Projeto demonstrativo</span><h1 class="pf">Viajar devagar também é chegar.</h1><p>Histórias de estrada, mar e cidades para quem prefere ficar mais tempo em menos lugares.</p></div><div class="issue"><span class="k">Nº 12</span><div class="pf" style="font-size:40px;font-style:italic">Verão</div></div></section>'+
+ '<div class="wrap"><div class="mag">'+st(S[0],'w7')+st(S[1],'w5')+st(S[2],'w4')+st(S[3],'w4')+st(S[4],'w4')+'</div></div>'+
+ '<section class="quote"><span class="k" style="color:#f6c99d">Manifesto</span><p style="margin-top:20px">“O destino é só uma desculpa. A viagem é o que acontece entre um lugar e outro.”</p></section>';
+ show('home');navOn('#/');}
+function region(r){var items=S.filter(function(s){return s.r===r});document.getElementById('region').innerHTML='<div class="wrap"><div class="regions">'+Object.keys(R).map(function(k){return '<button aria-pressed="'+(k===r)+'" onclick="location.hash=\'#/regiao/'+k+'\'">'+R[k]+'</button>'}).join('')+'</div><h1 class="pf" style="font-size:clamp(44px,6vw,90px);line-height:1;padding:10px 0">'+R[r]+'</h1><div class="mag">'+items.map(function(s,i){return st(s,i%2?'w6':'w6')}).join('')+'</div></div>';show('region');navOn('#/regiao/'+r);}
+function find(q){q=q||'';var items=q?S.filter(function(s){return (s.t+s.d+s.b.join(' ')+reg(s.r)).toLowerCase().indexOf(q.toLowerCase())>=0}):[];
+ document.getElementById('find').innerHTML='<div class="wrap"><form class="search" id="sf" role="search"><input id="sq" value="'+q.replace(/"/g,'')+'" placeholder="Praia, estrada, cidade…" aria-label="Procurar histórias"><button>Procurar</button></form>'+(q?'<p class="k" style="text-align:center;margin-top:24px">'+items.length+' história(s)</p>'+(items.length?'<div class="mag">'+items.map(function(s){return st(s,'w4')}).join('')+'</div>':'<p class="empty" style="text-align:center">Nada encontrado. Experimente “mar” ou “estrada”.</p>'):'<p class="empty" style="text-align:center">Escreva um lugar ou uma ideia de viagem.</p>')+'</div>';
+ document.getElementById('sf').onsubmit=function(e){e.preventDefault();location.hash='#/procurar/'+encodeURIComponent(document.getElementById('sq').value.trim())};show('find');navOn('#/procurar');}
+function story(id){var s=S.find(function(x){return x.id===id});if(!s)return home();var next=S[(S.indexOf(s)+1)%S.length];
+ document.getElementById('story').innerHTML='<section class="story-hero"><img src="'+U(s.img,1800)+'" alt=""><div class="in"><a class="k" href="#/regiao/'+s.r+'">← '+reg(s.r)+'</a><h1>'+s.t+'</h1></div></section><div class="facts"><div><span class="k">Duração</span><b>'+s.days+'</b></div><div><span class="k">Melhor época</span><b>'+s.best+'</b></div><div><span class="k">Custo</span><b>'+s.cost+'</b></div><div><span class="k">Como</span><b>'+s.move+'</b></div></div><div class="body">'+s.b.map(function(p){return '<p>'+p+'</p>'}).join('')+'<div class="tip"><span class="k" style="color:var(--sun)">Dica de quem foi</span><br>'+s.tip+'</div><h2>A seguir</h2><div class="mag" style="padding:0">'+st(next,'w6')+'</div></div>';show('story');navOn('');}
+function route(){var p=(location.hash||'#/').slice(2).split('/');if(p[0]==='historia')story(p[1]);else if(p[0]==='regiao'&&R[p[1]])region(p[1]);else if(p[0]==='procurar')find(decodeURIComponent(p[1]||''));else home();}
+window.addEventListener('hashchange',route);route();
+document.getElementById('menuBtn').onclick=function(){var n=document.getElementById('nav');var o=n.classList.toggle('open');this.setAttribute('aria-expanded',o)};
+</script>
+<script src="/demos/_shared/demo.js" defer></script>
+</body>
+</html>
