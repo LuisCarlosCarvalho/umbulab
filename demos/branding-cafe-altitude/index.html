@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Altitude Cafés Especiais — Case de branding (demonstração)</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Inter+Tight:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--forest:#1F3A2E;--clay:#B8643B;--oat:#EFE6D6;--cream:#F8F4EC;--ink:#17201B;--m:#6F6A5F}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--cream);color:var(--ink);font:400 16px/1.6 'Inter Tight',sans-serif}
+.sr{font-family:'DM Serif Display',serif;font-weight:400}
+.k{font:600 11px/1 'Inter Tight';letter-spacing:.22em;text-transform:uppercase;color:var(--clay)}
+.topo{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='400' viewBox='0 0 400 400'%3E%3Cg fill='none' stroke='%23ffffff' stroke-opacity='.09' stroke-width='1.2'%3E%3Cpath d='M-20 300C60 240 120 280 200 230S340 160 420 190'/%3E%3Cpath d='M-20 330C60 270 130 310 210 260S350 190 420 220'/%3E%3Cpath d='M-20 270C70 210 110 250 190 200S330 130 420 160'/%3E%3Cpath d='M-20 240C80 180 120 220 180 170S320 100 420 130'/%3E%3Cpath d='M-20 360C60 300 140 340 220 290S360 220 420 250'/%3E%3Cpath d='M-20 210C90 150 130 190 170 140S310 70 420 100'/%3E%3C/g%3E%3C/svg%3E")}
+.cover{background-color:var(--forest);color:var(--oat);min-height:94svh;display:grid;grid-template-rows:auto 1fr auto;padding:28px 40px}
+.cover nav{display:flex;justify-content:space-between}
+.cover .mid{display:grid;place-items:center;text-align:center}
+.cover h1{font-size:clamp(54px,9vw,150px);line-height:.9}
+.cover h1 i{color:var(--clay)}
+.meta{display:grid;grid-template-columns:repeat(4,1fr);gap:20px;border-top:1px solid rgba(239,230,214,.25);padding-top:18px;font-size:14px}
+.meta b{display:block;font-weight:600}
+section{padding:110px 40px;max-width:1240px;margin:0 auto}
+.two{display:grid;grid-template-columns:1fr 1.4fr;gap:60px}
+.big{font-size:clamp(30px,3.4vw,48px);line-height:1.15}
+.num{font:400 15px 'Inter Tight';color:var(--m);margin-bottom:28px;display:flex;gap:14px;align-items:center}
+.num::after{content:'';flex:1;height:1px;background:#d9d0bf}
+.logo-hero{background:var(--oat);border-radius:4px;padding:90px 40px;display:grid;place-items:center;gap:20px}
+.lgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:16px}
+.lgrid div{border-radius:4px;aspect-ratio:4/3;display:grid;place-items:center}
+.pal{display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:12px}
+.pal div{border-radius:4px;height:240px;padding:18px;display:flex;flex-direction:column;justify-content:flex-end;font-size:13px}
+.type{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.type div{background:#fff;border-radius:4px;padding:36px}
+.els{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.els div{border-radius:4px;aspect-ratio:1;overflow:hidden}
+.apps{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto auto;gap:16px}
+.app{border-radius:4px;min-height:400px;display:grid;place-items:center;position:relative;overflow:hidden}
+.bag{width:200px;height:280px;background:var(--forest);border-radius:6px 6px 14px 14px;position:relative;box-shadow:20px 30px 40px rgba(0,0,0,.2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:var(--oat);text-align:center}
+.bag::before{content:'';position:absolute;top:0;left:0;right:0;height:30px;background:rgba(0,0,0,.18);border-radius:6px 6px 0 0}
+.bag .lbl{background:var(--oat);color:var(--ink);padding:10px 14px;border-radius:2px;font-size:11px;line-height:1.4;width:76%}
+.cup{width:130px;height:150px;background:var(--cream);clip-path:polygon(0 0,100% 0,88% 100%,12% 100%);display:grid;place-items:center;box-shadow:0 20px 30px rgba(0,0,0,.2)}
+.phone{width:230px;height:460px;border-radius:34px;border:9px solid #111;background:var(--cream);overflow:hidden;box-shadow:0 30px 60px rgba(0,0,0,.25)}
+.phone .ig{height:62%;background:var(--forest);display:grid;place-items:center;color:var(--oat);text-align:center;padding:20px}
+.card{width:300px;height:170px;background:var(--oat);border-radius:6px;padding:22px;display:flex;flex-direction:column;justify-content:space-between;box-shadow:0 20px 30px rgba(0,0,0,.18);transform:rotate(-5deg)}
+.manual{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.manual > div{background:#fff;border-radius:4px;padding:28px;display:grid;gap:14px;align-content:start}
+.space{position:relative;display:grid;place-items:center;padding:28px;border:1px dashed var(--clay)}
+.do{color:#2f6b45;font-weight:600}.dont{color:#8a5a2b;font-weight:600}
+footer{background:var(--forest);color:var(--oat);padding:40px 40px 100px;font-size:14px}
+@media(max-width:900px){.cover{padding:20px}.meta{grid-template-columns:1fr 1fr}section{padding:70px 20px}.two,.type,.apps,.manual{grid-template-columns:1fr}.lgrid,.els{grid-template-columns:1fr 1fr}.pal{grid-template-columns:1fr 1fr}.pal div{height:150px}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="m" viewBox="0 0 100 100"><path d="M8 78L36 34l14 18 14-24 28 50z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/><ellipse cx="64" cy="18" rx="7" ry="10" transform="rotate(30 64 18)" fill="var(--b,#B8643B)"/><path d="M60.5 12c3 3 4 8 7 12" stroke="var(--bg,#F8F4EC)" stroke-width="1.6" fill="none"/></symbol></svg>
+<header class="cover topo">
+  <nav><span class="k" style="color:var(--oat)">Case de branding · Projeto UmbuLab</span><span class="k" style="color:var(--oat)">UmbuLab</span></nav>
+  <div class="mid"><div><svg viewBox="0 0 100 100" width="110" style="color:#EFE6D6;--bg:#1F3A2E"><use href="#m"/></svg><h1 class="sr">Altitude<br><i>Cafés Especiais</i></h1></div></div>
+  <div class="meta"><div><b>Setor</b>Café especial e torrefação</div><div><b>Entregáveis</b>Marca, embalagem, digital</div><div><b>Público</b>Cafeterias e consumo em casa</div><div><b>Ano</b>Demonstração</div></div>
+</header>
+<section class="two"><div class="num">01 Conceito</div><div><p class="sr big">Cada café conta a altura onde nasceu. A marca transforma essa informação técnica numa história visual: montanhas, curvas de nível e o grão no pico.</p><p style="margin-top:24px;color:var(--m);max-width:36em"><b style="color:var(--ink)">Posicionamento:</b> cafés de origem rastreada para quem quer entender o que bebe. Tom de voz próximo, didático e sem pretensão — o especialista que explica sem complicar.</p></div></section>
+<section style="padding-top:0"><div class="num">02 Logotipo</div>
+  <div class="logo-hero"><svg viewBox="0 0 100 100" width="120" style="color:#1F3A2E"><use href="#m"/></svg><div class="sr" style="font-size:clamp(48px,6vw,84px);line-height:1;color:var(--forest)">Altitude</div><div class="k" style="color:var(--m)">Cafés especiais · desde a origem</div></div>
+  <div class="lgrid">
+    <div style="background:var(--forest)"><div style="display:flex;align-items:center;gap:10px;color:var(--oat)"><svg viewBox="0 0 100 100" width="54" style="color:#EFE6D6;--bg:#1F3A2E"><use href="#m"/></svg><span class="sr" style="font-size:34px">Altitude</span></div></div>
+    <div style="background:var(--clay)"><svg viewBox="0 0 100 100" width="90" style="color:#F8F4EC;--b:#1F3A2E;--bg:#B8643B"><use href="#m"/></svg></div>
+    <div style="background:#fff;border:1px solid #e4dccd"><span class="sr" style="font-size:40px;color:var(--forest)">A<i style="color:var(--clay)">·</i></span></div>
+  </div>
+</section>
+<section style="padding-top:0"><div class="num">03 Paleta</div>
+  <div class="pal"><div style="background:#1F3A2E;color:#EFE6D6"><b>Mata</b>#1F3A2E · principal</div><div style="background:#B8643B;color:#fff"><b>Cereja</b>#B8643B</div><div style="background:#EFE6D6"><b>Aveia</b>#EFE6D6</div><div style="background:#17201B;color:#fff"><b>Torra</b>#17201B</div></div>
+</section>
+<section style="padding-top:0"><div class="num">04 Tipografia</div>
+  <div class="type"><div><span class="k">Títulos</span><p class="sr" style="font-size:66px;line-height:1;margin-top:14px">DM Serif Display</p><p class="sr" style="font-size:24px;margin-top:10px;font-style:italic">Notas de chocolate e laranja.</p></div><div><span class="k">Textos e rótulos</span><p style="font:600 46px/1 'Inter Tight';margin-top:14px">Inter Tight</p><p style="margin-top:14px;color:var(--m)">Origem: Serra da Mantiqueira · 1.350 m · Processo natural · Torra média</p></div></div>
+</section>
+<section style="padding-top:0"><div class="num">05 Elementos gráficos</div>
+  <div class="els"><div class="topo" style="background-color:var(--forest)"></div><div style="background:var(--clay);display:grid;place-items:center"><svg viewBox="0 0 200 120" width="70%"><g fill="none" stroke="#F8F4EC" stroke-width="2"><path d="M0 110L60 40l30 30 40-60 70 100"/><path d="M0 110h200" stroke-dasharray="4 6"/></g><text x="128" y="20" fill="#F8F4EC" font-family="Inter Tight" font-size="12">1.350 m</text></svg></div><div style="background:var(--oat);display:grid;place-items:center"><svg viewBox="0 0 100 100" width="40%" style="color:#1F3A2E"><use href="#m"/></svg></div></div>
+</section>
+<section style="padding-top:0"><div class="num">06 Aplicações</div>
+  <div class="apps">
+    <div class="app" style="background:var(--oat)" aria-label="Embalagem de café"><div class="bag"><svg viewBox="0 0 100 100" width="60" style="color:#EFE6D6;--bg:#1F3A2E"><use href="#m"/></svg><span class="sr" style="font-size:28px">Altitude</span><div class="lbl"><b>Mantiqueira</b><br>1.350 m · natural<br>Chocolate, laranja</div></div></div>
+    <div class="app" style="background:var(--clay)" aria-label="Copo para viagem"><div class="cup"><svg viewBox="0 0 100 100" width="62" style="color:#1F3A2E"><use href="#m"/></svg></div></div>
+    <div class="app topo" style="background-color:var(--forest)" aria-label="Publicação de rede social"><div class="phone"><div class="ig topo" style="background-color:var(--forest)"><div><span class="k" style="color:var(--oat)">Nova origem</span><div class="sr" style="font-size:30px;line-height:1.05;margin-top:8px">Cerrado Mineiro<br>1.100 m</div></div></div><div style="padding:14px;font-size:12px"><b>altitude.cafe</b> Notas de caramelo e nozes. Disponível na loja online.</div></div></div>
+    <div class="app" style="background:#fff;border:1px solid #e4dccd" aria-label="Cartão de visita"><div class="card"><div style="display:flex;align-items:center;gap:8px"><svg viewBox="0 0 100 100" width="34" style="color:#1F3A2E;--bg:#EFE6D6"><use href="#m"/></svg><span class="sr" style="font-size:24px">Altitude</span></div><div style="font-size:12px"><b>Mestre de torra</b><br>contato@altitude.exemplo</div></div></div>
+  </div>
+</section>
+<section style="padding-top:0"><div class="num">07 Mini manual</div>
+  <div class="manual">
+    <div><span class="k">Área de proteção</span><div class="space"><svg viewBox="0 0 100 100" width="70" style="color:#1F3A2E"><use href="#m"/></svg></div><p style="font-size:14px;color:var(--m)">Manter à volta da marca um espaço livre igual à altura do grão.</p></div>
+    <div><span class="k">Tamanho mínimo</span><div style="display:flex;align-items:flex-end;gap:20px"><svg viewBox="0 0 100 100" width="24" style="color:#1F3A2E"><use href="#m"/></svg><svg viewBox="0 0 100 100" width="48" style="color:#1F3A2E"><use href="#m"/></svg></div><p style="font-size:14px;color:var(--m)">Símbolo: 16 px no digital, 8 mm impresso. Abaixo disso, usar só a palavra.</p></div>
+    <div><span class="k">Usos</span><p class="do">✓ Sobre mata, aveia ou fotografia escura</p><p class="do">✓ Monocromático em carimbos</p><p class="dont">✕ Não distorcer nem rodar</p><p class="dont">✕ Não aplicar sobre fundos com muito ruído</p></div>
+  </div>
+</section>
+<footer>Altitude é uma marca fictícia criada pela UmbuLab para demonstração de um case de branding.</footer>
+<script src="/demos/_shared/demo.js" defer></script>
+</body>
+</html>

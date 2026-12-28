@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PULSO — Marca para academia (demonstração)</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,500;0,800;1,800;1,900&family=Barlow:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--bk:#0A0A0A;--lime:#C6FF3D;--g:#1A1A1A;--w:#F5F5F0;--m:#8A8A85}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bk);color:var(--w);font:400 16px/1.55 Barlow,sans-serif;overflow-x:hidden}
+.bc{font-family:'Barlow Condensed',sans-serif;font-style:italic;font-weight:900;text-transform:uppercase;letter-spacing:-.01em}
+.tag{font:500 12px/1 'Barlow Condensed';letter-spacing:.24em;text-transform:uppercase;color:var(--lime)}
+.top{display:flex;justify-content:space-between;padding:22px 32px;border-bottom:1px solid #222}
+.hero{position:relative;height:min(92svh,860px);display:grid;place-items:center;overflow:hidden;perspective:1200px}
+.hero h1{position:absolute;font-size:28vw;line-height:.8;color:transparent;-webkit-text-stroke:1px #2a2a2a;white-space:nowrap;user-select:none}
+.plaque{position:relative;width:min(560px,80vw);aspect-ratio:2.2;transform-style:preserve-3d;transform:rotateX(14deg) rotateY(-24deg);transition:transform .4s ease}
+.plaque i{position:absolute;inset:0;border-radius:18px;background:#7FA81E}
+.plaque .front{position:absolute;inset:0;border-radius:18px;background:linear-gradient(120deg,#DFFF7A,var(--lime) 40%,#A9E01F);transform:translateZ(22px);display:grid;place-items:center;box-shadow:0 0 80px rgba(198,255,61,.25)}
+.plaque .front svg{width:76%}
+.glow{position:absolute;bottom:8%;width:50%;height:40px;background:rgba(198,255,61,.25);filter:blur(40px)}
+.cap{position:absolute;left:32px;bottom:32px;max-width:26em;color:var(--m)}
+.cap b{display:block;color:var(--w);font:800 28px/1 'Barlow Condensed';text-transform:uppercase;margin-bottom:8px}
+.grid{display:grid;grid-template-columns:repeat(12,1fr);gap:2px;background:#222;border-block:1px solid #222}
+.grid > div{background:var(--bk);padding:40px;min-height:300px;display:flex;flex-direction:column;justify-content:space-between;gap:20px}
+.s6{grid-column:span 6}.s4{grid-column:span 4}.s8{grid-column:span 8}.s12{grid-column:span 12}
+.lgw{display:flex;align-items:center;justify-content:center;flex:1}
+.sw{display:flex;gap:10px}.sw span{flex:1;height:120px;border-radius:4px;padding:10px;font:500 12px 'Barlow Condensed';letter-spacing:.1em;display:flex;align-items:flex-end}
+.shirt{width:220px;height:240px;background:#151515;clip-path:polygon(25% 0,40% 6%,60% 6%,75% 0,100% 16%,90% 34%,80% 28%,80% 100%,20% 100%,20% 28%,10% 34%,0 16%);display:grid;place-items:center;margin:auto}
+.app{width:120px;height:120px;border-radius:28px;background:var(--lime);display:grid;place-items:center;margin:auto;box-shadow:0 20px 40px rgba(198,255,61,.2)}
+.bottle{width:90px;height:230px;border-radius:30px 30px 18px 18px;background:linear-gradient(90deg,#1b1b1b,#2b2b2b 45%,#111);margin:auto;display:grid;place-items:center;position:relative}
+.bottle::before{content:'';position:absolute;top:-22px;width:50px;height:26px;background:var(--lime);border-radius:8px 8px 2px 2px}
+p.m{color:var(--m);max-width:30em}
+footer{padding:28px 32px 90px;color:var(--m);font-size:13px}
+@media(max-width:860px){.s6,.s4,.s8{grid-column:span 12}.grid>div{padding:26px;min-height:240px}.cap{position:static;padding:0 20px 30px}.hero{height:auto;padding:80px 0 40px;display:flex;flex-direction:column;gap:40px}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+ <symbol id="pw" viewBox="0 0 440 120"><path d="M14 104L40 16h44c22 0 34 12 29 30-5 19-21 29-43 29H52l-8 29z" fill="currentColor"/><path d="M60 58h10c9 0 14-4 16-10s-1-10-10-10H66z" fill="var(--hole,#C6FF3D)"/><path d="M120 60h40l12-26 16 52 14-38 10 12h26" fill="none" stroke="currentColor" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/><text x="248" y="96" font-family="Barlow Condensed" font-style="italic" font-weight="900" font-size="96" fill="currentColor">ULSO</text></symbol>
+ <symbol id="pm" viewBox="0 0 120 120"><path d="M22 104L48 16h44c22 0 34 12 29 30-5 19-21 29-43 29H60l-8 29z" fill="currentColor"/><path d="M14 66h22l8-16 10 30 8-20" fill="none" stroke="var(--hole,#C6FF3D)" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+</svg>
+<div class="top"><span class="tag">Projeto UmbuLab · Logotipo</span><span class="tag" style="color:var(--m)">Academia & fitness</span></div>
+<section class="hero" aria-label="Apresentação 3D da marca PULSO">
+  <h1 class="bc" aria-hidden="true">PULSO</h1>
+  <div class="plaque" data-tilt="26"><i style="transform:translateZ(0)"></i><i style="transform:translateZ(6px)"></i><i style="transform:translateZ(12px)"></i><i style="transform:translateZ(18px)"></i><div class="front"><svg viewBox="0 0 440 120" style="color:#0A0A0A;--hole:#C6FF3D"><use href="#pw"/></svg></div></div>
+  <div class="glow"></div>
+  <p class="cap"><b>Energia que se vê.</b>O “P” em itálico avança como quem acelera; o traço do batimento cardíaco liga o símbolo ao nome.</p>
+</section>
+<div class="grid">
+  <div class="s8"><span class="tag">Logotipo principal · fundo escuro</span><div class="lgw"><svg viewBox="0 0 440 120" width="88%" style="color:#F5F5F0;--hole:#0A0A0A"><use href="#pw"/></svg></div></div>
+  <div class="s4" style="background:var(--lime);color:#0A0A0A"><span class="tag" style="color:#0A0A0A">Símbolo</span><div class="lgw"><svg viewBox="0 0 120 120" width="60%" style="color:#0A0A0A;--hole:#C6FF3D"><use href="#pm"/></svg></div></div>
+  <div class="s6" style="background:var(--w);color:#0A0A0A"><span class="tag" style="color:#5b7a00">Versão clara</span><div class="lgw"><svg viewBox="0 0 440 120" width="86%" style="color:#0A0A0A;--hole:#F5F5F0"><use href="#pw"/></svg></div></div>
+  <div class="s6"><span class="tag">Cores</span><div class="sw"><span style="background:#C6FF3D;color:#000">LIMA #C6FF3D</span><span style="background:#0A0A0A;border:1px solid #333">CARVÃO #0A0A0A</span><span style="background:#F5F5F0;color:#000">GIZ #F5F5F0</span></div><p class="m"><span class="bc" style="font-size:26px;color:var(--w)">Barlow Condensed</span> itálica para títulos; Barlow para textos.</p></div>
+  <div class="s4"><span class="tag">Uniforme</span><div class="shirt"><svg viewBox="0 0 120 120" width="70" style="color:#C6FF3D;--hole:#151515"><use href="#pm"/></svg></div></div>
+  <div class="s4"><span class="tag">App</span><div class="app"><svg viewBox="0 0 120 120" width="76" style="color:#0A0A0A;--hole:#C6FF3D"><use href="#pm"/></svg></div></div>
+  <div class="s4"><span class="tag">Garrafa</span><div class="bottle"><svg viewBox="0 0 120 120" width="54" style="color:#C6FF3D;--hole:#222"><use href="#pm"/></svg></div></div>
+  <div class="s12"><span class="tag">Conceito</span><p style="font:800 clamp(28px,4vw,54px)/1.05 'Barlow Condensed';font-style:italic;text-transform:uppercase;max-width:20em">Uma marca para treinos curtos e intensos: contraste máximo, movimento para a frente e uma cor que se reconhece do outro lado da rua.</p></div>
+</div>
+<footer>PULSO é uma marca fictícia criada pela UmbuLab para demonstração. Apresentação 3D em CSS, interativa.</footer>
+<script src="/demos/_shared/tilt.js" defer></script>
+<script src="/demos/_shared/demo.js" defer></script>
+</body>
+</html>

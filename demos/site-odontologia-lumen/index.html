@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lúmen Odontologia — Clínica odontológica (demonstração)</title>
+<meta name="description" content="Projeto UmbuLab: website de clínica odontológica minimalista e acolhedor.">
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Manrope:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#F6F3EE;--paper:#FFFDF9;--ink:#1F3B3A;--soft:#5E716F;--sage:#8FA89B;--line:#E2DCD2;--accent:#C9A27C}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{font:400 16px/1.65 Manrope,system-ui,sans-serif;color:var(--ink);background:var(--bg);-webkit-font-smoothing:antialiased}
+a{color:inherit}
+img{max-width:100%;display:block}
+.serif{font-family:'Cormorant Garamond',Georgia,serif;font-weight:400;letter-spacing:-.01em}
+.wrap{max-width:1180px;margin:0 auto;padding:0 28px}
+header{position:sticky;top:0;z-index:20;background:rgba(246,243,238,.88);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+.nav{display:flex;align-items:center;justify-content:space-between;height:76px}
+.logo{display:flex;align-items:center;gap:12px;text-decoration:none}
+.logo svg{width:34px;height:34px}
+.logo b{font:500 26px/1 'Cormorant Garamond',serif}
+.logo small{display:block;font:600 10px/1 Manrope;letter-spacing:.22em;text-transform:uppercase;color:var(--soft);margin-top:4px}
+nav ul{display:flex;gap:34px;list-style:none}
+nav a{text-decoration:none;font-size:14px;color:var(--soft);padding:6px 0;border-bottom:1px solid transparent}
+nav a[aria-current=page],nav a:hover{color:var(--ink);border-color:var(--ink)}
+.btn{display:inline-flex;align-items:center;gap:10px;font:600 14px/1 Manrope;padding:15px 24px;border-radius:999px;text-decoration:none;border:1px solid var(--ink);background:var(--ink);color:var(--paper);cursor:pointer;transition:background .25s,color .25s}
+.btn:hover{background:transparent;color:var(--ink)}
+.btn.ghost{background:transparent;color:var(--ink)}
+.btn.ghost:hover{background:var(--ink);color:var(--paper)}
+.menu-btn{display:none;background:none;border:0;width:44px;height:44px;cursor:pointer}
+.page{display:none;animation:fade .5s ease}
+.page.on{display:block}
+@keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.hero{display:grid;grid-template-columns:1.05fr .95fr;gap:64px;align-items:center;padding:72px 0 96px}
+.eyebrow{font:600 11px/1 Manrope;letter-spacing:.24em;text-transform:uppercase;color:var(--sage)}
+h1{font-size:clamp(48px,6.2vw,92px);line-height:.98;margin:22px 0 26px}
+h1 em{font-style:italic;color:var(--sage)}
+.lead{font-size:18px;color:var(--soft);max-width:30em}
+.actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:36px}
+.hero-media{position:relative}.hero-img{border-radius:240px 240px 24px 24px;overflow:hidden;aspect-ratio:4/5;background:#ddd}
+.hero-img img{width:100%;height:100%;object-fit:cover}
+.hero-card{position:absolute;left:-28px;bottom:42px;background:var(--paper);border-radius:18px;padding:18px 22px;box-shadow:0 20px 50px rgba(31,59,58,.12);max-width:250px;font-size:14px}
+.hero-card b{display:block;font:500 22px/1.1 'Cormorant Garamond',serif;margin-bottom:4px}
+section{padding:96px 0}
+.split{display:grid;grid-template-columns:.8fr 1.2fr;gap:64px}
+h2{font-size:clamp(38px,4.4vw,60px);line-height:1.02}
+.list{border-top:1px solid var(--line)}
+.row{display:grid;grid-template-columns:60px 1fr auto;gap:20px;align-items:baseline;padding:26px 0;border-bottom:1px solid var(--line)}
+.row span{font-size:13px;color:var(--sage)}
+.row h3{font:500 28px/1.1 'Cormorant Garamond',serif}
+.row p{color:var(--soft);font-size:15px;margin-top:6px;max-width:38em}
+.row a{font-size:14px}
+.band{background:var(--ink);color:var(--paper)}
+.band .eyebrow{color:var(--accent)}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:28px;margin-top:56px}
+.steps div{border-top:1px solid rgba(255,253,249,.25);padding-top:22px}
+.steps b{font:400 46px/1 'Cormorant Garamond',serif;color:var(--accent)}
+.steps h3{font:600 16px/1.3 Manrope;margin:16px 0 8px}
+.steps p{font-size:14px;color:rgba(255,253,249,.72)}
+.gallery{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:16px;margin-top:48px}
+.gallery img{width:100%;height:320px;object-fit:cover;border-radius:18px}
+.team{display:grid;grid-template-columns:repeat(3,1fr);gap:28px;margin-top:48px}
+.person{background:var(--paper);border-radius:20px;padding:28px;border:1px solid var(--line)}
+.avatar{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;font:500 24px 'Cormorant Garamond',serif;color:var(--paper);margin-bottom:18px}
+.person h3{font:500 26px/1.1 'Cormorant Garamond',serif}
+.person small{color:var(--sage);font-weight:600;font-size:12px;letter-spacing:.08em;text-transform:uppercase}
+.person p{color:var(--soft);font-size:14px;margin-top:12px}
+.faq details{border-bottom:1px solid var(--line);padding:22px 0}
+.faq summary{cursor:pointer;font:500 24px/1.2 'Cormorant Garamond',serif;list-style:none;display:flex;justify-content:space-between;gap:20px}
+.faq summary::after{content:'+';font-family:Manrope;color:var(--sage)}
+.faq details[open] summary::after{content:'–'}
+.faq p{color:var(--soft);margin-top:10px;max-width:44em}
+form{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+label{display:flex;flex-direction:column;gap:8px;font-size:13px;font-weight:600}
+input,select,textarea{font:inherit;font-weight:400;font-size:15px;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--paper);color:var(--ink)}
+input:focus,select:focus,textarea:focus,.btn:focus-visible,a:focus-visible{outline:2px solid var(--sage);outline-offset:2px}
+.full{grid-column:1/-1}
+[data-demo-output]{grid-column:1/-1;background:#E7EFEA;border-radius:14px;padding:14px 16px;font-size:14px}
+.info{display:grid;gap:22px}
+.info div{border-top:1px solid var(--line);padding-top:16px}
+.info small{color:var(--sage);font-weight:600;font-size:12px;letter-spacing:.14em;text-transform:uppercase}
+footer{border-top:1px solid var(--line);padding:40px 0 80px;font-size:13px;color:var(--soft)}
+footer .wrap{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
+@media (max-width:860px){
+  nav ul{display:none;position:absolute;top:76px;left:0;right:0;flex-direction:column;gap:0;background:var(--bg);border-bottom:1px solid var(--line);padding:8px 28px 20px}
+  nav ul.open{display:flex}
+  nav li a{display:block;padding:14px 0;font-size:16px}
+  .menu-btn{display:block}
+  .nav .btn{display:none}
+  .hero,.split{grid-template-columns:1fr;gap:40px}
+  .hero{padding:48px 0 64px}.hero-img{aspect-ratio:1/1}
+  .hero-img{border-radius:180px 180px 20px 20px}
+  .hero-card{left:14px;bottom:14px}
+  .steps,.team{grid-template-columns:1fr 1fr}
+  .gallery{grid-template-columns:1fr}
+  .gallery img{height:220px}
+  section{padding:64px 0}
+  form{grid-template-columns:1fr}
+  .row{grid-template-columns:36px 1fr}
+  .row a{grid-column:2}
+}
+@media (max-width:520px){.steps,.team{grid-template-columns:1fr}.wrap{padding:0 20px}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap nav">
+    <a class="logo" href="#inicio" aria-label="Lúmen Odontologia, início">
+      <svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="19" fill="none" stroke="#1F3B3A" stroke-width="1.2"/><path d="M13 14c0-3 3-4 7-2 4-2 7-1 7 2 0 4-2 6-2.5 11-.4 3-2.2 3-2.8 0L20 21l-1.7 4c-.6 3-2.4 3-2.8 0C15 20 13 18 13 14z" fill="#8FA89B"/></svg>
+      <span><b>Lúmen</b><small>Odontologia</small></span>
+    </a>
+    <nav aria-label="Principal">
+      <button class="menu-btn" aria-label="Abrir menu" aria-expanded="false" aria-controls="menu"><svg viewBox="0 0 24 24" width="24"><path d="M4 8h16M4 16h16" stroke="#1F3B3A" stroke-width="1.6"/></svg></button>
+      <ul id="menu">
+        <li><a href="#inicio">Início</a></li>
+        <li><a href="#tratamentos">Tratamentos</a></li>
+        <li><a href="#clinica">A clínica</a></li>
+        <li><a href="#equipe">Equipe</a></li>
+        <li><a href="#contato">Contato</a></li>
+      </ul>
+    </nav>
+    <a class="btn" href="#contato">Agendar avaliação</a>
+  </div>
+</header>
+
+<main>
+<!-- INÍCIO -->
+<div class="page" id="inicio">
+  <div class="wrap hero">
+    <div>
+      <p class="eyebrow">Odontologia integrada · Curitiba</p>
+      <h1 class="serif">Cuidar do sorriso <em>com calma</em> e precisão.</h1>
+      <p class="lead">Consultas sem pressa, explicação clara de cada etapa e um ambiente pensado para quem tem receio de dentista.</p>
+      <div class="actions"><a class="btn" href="#contato">Agendar avaliação</a><a class="btn ghost" href="#tratamentos">Ver tratamentos</a></div>
+    </div>
+    <div class="hero-media"><div class="hero-img">
+      <img src="https://images.unsplash.com/photo-1629909613654-28e377c37b09?w=1100&q=78&auto=format&fit=crop" alt="Consultório claro, com cadeira odontológica e luz natural" width="900" height="1125"></div>
+      <div class="hero-card"><b>Primeira consulta</b>60 minutos para ouvir, examinar e planejar com você.</div>
+    </div>
+  </div>
+  <section class="band">
+    <div class="wrap">
+      <p class="eyebrow">Como funciona</p>
+      <h2 class="serif" style="max-width:14em;margin-top:16px">Um plano que você entende antes de começar.</h2>
+      <div class="steps">
+        <div><b>01</b><h3>Conversa</h3><p>Ouvimos o que incomoda e o que você espera do tratamento.</p></div>
+        <div><b>02</b><h3>Exame</h3><p>Avaliação clínica e, quando necessário, imagens digitais.</p></div>
+        <div><b>03</b><h3>Plano</h3><p>Opções, prazos e valores por escrito, sem surpresas.</p></div>
+        <div><b>04</b><h3>Cuidado contínuo</h3><p>Lembretes de revisão e acompanhamento após cada etapa.</p></div>
+      </div>
+    </div>
+  </section>
+  <section>
+    <div class="wrap split">
+      <div><p class="eyebrow">Tratamentos</p><h2 class="serif" style="margin-top:16px">Do check-up à reabilitação.</h2></div>
+      <div class="list">
+        <div class="row"><span>01</span><div><h3>Prevenção e limpeza</h3><p>Profilaxia, orientação de higiene e revisão semestral.</p></div><a href="#tratamentos">Saber mais</a></div>
+        <div class="row"><span>02</span><div><h3>Alinhadores transparentes</h3><p>Planejamento digital do movimento de cada dente.</p></div><a href="#tratamentos">Saber mais</a></div>
+        <div class="row"><span>03</span><div><h3>Implantes</h3><p>Reabilitação com planejamento guiado.</p></div><a href="#tratamentos">Saber mais</a></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- TRATAMENTOS -->
+<div class="page" id="tratamentos">
+  <section>
+    <div class="wrap">
+      <p class="eyebrow">Tratamentos</p>
+      <h1 class="serif" style="font-size:clamp(44px,5vw,76px)">Cada tratamento, explicado.</h1>
+      <div class="list" style="margin-top:48px">
+        <div class="row"><span>01</span><div><h3>Prevenção e limpeza</h3><p>Remoção de placa e tártaro, polimento e orientação personalizada de escovação e fio dental. Recomendada a cada seis meses.</p></div><a href="#contato">Agendar</a></div>
+        <div class="row"><span>02</span><div><h3>Clareamento</h3><p>Técnica de consultório ou caseira supervisionada, depois de avaliar a saúde das gengivas e do esmalte.</p></div><a href="#contato">Agendar</a></div>
+        <div class="row"><span>03</span><div><h3>Alinhadores transparentes</h3><p>Escaneamento intraoral, simulação do resultado e acompanhamento a cada troca de alinhador.</p></div><a href="#contato">Agendar</a></div>
+        <div class="row"><span>04</span><div><h3>Implantes e próteses</h3><p>Planejamento por tomografia, cirurgia guiada e prótese fixa ou removível.</p></div><a href="#contato">Agendar</a></div>
+        <div class="row"><span>05</span><div><h3>Odontopediatria</h3><p>Atendimento lúdico para crianças, com foco em prevenção desde os primeiros dentes.</p></div><a href="#contato">Agendar</a></div>
+        <div class="row"><span>06</span><div><h3>Atendimento para ansiosos</h3><p>Consultas mais longas, pausas combinadas e, quando indicado, sedação consciente.</p></div><a href="#contato">Agendar</a></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- CLÍNICA -->
+<div class="page" id="clinica">
+  <section>
+    <div class="wrap split">
+      <div><p class="eyebrow">A clínica</p><h1 class="serif" style="font-size:clamp(44px,5vw,76px)">Um lugar para respirar.</h1></div>
+      <p class="lead" style="align-self:end">Luz natural, materiais macios, música baixa e salas acústicas. Projetamos cada detalhe para que a visita seja tranquila do início ao fim.</p>
+    </div>
+    <div class="wrap gallery">
+      <img src="https://images.unsplash.com/photo-1629909613654-28e377c37b09?w=900&q=75&auto=format&fit=crop" alt="Sala de atendimento" loading="lazy">
+      <img src="https://images.unsplash.com/photo-1588776814546-1ffcf47267a5?w=700&q=75&auto=format&fit=crop" alt="Análise de radiografia" loading="lazy">
+      <img src="https://images.unsplash.com/photo-1606811971618-4486d14f3f99?w=700&q=75&auto=format&fit=crop" alt="Exame odontológico" loading="lazy">
+    </div>
+  </section>
+  <section style="padding-top:0">
+    <div class="wrap split faq">
+      <div><p class="eyebrow">Perguntas frequentes</p><h2 class="serif" style="margin-top:16px">Antes da primeira visita.</h2></div>
+      <div>
+        <details><summary>Atendem convênios?</summary><p>Trabalhamos com reembolso: entregamos a documentação para você solicitar ao seu plano.</p></details>
+        <details><summary>Quanto tempo dura a avaliação?</summary><p>Cerca de 60 minutos, incluindo conversa, exame e explicação das opções.</p></details>
+        <details><summary>Posso levar acompanhante?</summary><p>Sim. A sala tem espaço para um acompanhante durante a consulta.</p></details>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- EQUIPE -->
+<div class="page" id="equipe">
+  <section>
+    <div class="wrap">
+      <p class="eyebrow">Equipe</p>
+      <h1 class="serif" style="font-size:clamp(44px,5vw,76px)">Quem cuida de você.</h1>
+      <div class="team">
+        <article class="person"><div class="avatar" style="background:#8FA89B">HM</div><small>Diretora clínica</small><h3>Dra. Helena Moraes</h3><p>Reabilitação oral e implantes. Coordena o planejamento digital da clínica.</p></article>
+        <article class="person"><div class="avatar" style="background:#C9A27C">RT</div><small>Ortodontia</small><h3>Dr. Rafael Tavares</h3><p>Alinhadores transparentes e ortodontia para adultos.</p></article>
+        <article class="person"><div class="avatar" style="background:#1F3B3A">LC</div><small>Odontopediatria</small><h3>Dra. Lívia Campos</h3><p>Atendimento infantil e para pacientes com ansiedade.</p></article>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- CONTATO -->
+<div class="page" id="contato">
+  <section>
+    <div class="wrap split">
+      <div>
+        <p class="eyebrow">Contato</p>
+        <h1 class="serif" style="font-size:clamp(44px,5vw,76px)">Vamos marcar sua avaliação.</h1>
+        <div class="info" style="margin-top:36px">
+          <div><small>Endereço</small><p>Rua das Araucárias, 120 — Batel, Curitiba (endereço fictício)</p></div>
+          <div><small>Horários</small><p>Segunda a sexta, 8h às 19h · Sábado, 8h às 12h</p></div>
+          <div><small>Telefone</small><p>(41) 0000-0000 — número de demonstração</p></div>
+        </div>
+      </div>
+      <form data-demo-form data-demo-message="Pedido recebido. Esta é uma demonstração: nenhum dado foi enviado." aria-label="Agendar avaliação">
+        <label>Nome<input name="nome" required autocomplete="name"></label>
+        <label>Telefone<input name="tel" type="tel" required autocomplete="tel"></label>
+        <label class="full">Tratamento de interesse<select name="tratamento"><option>Avaliação geral</option><option>Alinhadores</option><option>Implantes</option><option>Clareamento</option><option>Odontopediatria</option></select></label>
+        <label class="full">Período preferido<select name="periodo"><option>Manhã</option><option>Tarde</option><option>Noite</option></select></label>
+        <label class="full">Mensagem (opcional)<textarea name="msg" rows="4"></textarea></label>
+        <button class="btn full" type="submit" style="justify-content:center">Solicitar horário</button>
+      </form>
+    </div>
+  </section>
+</div>
+</main>
+
+<footer><div class="wrap"><span>© Lúmen Odontologia — marca fictícia criada pela UmbuLab para demonstração.</span><span>Fotografias: Unsplash (licença Unsplash).</span></div></footer>
+
+<script>
+(function(){
+  var pages=[].slice.call(document.querySelectorAll('.page'));
+  var links=[].slice.call(document.querySelectorAll('nav a'));
+  var menu=document.getElementById('menu'),btn=document.querySelector('.menu-btn');
+  function show(){
+    var id=(location.hash||'#inicio').slice(1);
+    if(!document.getElementById(id)||!document.getElementById(id).classList.contains('page'))id='inicio';
+    pages.forEach(function(p){p.classList.toggle('on',p.id===id)});
+    links.forEach(function(a){a.getAttribute('href')==='#'+id?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current')});
+    menu.classList.remove('open');btn.setAttribute('aria-expanded','false');
+    window.scrollTo(0,0);
+  }
+  btn.addEventListener('click',function(){var o=menu.classList.toggle('open');btn.setAttribute('aria-expanded',o)});
+  window.addEventListener('hashchange',show);show();
+})();
+</script>
+<script src="/demos/_shared/demo.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ervália Cosméticos Naturais — Case de branding (demonstração)</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Italiana&family=Albert+Sans:wght@300;500&display=swap" rel="stylesheet">
+<style>
+:root{--sage:#A9B79A;--deep:#3F4B3A;--terra:#C7836A;--shell:#F4EEE7;--mist:#E3E8DC;--ink:#2D332B}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--shell);color:var(--ink);font:300 17px/1.7 'Albert Sans',sans-serif}
+.it{font-family:Italiana,serif;font-weight:400}
+.k{font:500 11px/1 'Albert Sans';letter-spacing:.26em;text-transform:uppercase;color:var(--deep)}
+.cover{display:grid;grid-template-columns:1fr 1fr;min-height:100svh}
+.cover .l{padding:44px;display:flex;flex-direction:column;justify-content:space-between}
+.cover h1{font-size:clamp(64px,9vw,150px);line-height:.9;letter-spacing:.02em}
+.cover .r{background:var(--sage);display:grid;place-items:center;position:relative;overflow:hidden}
+.arch{width:62%;aspect-ratio:3/4.2;border-radius:999px 999px 0 0;background:var(--mist);display:grid;place-items:center;position:relative}
+.arch svg{width:44%}
+.sprig{position:absolute;opacity:.35}
+section{padding:110px 44px;max-width:1240px;margin:0 auto}
+.label{display:flex;align-items:baseline;gap:18px;margin-bottom:30px}
+.label b{font:400 60px/1 Italiana}
+.intro{display:grid;grid-template-columns:1.2fr 1fr;gap:60px;align-items:start}
+.intro p.lead{font:400 clamp(28px,3vw,42px)/1.25 Italiana}
+.pillars{display:grid;gap:18px}
+.pillars div{border-top:1px solid #cfd5c6;padding-top:14px}
+.logos{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:16px}
+.logos div{border-radius:200px 200px 16px 16px;min-height:340px;display:grid;place-items:center;text-align:center;padding:30px}
+.pal{display:flex;gap:16px;flex-wrap:wrap}
+.pal div{flex:1;min-width:150px;aspect-ratio:3/4;border-radius:999px 999px 14px 14px;padding:20px;display:flex;flex-direction:column;justify-content:flex-end;font-size:13px}
+.types{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.types div{border:1px solid #d9d3c9;border-radius:16px;padding:34px}
+.pattern{height:260px;border-radius:16px;background-color:var(--mist);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cg fill='none' stroke='%233F4B3A' stroke-opacity='.35' stroke-width='1.4'%3E%3Cpath d='M20 100C20 60 40 40 60 20'/%3E%3Cpath d='M30 80c-10-4-16-12-16-22 10 2 16 10 16 22zM42 60c10-6 18-6 26-2-6 8-16 8-26 2zM48 44c-6-8-6-16-2-24 8 6 8 16 2 24z'/%3E%3C/g%3E%3C/svg%3E")}
+.apps{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.apps > div{border-radius:16px;min-height:420px;display:flex;align-items:flex-end;justify-content:center;gap:16px;padding-bottom:50px}
+.bottle{width:90px;height:220px;border-radius:24px 24px 14px 14px;background:linear-gradient(90deg,rgba(255,255,255,.35),rgba(255,255,255,0) 40%),var(--deep);position:relative;display:grid;place-items:center;box-shadow:12px 20px 30px rgba(0,0,0,.18)}
+.bottle::before{content:'';position:absolute;top:-38px;left:30%;right:30%;height:40px;background:#e9e3d8;border-radius:8px 8px 0 0}
+.bottle .tg{background:var(--shell);width:72%;padding:12px 4px;text-align:center;border-radius:40px 40px 4px 4px;font-size:9px;line-height:1.3}
+.jar{width:130px;height:100px;border-radius:14px;background:var(--terra);position:relative;display:grid;place-items:center;box-shadow:12px 20px 30px rgba(0,0,0,.18)}
+.jar::before{content:'';position:absolute;top:-20px;left:-4px;right:-4px;height:24px;background:#e9e3d8;border-radius:8px}
+.site{width:88%;background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 20px 40px rgba(0,0,0,.12);align-self:center}
+.site .bar{height:22px;background:#eee;display:flex;gap:5px;align-items:center;padding:0 9px}
+.site .bar i{width:7px;height:7px;border-radius:50%;background:#ccc}
+.site .hd{padding:26px;background:var(--mist)}
+.manual{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.manual div{background:#fff;border-radius:16px;padding:24px;font-size:15px}
+footer{padding:40px 44px 100px;font-size:14px;border-top:1px solid #d9d3c9}
+@media(max-width:900px){.cover{grid-template-columns:1fr}.cover .l{padding:26px;gap:40px}.cover .r{min-height:70svh}section{padding:70px 22px}.intro,.types,.logos,.apps{grid-template-columns:1fr}.manual{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="e" viewBox="0 0 100 100"><path d="M50 90V30" stroke="currentColor" stroke-width="2.4" fill="none"/><path d="M50 30c0-12 8-20 18-22 0 12-8 20-18 22zM50 30c0-12-8-20-18-22 0 12 8 20 18 22z" fill="currentColor"/><path d="M50 56c-14 0-24-8-26-20 14 0 24 8 26 20zM50 66c14 0 24-8 26-20-14 0-24 8-26 20z" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="50" cy="92" r="3" fill="var(--d,#C7836A)"/></symbol></svg>
+<div class="cover">
+  <div class="l"><span class="k">Case de branding · Projeto UmbuLab</span><div><h1 class="it">Ervália</h1><p class="k" style="margin-top:16px">Cosméticos naturais</p></div><p style="max-width:28em">Identidade para uma marca de cosméticos com ingredientes botânicos brasileiros, vendida online e em lojas de produtos naturais.</p></div>
+  <div class="r"><svg class="sprig" viewBox="0 0 100 100" width="260" style="left:-60px;top:40px;color:#3F4B3A"><use href="#e"/></svg><div class="arch"><svg viewBox="0 0 100 100" style="color:#3F4B3A"><use href="#e"/></svg></div></div>
+</div>
+<section><div class="label"><b class="it">i.</b><span class="k">Conceito e posicionamento</span></div>
+  <div class="intro"><p class="lead">Um ramo que cresce em simetria: equilíbrio entre a ciência da formulação e o cuidado do ritual diário.</p>
+  <div class="pillars"><div><span class="k">Para quem</span><p>Mulheres e homens de 25 a 45 anos que leem rótulos e preferem menos ingredientes, mais conhecidos.</p></div><div><span class="k">Promessa</span><p>Fórmulas curtas, com origem dos ingredientes explicada em cada embalagem.</p></div><div><span class="k">Tom de voz</span><p>Calmo, preciso e acolhedor. Nunca promete milagres.</p></div></div></div>
+</section>
+<section style="padding-top:0"><div class="label"><b class="it">ii.</b><span class="k">Logotipo e variações</span></div>
+  <div class="logos">
+    <div style="background:var(--mist)"><div><svg viewBox="0 0 100 100" width="90" style="color:#3F4B3A"><use href="#e"/></svg><div class="it" style="font-size:64px;line-height:1;margin-top:10px">Ervália</div><div class="k" style="margin-top:8px">cosméticos naturais</div></div></div>
+    <div style="background:var(--deep);color:var(--shell)"><div><svg viewBox="0 0 100 100" width="80" style="color:#F4EEE7;--d:#A9B79A"><use href="#e"/></svg><div class="it" style="font-size:44px">Ervália</div></div></div>
+    <div style="background:var(--terra);color:var(--shell)"><svg viewBox="0 0 100 100" width="110" style="color:#F4EEE7;--d:#3F4B3A"><use href="#e"/></svg></div>
+  </div>
+</section>
+<section style="padding-top:0"><div class="label"><b class="it">iii.</b><span class="k">Paleta</span></div>
+  <div class="pal"><div style="background:#3F4B3A;color:#fff"><b>Folha funda</b>#3F4B3A</div><div style="background:#A9B79A"><b>Sálvia</b>#A9B79A</div><div style="background:#C7836A;color:#fff"><b>Argila</b>#C7836A</div><div style="background:#E3E8DC"><b>Névoa</b>#E3E8DC</div><div style="background:#F4EEE7;border:1px solid #ddd"><b>Concha</b>#F4EEE7</div></div>
+</section>
+<section style="padding-top:0"><div class="label"><b class="it">iv.</b><span class="k">Tipografia e padrão</span></div>
+  <div class="types"><div><span class="k">Marca e títulos</span><p class="it" style="font-size:70px;line-height:1;margin-top:12px">Italiana</p><p class="it" style="font-size:26px">Sérum facial de maracujá</p></div><div><span class="k">Rótulos e textos</span><p style="font:500 44px/1 'Albert Sans';margin-top:12px">Albert Sans</p><p style="margin-top:12px">Óleo de semente de maracujá (Passiflora edulis) · 30 ml · vegano</p></div></div>
+  <div class="pattern" style="margin-top:16px" aria-label="Padrão botânico da marca"></div>
+</section>
+<section style="padding-top:0"><div class="label"><b class="it">v.</b><span class="k">Aplicações</span></div>
+  <div class="apps">
+    <div style="background:var(--mist)" aria-label="Frascos"><div class="bottle"><div class="tg"><svg viewBox="0 0 100 100" width="22" style="color:#3F4B3A"><use href="#e"/></svg><br><b>Sérum</b><br>maracujá</div></div><div class="bottle" style="height:170px;background:linear-gradient(90deg,rgba(255,255,255,.35),rgba(255,255,255,0) 40%),#A9B79A"><div class="tg"><b>Tônico</b><br>camomila</div></div></div>
+    <div style="background:#EADCD2" aria-label="Pote de creme"><div class="jar"><div class="it" style="color:#F4EEE7;font-size:28px">Ervália</div></div></div>
+    <div style="background:var(--sage);align-items:center;padding:0" aria-label="Loja online"><div class="site"><div class="bar"><i></i><i></i><i></i></div><div class="hd"><span class="k">Novo</span><div class="it" style="font-size:30px;line-height:1.05;margin-top:6px">Rituais de noite</div><p style="font-size:12px;margin-top:6px">Três passos, sete ingredientes.</p></div><div style="padding:16px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px"><i style="height:50px;background:#E3E8DC;border-radius:6px"></i><i style="height:50px;background:#EADCD2;border-radius:6px"></i><i style="height:50px;background:#E3E8DC;border-radius:6px"></i></div></div></div>
+  </div>
+</section>
+<section style="padding-top:0"><div class="label"><b class="it">vi.</b><span class="k">Mini manual</span></div>
+  <div class="manual"><div><span class="k">Proteção</span><p style="margin-top:10px">Espaço livre igual a meia folha em toda a volta.</p></div><div><span class="k">Mínimo</span><p style="margin-top:10px">Símbolo a partir de 14 px; logotipo completo a partir de 90 px.</p></div><div><span class="k">Fotografia</span><p style="margin-top:10px">Luz natural, fundos neutros, ingredientes reais. Sem retoque de pele.</p></div><div><span class="k">Evitar</span><p style="margin-top:10px">Verde saturado, sombras fortes, palavras como “milagre” ou “cura”.</p></div></div>
+</section>
+<footer>Ervália é uma marca fictícia criada pela UmbuLab para demonstração de um case de branding.</footer>
+<script src="/demos/_shared/demo.js" defer></script>
+</body>
+</html>
