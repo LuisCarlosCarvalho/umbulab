@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cadência Automação — Case de branding (demonstração)</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;500;700&family=Geist+Mono&display=swap" rel="stylesheet">
+<style>
+:root{--g0:#0C0D10;--g1:#16181D;--g2:#24272F;--line:#2F333C;--txt:#E8EAEE;--m:#8A909C;--y:#FFD23F;--sky:#7CC4FF}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--g0);color:var(--txt);font:300 16px/1.6 Geist,sans-serif}
+.gm{font:400 12px/1.5 'Geist Mono',monospace;color:var(--m)}
+.h{font-weight:700;letter-spacing:-.04em}
+.grid-bg{background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:48px 48px}
+.cover{min-height:100svh;display:grid;grid-template-columns:1.1fr 1fr;border-bottom:1px solid var(--line)}
+.cover .l{padding:44px;display:flex;flex-direction:column;justify-content:space-between;border-right:1px solid var(--line)}
+.cover h1{font-size:clamp(56px,7.6vw,120px);line-height:.9}
+.cover h1 em{font-style:normal;color:var(--y)}
+.wave{display:grid;place-items:center;position:relative;overflow:hidden}
+.bars{display:flex;align-items:center;gap:10px;height:260px}
+.bars i{display:block;width:16px;border-radius:8px;background:var(--txt);animation:bt 1.6s ease-in-out infinite}
+.bars i:nth-child(4n){background:var(--y)}
+@keyframes bt{50%{transform:scaleY(.45)}}
+section{padding:100px 44px;max-width:1280px;margin:0 auto}
+.row{display:grid;grid-template-columns:240px 1fr;gap:40px;border-top:1px solid var(--line);padding-top:26px}
+.row h2{font-size:clamp(30px,3.4vw,48px);line-height:1.05;margin-bottom:24px}
+.pos{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line);border:1px solid var(--line)}
+.pos div{background:var(--g1);padding:26px}
+.lg{display:grid;grid-template-columns:2fr 1fr 1fr;gap:1px;background:var(--line);border:1px solid var(--line)}
+.lg div{background:var(--g1);min-height:260px;display:grid;place-items:center;padding:30px}
+.pal{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
+.pal div{height:180px;border-radius:10px;padding:14px;display:flex;flex-direction:column;justify-content:flex-end;font-size:13px}
+.ty{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);border:1px solid var(--line)}
+.ty div{background:var(--g1);padding:30px}
+.els{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.els > div{border:1px solid var(--line);border-radius:10px;min-height:220px;padding:20px;display:flex;flex-direction:column;justify-content:space-between}
+.apps{display:grid;grid-template-columns:1.4fr 1fr;gap:14px}
+.apps > div{border:1px solid var(--line);border-radius:12px;min-height:380px;overflow:hidden;position:relative}
+.dash{position:absolute;inset:30px 30px 0;background:var(--g1);border:1px solid var(--line);border-bottom:0;border-radius:10px 10px 0 0;padding:20px;display:grid;grid-template-columns:150px 1fr;gap:20px}
+.dash nav{display:grid;gap:8px;align-content:start}
+.dash nav span{padding:7px 10px;border-radius:6px;font-size:13px;color:var(--m)}
+.dash nav span.on{background:var(--g2);color:var(--txt)}
+.flow{display:grid;gap:10px}
+.node{display:flex;align-items:center;gap:10px;background:var(--g2);border:1px solid var(--line);border-radius:8px;padding:12px;font-size:14px}
+.node i{width:8px;height:8px;border-radius:50%;background:var(--y)}
+.conn{width:1px;height:14px;background:var(--m);margin-left:16px}
+.badge{display:grid;place-items:center;height:100%}
+.lanyard{width:200px;height:300px;background:var(--txt);color:var(--g0);border-radius:14px;padding:22px;display:flex;flex-direction:column;justify-content:space-between;box-shadow:0 30px 50px rgba(0,0,0,.5);position:relative}
+.lanyard::before{content:'';position:absolute;top:-60px;left:50%;width:22px;height:70px;margin-left:-11px;background:var(--y)}
+.post{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,1fr);gap:14px;padding:30px;min-height:auto!important}
+.post > div{aspect-ratio:1;border-radius:10px;padding:22px;display:flex;flex-direction:column;justify-content:space-between}
+.rules{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border:1px solid var(--line)}
+.rules div{background:var(--g1);padding:22px}
+footer{border-top:1px solid var(--line);padding:30px 44px 100px}
+@media(max-width:900px){.cover{grid-template-columns:1fr}.cover .l{padding:24px;border-right:0;gap:40px}.wave{min-height:50svh}section{padding:64px 18px}.row{grid-template-columns:1fr;gap:10px}.pos,.lg,.ty,.els,.apps,.post,.rules{grid-template-columns:1fr}.pal{grid-template-columns:repeat(3,1fr)}.pal div{height:120px}.dash{grid-template-columns:1fr;inset:16px 16px 0}.dash nav{display:none}}
+@media(prefers-reduced-motion:reduce){.bars i{animation:none}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="c" viewBox="0 0 100 100"><rect x="10" y="38" width="12" height="24" rx="6" fill="currentColor"/><rect x="30" y="24" width="12" height="52" rx="6" fill="currentColor"/><rect x="50" y="12" width="12" height="76" rx="6" fill="var(--a,#FFD23F)"/><rect x="70" y="30" width="12" height="40" rx="6" fill="currentColor"/></symbol></svg>
+<div class="cover">
+  <div class="l"><span class="gm">case de branding · projeto demonstrativo</span><div><span class="gm">tecnologia e automação</span><h1 class="h" style="margin-top:14px">Cadência.<br><em>Processos no ritmo certo.</em></h1></div><p style="max-width:30em;color:var(--m)">Identidade para uma empresa que automatiza processos de vendas, faturação e atendimento para pequenas e médias empresas.</p></div>
+  <div class="wave grid-bg" aria-label="Símbolo animado em barras de ritmo"><div class="bars" aria-hidden="true"></div></div>
+</div>
+<section><div class="row"><span class="gm">01 — posicionamento</span><div><h2 class="h">Automação explicada como ritmo, não como robô.</h2>
+ <div class="pos"><div><b>Problema</b><p style="color:var(--m);margin-top:6px">Tarefas repetidas atrasam a equipe e geram erros de digitação.</p></div><div><b>Solução</b><p style="color:var(--m);margin-top:6px">Fluxos que ligam sistemas que a empresa já usa, com aprovação humana nos pontos críticos.</p></div><div><b>Personalidade</b><p style="color:var(--m);margin-top:6px">Precisa, calma e técnica. Sem promessas de “zero esforço”.</p></div></div></div></div></section>
+<section style="padding-top:0"><div class="row"><span class="gm">02 — logotipo</span><div><h2 class="h">Quatro barras, um compasso.</h2>
+ <div class="lg"><div><div style="display:flex;align-items:center;gap:16px"><svg viewBox="0 0 100 100" width="84" style="color:#E8EAEE"><use href="#c"/></svg><span class="h" style="font-size:clamp(44px,5vw,72px)">cadência</span></div></div><div style="background:var(--y)"><svg viewBox="0 0 100 100" width="90" style="color:#0C0D10;--a:#0C0D10"><use href="#c"/></svg></div><div style="background:var(--txt)"><div style="display:flex;align-items:center;gap:8px;color:var(--g0)"><svg viewBox="0 0 100 100" width="40" style="color:#0C0D10"><use href="#c"/></svg><b class="h" style="font-size:26px">cadência</b></div></div></div>
+ <p class="gm" style="margin-top:12px">A barra amarela é o passo automatizado. As restantes, o trabalho da equipe que continua no comando.</p></div></div></section>
+<section style="padding-top:0"><div class="row"><span class="gm">03 — cores</span><div><h2 class="h">Escuro de interface, amarelo de sinal.</h2>
+ <div class="pal"><div style="background:#0C0D10;border:1px solid var(--line)">Grafite 0<br><span class="gm">#0C0D10</span></div><div style="background:#16181D;border:1px solid var(--line)">Grafite 1<br><span class="gm">#16181D</span></div><div style="background:#24272F">Grafite 2<br><span class="gm">#24272F</span></div><div style="background:#E8EAEE;color:#0C0D10">Papel<br><span class="gm">#E8EAEE</span></div><div style="background:#FFD23F;color:#0C0D10">Sinal<br><span class="gm" style="color:#333">#FFD23F</span></div><div style="background:#7CC4FF;color:#0C0D10">Dados<br><span class="gm" style="color:#333">#7CC4FF</span></div></div></div></div></section>
+<section style="padding-top:0"><div class="row"><span class="gm">04 — tipografia e elementos</span><div><h2 class="h">Uma família, dois registos.</h2>
+ <div class="ty"><div><span class="gm">Geist — interface e títulos</span><p class="h" style="font-size:54px;margin-top:10px">Aa Bb 123</p></div><div><span class="gm">Geist Mono — dados e código</span><p style="font:400 30px 'Geist Mono';margin-top:14px">fluxo.ativo = true</p></div></div>
+ <div class="els" style="margin-top:14px"><div class="grid-bg"><span class="gm">grelha de 48 px</span><b>Base de todas as peças</b></div><div><span class="gm">ícones de fluxo</span><div class="flow"><div class="node"><i></i>Novo pedido</div><div class="conn"></div><div class="node"><i style="background:var(--sky)"></i>Gerar fatura</div></div></div><div><span class="gm">gráficos</span><svg viewBox="0 0 200 80" width="100%"><polyline points="0,70 30,60 60,62 90,40 120,44 150,20 200,24" fill="none" stroke="#FFD23F" stroke-width="2.5"/><polyline points="0,74 30,70 60,66 90,60 120,58 150,50 200,46" fill="none" stroke="#7CC4FF" stroke-width="1.5" stroke-dasharray="3 4"/></svg></div></div></div></div></section>
+<section style="padding-top:0"><div class="row"><span class="gm">05 — aplicações</span><div><h2 class="h">Produto, evento e redes.</h2>
+ <div class="apps">
+  <div class="grid-bg" aria-label="Painel do produto"><div class="dash"><nav><span class="on">Fluxos</span><span>Execuções</span><span>Integrações</span><span>Equipe</span></nav><div class="flow"><span class="gm">Fluxo · Pedido para fatura</span><div class="node"><i></i>Quando entrar um pedido na loja</div><div class="conn"></div><div class="node"><i style="background:var(--sky)"></i>Criar fatura no sistema de faturação</div><div class="conn"></div><div class="node"><i style="background:#E8EAEE"></i>Pedir aprovação a Financeiro</div></div></div></div>
+  <div aria-label="Crachá de evento"><div class="badge"><div class="lanyard"><svg viewBox="0 0 100 100" width="50" style="color:#0C0D10"><use href="#c"/></svg><div><b class="h" style="font-size:28px;line-height:1">Ana Souza</b><p class="gm" style="color:#444;margin-top:6px">Especialista em fluxos</p></div><span class="gm" style="color:#444">cadência · encontro de clientes</span></div></div></div>
+  <div class="post" aria-label="Publicações de redes sociais"><div style="background:var(--y);color:var(--g0)"><span class="gm" style="color:#333">dica #12</span><b class="h" style="font-size:30px;line-height:1">Automatize o repetido. Revise o importante.</b></div><div style="background:var(--g2)"><span class="gm">caso de uso</span><b class="h" style="font-size:26px;line-height:1.05">Do pedido à fatura sem copiar e colar.</b></div><div class="grid-bg" style="background-color:var(--g1);border:1px solid var(--line)"><svg viewBox="0 0 100 100" width="60" style="color:#E8EAEE"><use href="#c"/></svg><b class="h" style="font-size:24px">cadência</b></div></div>
+ </div></div></div></section>
+<section style="padding-top:0"><div class="row"><span class="gm">06 — mini manual</span><div><div class="rules"><div><b>Proteção</b><p style="color:var(--m);margin-top:6px">Livre de uma barra de largura à volta.</p></div><div><b>Mínimo</b><p style="color:var(--m);margin-top:6px">16 px de altura no digital.</p></div><div><b>Amarelo</b><p style="color:var(--m);margin-top:6px">Até 10% da área: sinal, não fundo de páginas inteiras.</p></div><div><b>Evitar</b><p style="color:var(--m);margin-top:6px">Robôs, circuitos e cérebros digitais como imagem.</p></div></div></div></div></section>
+<footer class="gm">Cadência é uma marca fictícia criada pela UmbuLab para demonstração de um case de branding. Pessoas e casos de uso são fictícios.</footer>
+<script>
+(function(){var b=document.querySelector('.bars');var h=[40,70,110,180,240,150,90,60,120,200,140,80,50,30];h.forEach(function(v,i){var e=document.createElement('i');e.style.height=v+'px';e.style.animationDelay=(i*0.08)+'s';b.appendChild(e)})})();
+</script>
+<script src="/demos/_shared/demo.js" defer></script>
+</body>
+</html>
