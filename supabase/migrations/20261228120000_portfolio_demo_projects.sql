@@ -13,7 +13,7 @@ ALTER TABLE public.portfolio ADD COLUMN IF NOT EXISTS tablet_image_url text;
 ALTER TABLE public.portfolio ADD COLUMN IF NOT EXISTS mobile_image_url text;
 
 INSERT INTO public.portfolio (title, category, image_url, project_url, description, is_active, client_name, project_type, created_at)
-SELECT v.title, v.category, v.image_url, v.project_url, v.description, true, 'Projeto demonstrativo', v.segment,
+SELECT v.title, v.category, v.image_url, v.project_url, v.description, true, 'Projeto UmbuLab', v.segment,
        now() - (v.ord * interval '1 second')
 FROM (VALUES
   (0, 'Lúmen Odontologia', 'Criação de Website', 'Clínica odontológica', 'Site minimalista e acolhedor, com tratamentos, equipa, marcação de consulta e perguntas frequentes.', '/demos/site-odontologia-lumen/thumb.webp', '/demos/site-odontologia-lumen/index.html'),

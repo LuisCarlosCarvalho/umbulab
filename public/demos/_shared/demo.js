@@ -1,6 +1,6 @@
 /*
  * Infraestrutura comum das demonstrações do portfólio UmbuLab.
- * - Mostra um selo discreto "Projeto demonstrativo" (fora de iframes do visualizador, que já o mostra).
+ * - Mostra um selo discreto "Projeto UmbuLab" (fora de iframes do visualizador, que já o mostra).
  * - Formulários com data-demo-form nunca enviam dados: mostram uma confirmação local.
  * Não altera o visual de cada projeto: cada demonstração tem o seu próprio CSS.
  */
@@ -13,8 +13,8 @@
     var a = document.createElement('a');
     a.id = 'umbu-demo-badge';
     a.href = '/portfolio';
-    a.setAttribute('aria-label', 'Projeto demonstrativo criado pela UmbuLab. Voltar ao portfólio');
-    a.innerHTML = '<span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#FFDF00;margin-right:8px"></span>Projeto demonstrativo · UmbuLab';
+    a.setAttribute('aria-label', 'Projeto UmbuLab. Voltar ao portfólio');
+    a.innerHTML = '<span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#FFDF00;margin-right:8px"></span>Projeto UmbuLab';
     a.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:2147483000;font:500 12px/1 system-ui,-apple-system,Segoe UI,sans-serif;color:#fff;background:rgba(0,39,118,.92);padding:9px 12px;border-radius:999px;text-decoration:none;box-shadow:0 6px 20px rgba(0,0,0,.18);letter-spacing:.01em';
     document.body.appendChild(a);
   }

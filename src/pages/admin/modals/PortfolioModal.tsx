@@ -99,7 +99,7 @@ export function PortfolioModal({
             </div>
 
             <div>
-              <label className="block text-xs font-black uppercase tracking-widest text-gray-400 mb-2">Nome do Cliente <HelpTip text="Para projetos fictícios escreva 'Projeto demonstrativo': nunca apresente uma demonstração como cliente real." /></label>
+              <label className="block text-xs font-black uppercase tracking-widest text-gray-400 mb-2">Nome do Cliente <HelpTip text="Para projetos fictícios escreva 'Projeto UmbuLab': nunca apresente uma demonstração como cliente real." /></label>
               <input
                 type="text"
                 value={portfolioForm.client_name}

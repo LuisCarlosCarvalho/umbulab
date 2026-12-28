@@ -30,7 +30,7 @@
   var st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
   var color = d.accent || '#444';
   document.body.innerHTML =
-    '<div class="ev-top"><span class="ev-note"><b>Pré-visualização de e-mail marketing</b> · projeto demonstrativo UmbuLab · nenhum e-mail é enviado</span>' +
+    '<div class="ev-top"><span class="ev-note"><b>Pré-visualização de e-mail marketing</b> · Projeto UmbuLab · nenhum e-mail é enviado</span>' +
     '<div class="ev-tools" role="group" aria-label="Pré-visualização">' +
     '<button type="button" data-w="desk" aria-pressed="true">Computador</button>' +
     '<button type="button" data-w="mob" aria-pressed="false">Celular</button>' +

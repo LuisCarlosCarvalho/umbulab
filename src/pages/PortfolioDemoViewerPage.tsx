@@ -63,8 +63,13 @@ export function PortfolioDemoViewerPage() {
     return () => controller.abort();
   }, [slug, validSlug, fallback]);
 
+  // Abre sempre no topo, com a demonstração em foco (a página anterior podia estar a meio do scroll).
   useEffect(() => {
-    if (meta) document.title = `${meta.title} — Projeto demonstrativo | UmbuLab`;
+    window.scrollTo(0, 0);
+  }, [slug]);
+
+  useEffect(() => {
+    if (meta) document.title = `${meta.title} — Projeto UmbuLab`;
   }, [meta]);
 
   if (!validSlug || (!meta && !fallback)) {
@@ -82,7 +87,7 @@ export function PortfolioDemoViewerPage() {
   return (
     <div className="font-tight bg-[#EEF1F7] text-[#0A1F44] min-h-[calc(100vh-4rem)] flex flex-col pt-7 sm:pt-9">
       <div className="bg-white border-b border-[#002776]/15 px-4 sm:px-6 py-3 flex flex-wrap items-center gap-x-5 gap-y-3">
-        <Link href="/portfolio" className="inline-flex items-center gap-1.5 text-[14px] hover:text-[#009C3B]">
+        <Link href={`/portfolio?categoria=${encodeURIComponent(info.category)}`} className="inline-flex items-center gap-1.5 text-[14px] hover:text-[#009C3B]">
           <ArrowLeft size={16} aria-hidden="true" /> Portfólio
         </Link>
         <div className="flex-1 min-w-[200px]">
@@ -91,7 +96,7 @@ export function PortfolioDemoViewerPage() {
             {portfolioCategoryLabel(info.category)}
             {info.segment ? ` · ${info.segment}` : ''}
             <span className="ml-2 inline-block bg-[#FFDF00] text-[#002776] px-2 py-0.5 text-[11px] font-semibold align-middle">
-              Projeto demonstrativo
+              Projeto UmbuLab
             </span>
           </p>
         </div>

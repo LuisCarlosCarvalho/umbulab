@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Rota Lenta — Viagens e experiências (demonstração)</title>
-<meta name="description" content="Projeto demonstrativo UmbuLab: revista digital de viagens sem pressa.">
+<meta name="description" content="Projeto UmbuLab: revista digital de viagens sem pressa.">
 <meta name="robots" content="noindex">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,800;1,500&family=Instrument+Sans:wght@400;600&display=swap" rel="stylesheet">
@@ -103,7 +103,7 @@ function st(s,cls){return '<a class="st '+cls+'" href="#/historia/'+s.id+'"><div
 function show(id){['home','region','find','story'].forEach(function(v){document.getElementById(v).classList.toggle('on',v===id)});var solid=id!=='home'&&id!=='story';document.getElementById('hdr').classList.toggle('solid',solid);window.scrollTo(0,0);document.getElementById('nav').classList.remove('open')}
 function navOn(h){[].forEach.call(document.querySelectorAll('nav a'),function(a){a.classList.toggle('on',a.getAttribute('href')===h)})}
 function home(){var c=S[0];document.getElementById('home').innerHTML=
- '<section class="cover"><img src="'+U(c.img,1800)+'" alt="Praia ao pôr do sol" fetchpriority="high"><div class="in"><span class="k">Edição de verão · Projeto demonstrativo</span><h1 class="pf">Viajar devagar também é chegar.</h1><p>Histórias de estrada, mar e cidades para quem prefere ficar mais tempo em menos lugares.</p></div><div class="issue"><span class="k">Nº 12</span><div class="pf" style="font-size:40px;font-style:italic">Verão</div></div></section>'+
+ '<section class="cover"><img src="'+U(c.img,1800)+'" alt="Praia ao pôr do sol" fetchpriority="high"><div class="in"><span class="k">Edição de verão · Projeto UmbuLab</span><h1 class="pf">Viajar devagar também é chegar.</h1><p>Histórias de estrada, mar e cidades para quem prefere ficar mais tempo em menos lugares.</p></div><div class="issue"><span class="k">Nº 12</span><div class="pf" style="font-size:40px;font-style:italic">Verão</div></div></section>'+
  '<div class="wrap"><div class="mag">'+st(S[0],'w7')+st(S[1],'w5')+st(S[2],'w4')+st(S[3],'w4')+st(S[4],'w4')+'</div></div>'+
  '<section class="quote"><span class="k" style="color:#f6c99d">Manifesto</span><p style="margin-top:20px">“O destino é só uma desculpa. A viagem é o que acontece entre um lugar e outro.”</p></section>';
  show('home');navOn('#/');}

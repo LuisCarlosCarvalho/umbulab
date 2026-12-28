@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 import { Link } from "../components/Link";
 import { ArrowRight } from "lucide-react";
@@ -24,6 +24,7 @@ interface PortfolioItem {
 }
 
 const categoryLabel = portfolioCategoryLabel;
+const LAST_PROJECT_KEY = "umbulab_portfolio_last_project";
 
 // Valores gravados na base (o painel usa os mesmos); o visitante vê os rótulos de PORTFOLIO_CATEGORY_LABELS.
 const categories = [
@@ -42,7 +43,12 @@ export function PortfolioPage() {
   const [portfolioItems, setPortfolioItems] = useState<PortfolioItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorStatus, setErrorStatus] = useState(false);
-  const [selectedCategory, setSelectedCategory] = useState("Todos");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const urlCategory = searchParams.get("categoria");
+  const selectedCategory = urlCategory && categories.includes(urlCategory) ? urlCategory : "Todos";
+  const setSelectedCategory = (category: string) => {
+    setSearchParams(category === "Todos" ? {} : { categoria: category }, { replace: true });
+  };
 
   const filteredItems =
     selectedCategory === "Todos"
@@ -95,6 +101,23 @@ export function PortfolioPage() {
     } finally {
       setLoading(false);
     }
+  };
+
+  // Ao voltar de um projeto, repõe o foco no cartão que o visitante abriu.
+  useEffect(() => {
+    if (loading) return;
+    const lastId = sessionStorage.getItem(LAST_PROJECT_KEY);
+    if (!lastId) return;
+    sessionStorage.removeItem(LAST_PROJECT_KEY);
+    const el = document.getElementById(`projeto-${lastId}`);
+    if (!el) return;
+    el.scrollIntoView({ block: "center" });
+    el.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
+  }, [loading]);
+
+  const openProject = (id: string, href: string) => {
+    sessionStorage.setItem(LAST_PROJECT_KEY, id);
+    navigate(href);
   };
 
   return (
@@ -173,11 +196,12 @@ export function PortfolioPage() {
               return (
                 <article
                   key={item.id}
+                  id={`projeto-${item.id}`}
                   className={`group flex flex-col gap-4 ${i % 2 === 1 ? 'md:mt-28' : ''}`}
                 >
                   <button
                     type="button"
-                    onClick={() => navigate(exploreHref)}
+                    onClick={() => openProject(item.id, exploreHref)}
                     aria-label={`Explorar ${item.title}`}
                     className="relative overflow-hidden aspect-[4/3] bg-[#002776]/10 text-left"
                   >
@@ -192,7 +216,7 @@ export function PortfolioPage() {
                     </span>
                     {demoSlug ? (
                       <span className="absolute right-0 top-0 bg-[#002776] text-white text-[12px] font-medium px-3 py-1.5">
-                        Projeto demonstrativo
+                        Projeto UmbuLab
                       </span>
                     ) : null}
                   </button>
@@ -209,6 +233,7 @@ export function PortfolioPage() {
                     <div className="flex flex-wrap gap-2 pt-2">
                       <Link
                         href={exploreHref}
+                        onClick={() => sessionStorage.setItem(LAST_PROJECT_KEY, item.id)}
                         className="inline-flex items-center gap-2 bg-[#002776] text-white px-4 py-2.5 text-[14px] font-medium hover:bg-[#0A1F44] transition-colors"
                       >
                         Explorar projeto <ArrowRight size={14} aria-hidden="true" />
