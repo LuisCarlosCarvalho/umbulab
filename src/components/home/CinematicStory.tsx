@@ -23,20 +23,20 @@ const chapters = [
   {
     id: 'historia-semente',
     label: '(01) A semente',
-    title: 'Tudo começa por perceber o seu negócio.',
-    text: 'Antes de desenhar, analisamos o mercado, a concorrência e o que o seu cliente procura. É a semente de cada projeto.',
+    title: 'Tudo começa dentro do seu negócio.',
+    text: 'Antes de desenhar, abrimos o problema: mercado, concorrência e o que o seu cliente procura. É a semente de cada projeto.',
   },
   {
-    id: 'historia-raizes',
-    label: '(02) As raízes',
-    title: 'Raízes fortes: estratégia, dados e SEO.',
-    text: 'Estrutura técnica, as palavras que o seu cliente pesquisa e uma arquitetura pensada para crescer. O que não se vê é o que segura o resto.',
+    id: 'historia-estrategia',
+    label: '(02) A estratégia',
+    title: 'Raízes que se tornam inteligência.',
+    text: 'Dados, SEO, automação e agentes de IA ligados numa só estratégia. O que não se vê é o que segura o crescimento.',
   },
   {
-    id: 'historia-crescimento',
-    label: '(03) O crescimento',
-    title: 'Do plano ao site, camada a camada.',
-    text: 'Design, conteúdo, desempenho e integrações com Google, Meta e inteligência artificial, construídos em conjunto e aprovados por si.',
+    id: 'historia-construcao',
+    label: '(03) A construção',
+    title: 'Cada ligação vira um serviço.',
+    text: 'Diagnóstico digital, SEO, tráfego pago, agentes de IA e branding, construídos em conjunto e aprovados por si.',
   },
 ];
 
@@ -121,7 +121,7 @@ export function CinematicStory({ heroForm }: { heroForm: React.ReactNode }) {
         const { createUmbuScene } = await import('./umbuScene');
         if (disposed) return;
         const mobile = window.matchMedia('(max-width: 767px)').matches;
-        handle = await createUmbuScene(canvas, { mobile, mascotUrl: '/brand/umbulab-mascote.webp' });
+        handle = await createUmbuScene(canvas, { mobile, mascotUrl: '/brand/umbulab-mascote.webp', logoUrl: '/brand/umbulab-logo-dark.png' });
         if (disposed) {
           handle.dispose();
           return;
@@ -167,8 +167,8 @@ export function CinematicStory({ heroForm }: { heroForm: React.ReactNode }) {
     window.scrollTo({ top, behavior: smooth ? 'smooth' : 'auto' });
   };
 
-  const navItems = ['Início', 'A semente', 'As raízes', 'O crescimento', 'O resultado'];
-  const chapterBox = 'max-w-xl rounded-2xl bg-[#002776]/55 p-6 backdrop-blur-md sm:p-8 md:bg-transparent md:p-0 md:backdrop-blur-none';
+  const navItems = ['A origem', 'A semente', 'A estratégia', 'A construção', 'O crescimento'];
+  const chapterBox = 'w-full max-w-md rounded-t-3xl bg-[#061533] px-6 pb-8 pt-7 shadow-[0_-24px_48px_rgba(6,21,51,0.9)] md:rounded-none md:bg-transparent md:p-0 md:shadow-none';
 
   return (
     <section ref={sectionRef} data-cinematic-story data-mode={mode} aria-label="Da semente ao site: como trabalhamos" className="relative -mt-16 bg-[#002776] text-white">
@@ -197,7 +197,7 @@ export function CinematicStory({ heroForm }: { heroForm: React.ReactNode }) {
         )}
         <canvas ref={canvasRef} aria-hidden="true" className={`absolute inset-0 h-full w-full transition-opacity duration-700 ${mode === 'live' ? 'opacity-100' : 'opacity-0'}`} />
         {/* Leitura do texto sobre a cena */}
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#002776]/80 via-[#002776]/25 to-transparent max-md:bg-gradient-to-t max-md:from-[#002776]/85 max-md:via-transparent" />
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#061533]/85 via-[#061533]/30 via-40% to-transparent to-60% max-md:bg-none" />
 
       </div>
 
@@ -223,8 +223,8 @@ export function CinematicStory({ heroForm }: { heroForm: React.ReactNode }) {
       {/* Capítulos em fluxo normal (indexáveis), por cima do palco */}
       <div className="pointer-events-none relative z-10 -mt-[100svh]">
         {/* 0 — Abertura: a mensagem e o formulário de sempre */}
-        <div id="topo-historia" className="pointer-events-auto flex min-h-[100svh] flex-col justify-between gap-10 px-5 pb-8 pt-32 sm:px-7">
-          <div className="grid grid-cols-2 gap-6 text-[13px] text-white/90 md:grid-cols-4">
+        <div id="topo-historia" className="pointer-events-auto flex min-h-[100svh] flex-col justify-between gap-10 pt-28 md:px-7 md:pb-8 md:pt-32">
+          <div className="grid grid-cols-2 gap-6 px-5 text-[13px] text-white/90 md:grid-cols-4 md:px-0">
             <p>
               Agência digital
               <br />
@@ -242,13 +242,13 @@ export function CinematicStory({ heroForm }: { heroForm: React.ReactNode }) {
               novos projetos)
             </p>
           </div>
-          <div className="flex flex-col gap-9">
-            <h1 className="font-display !font-normal !text-white text-[clamp(3.2rem,10vw,9.5rem)] leading-[0.88] tracking-[-0.035em] drop-shadow-[0_2px_24px_rgba(0,20,60,0.45)]">
+          <div className="flex flex-col gap-7 rounded-t-3xl bg-[#061533] px-5 pb-8 pt-7 shadow-[0_-24px_48px_rgba(6,21,51,0.9)] md:gap-9 md:rounded-none md:bg-transparent md:p-0 md:shadow-none">
+            <h1 className="font-display !font-normal !text-white text-[clamp(2.9rem,7.2vw,7.4rem)] leading-[0.9] tracking-[-0.03em] md:max-w-[50%]">
               Crescimento digital,
               <br />
               <em className="text-[#FFDF00]">com raízes.</em>
             </h1>
-            <div className="grid grid-cols-1 items-end gap-8 border-t border-white/50 pt-5 lg:grid-cols-2">
+            <div className="grid grid-cols-1 items-end gap-6 border-t border-white/30 pt-5 md:max-w-[52%] xl:grid-cols-2 xl:gap-8">
               <p className="max-w-xl text-lg leading-relaxed text-white/90 sm:text-xl">
                 Sites, SEO e campanhas para empresas que querem clientes, não só visitas. Design, tecnologia e estratégia a trabalhar juntos para fazer o seu negócio crescer.
               </p>
@@ -262,24 +262,24 @@ export function CinematicStory({ heroForm }: { heroForm: React.ReactNode }) {
 
         {/* 1–3 — A história */}
         {chapters.map((c) => (
-          <div key={c.id} id={c.id} className="flex min-h-[100svh] items-end px-5 pb-16 sm:px-7 md:items-center md:pb-0">
+          <div key={c.id} id={c.id} className="flex min-h-[100svh] items-end md:items-center md:px-10 lg:px-16">
             <div className={`pointer-events-auto ${chapterBox}`}>
-              <p className="mb-4 text-[13px] text-[#FFDF00]">{c.label}</p>
-              <h2 className="font-display !font-normal !text-white text-[clamp(2.4rem,5.2vw,4.6rem)] leading-[0.98] tracking-[-0.02em]">{c.title}</h2>
+              <p className="mb-4 text-[13px] tracking-wide text-[#FFDF00]">{c.label}</p>
+              <h2 className="font-display !font-normal !text-white text-[clamp(2.1rem,4.2vw,3.9rem)] leading-[1.02] tracking-[-0.015em]">{c.title}</h2>
               <p className="mt-5 text-base leading-relaxed text-white/90 sm:text-lg">{c.text}</p>
             </div>
           </div>
         ))}
 
         {/* 4 — Resultado e CTA */}
-        <div id="historia-resultado" className="flex min-h-[100svh] items-end px-5 pb-16 sm:px-7 md:items-center md:pb-0">
+        <div id="historia-resultado" className="flex min-h-[100svh] items-end md:items-center md:px-10 lg:px-16">
           <div className={`pointer-events-auto ${chapterBox}`}>
-            <p className="mb-4 text-[13px] text-[#FFDF00]">(04) O resultado</p>
-            <h2 className="font-display !font-normal !text-white text-[clamp(2.4rem,5.2vw,4.6rem)] leading-[0.98] tracking-[-0.02em]">
-              Um site que trabalha <em className="text-[#FFDF00]">por si.</em>
+            <p className="mb-4 text-[13px] tracking-wide text-[#FFDF00]">(04) O crescimento</p>
+            <h2 className="font-display !font-normal !text-white text-[clamp(2.1rem,4.2vw,3.9rem)] leading-[1.02] tracking-[-0.015em]">
+              Uma presença digital <em className="text-[#FFDF00]">que cresce.</em>
             </h2>
             <p className="mt-5 text-base leading-relaxed text-white/90 sm:text-lg">
-              Rápido, encontrado no Google e feito para transformar visitas em contactos. Esta página é um exemplo do que construímos.
+              Site, campanhas e automação a trabalhar juntos para transformar visitas em contactos. Esta página é um exemplo do que construímos.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Link href="/contact" className="inline-flex items-center gap-2 bg-[#FFDF00] px-6 py-3.5 text-[15px] font-semibold text-[#002776] transition-transform duration-150 hover:-translate-y-0.5 active:translate-y-0">
