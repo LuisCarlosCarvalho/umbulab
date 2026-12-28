@@ -1,5 +1,6 @@
 import { Plus } from 'lucide-react';
 import { Portfolio } from '../../../types';
+import { HelpTip } from '../../../components/ui/HelpTip';
 
 interface PortfolioModalProps {
   isOpen: boolean;
@@ -57,7 +58,7 @@ export function PortfolioModal({
             <h3 className="text-sm font-black uppercase tracking-widest text-blue-600 border-b border-blue-50 pb-2">Informações Básicas</h3>
             
             <div>
-              <label className="block text-xs font-black uppercase tracking-widest text-gray-400 mb-2">Título do Projeto</label>
+              <label className="block text-xs font-black uppercase tracking-widest text-gray-400 mb-2">Título do Projeto <HelpTip text="Nome que aparece no cartão do portfólio. Numa demonstração, use o nome da marca fictícia." /></label>
               <input
                 type="text"
                 value={portfolioForm.title}
@@ -69,23 +70,24 @@ export function PortfolioModal({
 
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-black uppercase tracking-widest text-gray-400 mb-2">Categoria</label>
+                <label className="block text-xs font-black uppercase tracking-widest text-gray-400 mb-2">Categoria <HelpTip text="Filtro onde o projeto aparece no portfólio público. O nome à direita é o que o visitante vê." /></label>
                 <select
                   value={portfolioForm.category}
                   onChange={(e) => setPortfolioForm({ ...portfolioForm, category: e.target.value })}
                   className="w-full px-5 py-3 bg-gray-50 border border-gray-200 rounded-2xl focus:ring-2 focus:ring-blue-500 outline-none font-bold text-gray-900 appearance-none cursor-pointer"
                 >
-                  <option value="Criação de Website">Criação de Website</option>
-                  <option value="Designer de logo">Designer de logo</option>
+                  {/* O valor gravado mantém-se; o rótulo é o que o visitante vê no portfólio. */}
+                  <option value="Criação de Website">Criação de Sites</option>
+                  <option value="Designer de logo">Design de Logotipos</option>
                   <option value="Blog">Blog</option>
                   <option value="Branding">Branding</option>
-                  <option value="EmailMarketing">EmailMarketing</option>
-                  <option value="landing page">landing page</option>
-                  <option value="Paginas Convite">Paginas Convite</option>
+                  <option value="EmailMarketing">E-mail Marketing</option>
+                  <option value="landing page">Landing Pages</option>
+                  <option value="Paginas Convite">Convites Digitais</option>
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-black uppercase tracking-widest text-gray-400 mb-2">Tipo de Projeto</label>
+                <label className="block text-xs font-black uppercase tracking-widest text-gray-400 mb-2">Tipo de Projeto <HelpTip text="Segmento mostrado acima do título no cartão (ex.: Clínica odontológica)." /></label>
                 <input
                   type="text"
                   value={portfolioForm.project_type}
@@ -97,7 +99,7 @@ export function PortfolioModal({
             </div>
 
             <div>
-              <label className="block text-xs font-black uppercase tracking-widest text-gray-400 mb-2">Nome do Cliente</label>
+              <label className="block text-xs font-black uppercase tracking-widest text-gray-400 mb-2">Nome do Cliente <HelpTip text="Para projetos fictícios escreva 'Projeto demonstrativo': nunca apresente uma demonstração como cliente real." /></label>
               <input
                 type="text"
                 value={portfolioForm.client_name}
@@ -108,7 +110,7 @@ export function PortfolioModal({
             </div>
 
              <div>
-              <label className="block text-xs font-black uppercase tracking-widest text-gray-400 mb-2">Descrição Curta (Grid)</label>
+              <label className="block text-xs font-black uppercase tracking-widest text-gray-400 mb-2">Descrição Curta (Grid) <HelpTip text="Uma ou duas frases que aparecem no cartão, abaixo do título." /></label>
               <textarea
                 value={portfolioForm.description}
                 onChange={(e) => setPortfolioForm({ ...portfolioForm, description: e.target.value })}
@@ -124,7 +126,7 @@ export function PortfolioModal({
             <h3 className="text-sm font-black uppercase tracking-widest text-blue-600 border-b border-blue-50 pb-2">Mídia e URLs</h3>
             
             <div>
-              <label className="block text-xs font-black uppercase tracking-widest text-gray-400 mb-2">Imagem de Capa (URL)</label>
+              <label className="block text-xs font-black uppercase tracking-widest text-gray-400 mb-2">Imagem de Capa (URL) <HelpTip text="Captura real do projeto. Nas demonstrações: /demos/<pasta>/thumb.webp." /></label>
               <input
                 type="text"
                 value={portfolioForm.image_url}
@@ -149,13 +151,13 @@ export function PortfolioModal({
             </div>
 
             <div>
-              <label className="block text-xs font-black uppercase tracking-widest text-gray-400 mb-2">URL Final do Projeto</label>
+              <label className="block text-xs font-black uppercase tracking-widest text-gray-400 mb-2">URL Final do Projeto <HelpTip text="Endereço do projeto. Para uma demonstração da UmbuLab use /demos/<pasta>/index.html: o botão Explorar abre o visualizador com computador, tablet e celular." /></label>
               <input
                 type="text"
                 value={portfolioForm.project_url}
                 onChange={(e) => setPortfolioForm({ ...portfolioForm, project_url: e.target.value })}
                 className="w-full px-5 py-3 bg-gray-50 border border-gray-200 rounded-2xl focus:ring-2 focus:ring-blue-500 outline-none font-bold text-gray-900 transition-all"
-                placeholder="https://site-do-cliente.com"
+                placeholder="https://site-do-cliente.com ou /demos/pasta/index.html"
               />
             </div>
 
@@ -192,7 +194,7 @@ export function PortfolioModal({
              <h3 className="text-sm font-black uppercase tracking-widest text-blue-600 border-b border-blue-50 pb-2">Narrativa (Case Study)</h3>
              <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                <div>
-                  <label className="block text-xs font-black uppercase tracking-widest text-gray-400 mb-2">O Desafio</label>
+                  <label className="block text-xs font-black uppercase tracking-widest text-gray-400 mb-2">O Desafio <HelpTip text="Problema que o projeto resolve, mostrado na página de detalhes." /></label>
                   <textarea
                     value={portfolioForm.challenge}
                     onChange={(e) => setPortfolioForm({ ...portfolioForm, challenge: e.target.value })}
@@ -202,7 +204,7 @@ export function PortfolioModal({
                   />
                </div>
                <div>
-                  <label className="block text-xs font-black uppercase tracking-widest text-gray-400 mb-2">Nossa Solução</label>
+                  <label className="block text-xs font-black uppercase tracking-widest text-gray-400 mb-2">Nossa Solução <HelpTip text="O que a UmbuLab fez, mostrado na página de detalhes." /></label>
                   <textarea
                     value={portfolioForm.solution}
                     onChange={(e) => setPortfolioForm({ ...portfolioForm, solution: e.target.value })}

@@ -48,6 +48,14 @@ export function ContactPage() {
     if (serviceParam) {
       setFormData(prev => ({ ...prev, service_type: serviceParam }));
     }
+    // Pedido vindo do portfólio (?modelo=...): identifica a demonstração escolhida na mensagem.
+    const modeloParam = (params.get('modelo') || '').trim().slice(0, 160);
+    if (modeloParam) {
+      setFormData(prev => ({
+        ...prev,
+        message: prev.message || `Gostaria de um projeto semelhante ao modelo do portfólio: ${modeloParam}.\n\nSobre o meu negócio: `,
+      }));
+    }
     // Pedido de análise vindo da página inicial (?site=...): pré-preenche a mensagem.
     const siteParam = (params.get('site') || '').trim().slice(0, 200);
     if (siteParam) {

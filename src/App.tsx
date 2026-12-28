@@ -30,6 +30,7 @@ const ApprovalsPage = lazy(() => import('./pages/ApprovalsPage'));
 const ProductDetailsPage = lazy(() => import('./pages/ProductDetailsPage').then(m => ({ default: m.ProductDetailsPage })));
 const TemplateDemoPage = lazy(() => import('./pages/TemplateDemoPage').then(m => ({ default: m.TemplateDemoPage })));
 const VisualDemoPage = lazy(() => import('./pages/VisualDemoPage').then(m => ({ default: m.VisualDemoPage })));
+const PortfolioDemoViewerPage = lazy(() => import('./pages/PortfolioDemoViewerPage').then(m => ({ default: m.PortfolioDemoViewerPage })));
 const PortfolioDetailsPage = lazy(() => import('./pages/PortfolioDetailsPage').then(m => ({ default: m.PortfolioDetailsPage })));
 const ProposalViewer = lazy(() => import('./pages/ProposalViewer').then(m => ({ default: m.ProposalViewer })));
 const CulturaDataDriven = lazy(() => import('./pages/hub/analytics/CulturaDataDriven'));
@@ -200,6 +201,7 @@ function Layout() {
           <Route path="/services" element={<ServicesPage />} />
           <Route path="/services/*" element={<ServicesPage />} />
           <Route path="/portfolio" element={<PortfolioPage />} />
+          <Route path="/portfolio/demonstracao/:slug" element={<PortfolioDemoViewerPage />} />
           <Route path="/portfolio/:id" element={<PortfolioDetailsPage />} />
           <Route path="/portfolio/demo/:id" element={<VisualDemoPage />} />
           <Route path="/contact" element={<ContactPage />} />
