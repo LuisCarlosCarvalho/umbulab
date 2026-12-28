@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maison Nácar — Tratamentos estéticos faciais (demonstração)</title>
+<meta name="description" content="Landing page demonstrativa UmbuLab para clínica de tratamentos estéticos.">
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Marcellus&family=Mulish:wght@300;400;700&display=swap" rel="stylesheet">
+<style>
+:root{--pearl:#F6F1EC;--nacar:#E9DDD3;--choc:#3A2A24;--gold:#B08D57;--m:#7D6D64}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:var(--pearl);color:var(--choc);font:300 17px/1.7 Mulish,sans-serif}
+a{color:inherit;text-decoration:none}
+.mc{font-family:Marcellus,serif;font-weight:400}
+.k{font:700 11px/1 Mulish;letter-spacing:.3em;text-transform:uppercase;color:var(--gold)}
+.line{display:block;width:60px;height:1px;background:var(--gold);margin:18px 0}
+.hero{display:grid;grid-template-columns:.95fr 1.05fr;min-height:100svh}
+.hero .t{padding:40px 60px;display:flex;flex-direction:column;justify-content:space-between}
+.hero h1{font-size:clamp(44px,5.4vw,84px);line-height:1.02}
+.hero .ph{position:relative;overflow:hidden}
+.hero .ph img{width:100%;height:100%;object-fit:cover}
+.hero .ph .tag{position:absolute;left:30px;bottom:30px;background:rgba(246,241,236,.92);padding:20px 24px;max-width:280px}
+.btn{display:inline-block;background:var(--choc);color:var(--pearl);padding:17px 30px;font:700 13px Mulish;letter-spacing:.2em;text-transform:uppercase;border:0;cursor:pointer}
+.btn.l{background:transparent;color:var(--choc);border:1px solid var(--choc)}
+section{padding:120px 60px;max-width:1280px;margin:0 auto}
+.intro{display:grid;grid-template-columns:1fr 1fr;gap:80px}
+.intro p.big{font:400 clamp(26px,2.8vw,38px)/1.35 Marcellus}
+.tr{display:grid;grid-template-columns:repeat(3,1fr);gap:0;border-top:1px solid #d8cabd}
+.tr article{padding:40px 30px 40px 0;border-right:1px solid #d8cabd;display:grid;gap:12px;align-content:start}
+.tr article+article{padding-left:30px}.tr article:last-child{border:0}
+.tr h3{font:400 30px/1.1 Marcellus}
+.tr .meta{display:flex;gap:16px;font-size:13px;color:var(--m)}
+.exp{background:var(--choc);color:var(--nacar)}
+.exp .in{max-width:1280px;margin:0 auto;padding:120px 60px;display:grid;grid-template-columns:1fr 1fr;gap:80px}
+.exp ol{list-style:none;counter-reset:s;display:grid;gap:26px}
+.exp li{counter-increment:s;display:grid;grid-template-columns:60px 1fr;border-bottom:1px solid rgba(233,221,211,.2);padding-bottom:22px}
+.exp li::before{content:counter(s,upper-roman);font:400 26px Marcellus;color:var(--gold)}
+.care{display:grid;grid-template-columns:repeat(4,1fr);gap:20px}
+.care div{border:1px solid #d8cabd;padding:26px;text-align:center}
+.care b{display:block;font:400 22px Marcellus;margin-bottom:6px}
+.book{display:grid;grid-template-columns:1fr 1fr;gap:60px;background:var(--nacar);padding:60px}
+form{display:grid;gap:14px}
+label{display:grid;gap:6px;font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+input,select{font:300 16px Mulish;border:0;border-bottom:1px solid var(--choc);background:transparent;padding:10px 0;color:var(--choc)}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.out{font-size:14px;color:#4f6b3f;min-height:1em}
+.note{font-size:13px;color:var(--m)}
+footer{padding:40px 60px 100px;font-size:13px;color:var(--m);display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
+@media(max-width:900px){.hero{grid-template-columns:1fr}.hero .t{padding:28px 22px;gap:40px}.hero .ph{height:70svh}section{padding:70px 22px}.intro,.exp .in,.book{grid-template-columns:1fr;gap:34px}.exp .in{padding:70px 22px}.tr{grid-template-columns:1fr}.tr article,.tr article+article{padding:30px 0;border-right:0;border-bottom:1px solid #d8cabd}.care{grid-template-columns:1fr 1fr}.book{padding:30px 22px}footer{padding:30px 22px 100px}}
+</style>
+</head>
+<body>
+<div class="hero">
+ <div class="t"><div style="display:flex;justify-content:space-between"><span class="mc" style="font-size:24px;white-space:nowrap">Maison Nácar</span><span class="k">Projeto demonstrativo</span></div>
+  <div><span class="k">Tratamentos faciais</span><span class="line"></span><h1 class="mc">Cuidado clínico.<br>Resultado natural.</h1><p style="max-width:28em;margin:22px 0 32px;color:var(--m)">Protocolos faciais conduzidos por médicas dermatologistas, com avaliação individual e plano de tratamento explicado antes de qualquer procedimento.</p>
+  <div style="display:flex;gap:12px;flex-wrap:wrap"><a class="btn" href="#agendar">Agendar avaliação</a><a class="btn l" href="#tratamentos">Tratamentos</a></div></div>
+  <span class="note">Jardins · São Paulo · seg a sáb</span></div>
+ <div class="ph"><img src="https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?w=1300&q=72&auto=format&fit=crop" alt="Profissional a aplicar tratamento facial" fetchpriority="high"><div class="tag"><span class="k">Primeira consulta</span><p class="mc" style="font-size:22px;line-height:1.2;margin-top:8px">Avaliação de pele completa, sem compromisso.</p></div></div>
+</div>
+<section class="intro"><div><span class="k">A clínica</span><span class="line"></span></div><div><p class="big">Acreditamos que o melhor tratamento é aquele que respeita os seus traços. Por isso começamos sempre por ouvir — e só depois indicamos.</p></div></section>
+<section id="tratamentos" style="padding-top:0"><span class="k">Tratamentos</span><span class="line"></span>
+ <div class="tr">
+  <article><h3>Bioestimulação</h3><p style="color:var(--m)">Estimula a produção natural de colágeno para melhorar firmeza e textura.</p><div class="meta"><span>Sessão de 45 min</span><span>· 2 a 3 sessões</span></div></article>
+  <article><h3>Peeling químico</h3><p style="color:var(--m)">Renova a superfície da pele e ajuda a uniformizar o tom e manchas.</p><div class="meta"><span>Sessão de 30 min</span><span>· conforme avaliação</span></div></article>
+  <article><h3>Laser fracionado</h3><p style="color:var(--m)">Trata textura, poros e cicatrizes de acne com tecnologia de precisão.</p><div class="meta"><span>Sessão de 40 min</span><span>· 3 a 4 sessões</span></div></article>
+ </div>
+</section>
+<div class="exp"><div class="in"><div><span class="k">A experiência</span><span class="line"></span><h2 class="mc" style="font-size:clamp(34px,4vw,56px);line-height:1.05">Do primeiro contacto ao acompanhamento.</h2></div>
+ <ol><li><div><b class="mc" style="font-size:22px;color:#fff">Avaliação</b><p>Análise da pele, histórico e expectativas.</p></div></li><li><div><b class="mc" style="font-size:22px;color:#fff">Plano por escrito</b><p>Tratamentos indicados, número de sessões e cuidados.</p></div></li><li><div><b class="mc" style="font-size:22px;color:#fff">Procedimento</b><p>Feito por médica, em sala privativa.</p></div></li><li><div><b class="mc" style="font-size:22px;color:#fff">Acompanhamento</b><p>Retorno incluído para avaliar a evolução.</p></div></li></ol></div></div>
+<section><span class="k">Compromissos</span><span class="line"></span>
+ <div class="care"><div><b>Médicas</b>Procedimentos feitos por dermatologistas</div><div><b>Transparência</b>Valores apresentados antes de começar</div><div><b>Privacidade</b>Salas individuais e discrição total</div><div><b>Sem pressão</b>Indicamos só o que faz sentido</div></div>
+</section>
+<section id="agendar" style="padding-top:0"><div class="book"><div><span class="k">Agendamento</span><span class="line"></span><h2 class="mc" style="font-size:clamp(32px,3.6vw,50px);line-height:1.05">Agende a sua avaliação.</h2><p style="color:var(--m);margin-top:16px">A nossa equipa confirma o horário por WhatsApp em até um dia útil.</p><p class="note" style="margin-top:20px">Os resultados dos tratamentos variam de pessoa para pessoa e dependem de avaliação médica.</p></div>
+ <form data-demo-form data-demo-message="Pedido de agendamento simulado. Nesta demonstração nenhum dado é enviado.">
+  <label>Nome<input required autocomplete="name"></label>
+  <label>WhatsApp<input type="tel" required autocomplete="tel"></label>
+  <label>Interesse<select><option>Avaliação geral</option><option>Bioestimulação</option><option>Peeling químico</option><option>Laser fracionado</option></select></label>
+  <label>Período preferido<select><option>Manhã</option><option>Tarde</option><option>Sábado</option></select></label>
+  <button class="btn" type="submit">Solicitar horário</button>
+  <p class="out" data-demo-output></p>
+ </form></div></section>
+<footer><span class="mc" style="font-size:20px;color:var(--choc)">Maison Nácar</span><span>Clínica fictícia criada pela UmbuLab para demonstração. Responsável técnica e registos são fictícios. Foto: Unsplash.</span></footer>
+<script src="/demos/_shared/demo.js" defer></script>
+</body>
+</html>

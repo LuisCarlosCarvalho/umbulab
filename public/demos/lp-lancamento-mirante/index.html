@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mirante Jardins — Lançamento residencial (demonstração)</title>
+<meta name="description" content="Landing page demonstrativa UmbuLab para lançamento imobiliário.">
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Gilda+Display&family=Red+Hat+Text:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--stone:#EDEAE4;--deep:#1E2B24;--bronze:#9C7A4B;--ink:#1A1D1B;--m:#6B6E68}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:var(--stone);color:var(--ink);font:400 16px/1.65 'Red Hat Text',sans-serif}
+a{color:inherit}
+.gd{font-family:'Gilda Display',serif;font-weight:400}
+.k{font:700 11px/1 'Red Hat Text';letter-spacing:.24em;text-transform:uppercase;color:var(--bronze)}
+.bar{position:fixed;inset:0 0 auto;z-index:10;display:flex;justify-content:space-between;align-items:center;padding:18px 34px;color:#fff;transition:background .3s}
+.bar.s{background:rgba(30,43,36,.94)}
+.bar a.cta{background:#fff;color:var(--deep);padding:10px 18px;border-radius:999px;text-decoration:none;font-weight:700;font-size:14px}
+.hero{position:relative;min-height:100svh;display:grid;grid-template-columns:1.1fr .9fr;color:#fff}
+.hero .ph{position:absolute;inset:0;background:url('https://images.unsplash.com/photo-1613490493576-7fde63acd811?w=1900&q=72&auto=format&fit=crop') center/cover}
+.hero .ph::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,rgba(20,28,23,.82),rgba(20,28,23,.2))}
+.hero .t{position:relative;padding:150px 34px 60px;display:flex;flex-direction:column;justify-content:flex-end;gap:20px}
+.hero h1{font-size:clamp(46px,6vw,92px);line-height:1}
+.hero .box{position:relative;align-self:end;margin:0 34px 60px;background:var(--stone);color:var(--ink);padding:30px;border-radius:4px}
+.hero .box h2{font:400 28px/1.1 'Gilda Display';margin:10px 0 16px}
+form{display:grid;gap:12px}
+label{display:grid;gap:5px;font-size:13px;font-weight:500}
+input,select{font:inherit;padding:12px 14px;border:1px solid #cbc5ba;border-radius:4px;background:#fff}
+input:focus,select:focus{outline:2px solid var(--bronze);outline-offset:1px}
+button.go{border:0;background:var(--deep);color:#fff;padding:15px;border-radius:4px;font:700 15px 'Red Hat Text';cursor:pointer}
+.out{font-size:14px;color:#2f6b45;min-height:1em}
+.ck{display:flex;gap:8px;align-items:flex-start;font-weight:400;font-size:12px;color:var(--m)}
+.ck input{margin-top:3px}
+section{padding:110px 34px;max-width:1240px;margin:0 auto}
+.facts{display:grid;grid-template-columns:repeat(4,1fr);border-block:1px solid #cfc8ba}
+.facts div{padding:30px 20px;border-right:1px solid #cfc8ba}.facts div:last-child{border:0}
+.facts b{display:block;font:400 40px/1 'Gilda Display';margin-bottom:8px}
+.edit{display:grid;grid-template-columns:1fr 1fr;gap:60px;align-items:center}
+.edit img{width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:2px}
+.edit h2,.sec h2{font:400 clamp(36px,4vw,58px)/1.05 'Gilda Display';margin:14px 0 20px}
+.ben{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:#cfc8ba;border:1px solid #cfc8ba}
+.ben div{background:var(--stone);padding:32px}
+.ben b{font:400 24px 'Gilda Display';display:block;margin-bottom:8px}
+.plans{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.plan{background:#fff;padding:28px;border-radius:4px;display:grid;gap:10px}
+.plan svg{width:100%;height:150px;background:#f6f3ee}
+.loc{background:var(--deep);color:#e8e3d8}
+.loc .in{max-width:1240px;margin:0 auto;padding:110px 34px;display:grid;grid-template-columns:1fr 1.2fr;gap:50px}
+.loc ul{list-style:none;display:grid;gap:12px}
+.loc li{display:flex;justify-content:space-between;border-bottom:1px solid rgba(255,255,255,.15);padding-bottom:12px}
+.map{border-radius:4px;background:#26362d;min-height:340px}
+.final{text-align:center}
+.legal{font-size:12px;color:var(--m);padding:30px 34px 100px;max-width:1240px;margin:0 auto}
+@media(max-width:900px){.bar{padding:14px 18px}.bar a.cta{padding:8px 12px;font-size:12px}.bar .gd{font-size:18px!important}.hero{grid-template-columns:1fr}.hero .t{padding:120px 20px 24px}.hero .box{margin:0 14px 30px}section{padding:70px 20px}.facts{grid-template-columns:1fr 1fr}.facts div:nth-child(2){border-right:0}.edit,.ben,.plans,.loc .in{grid-template-columns:1fr}.loc .in{padding:70px 20px}.edit{gap:30px}}
+</style>
+</head>
+<body>
+<header class="bar" id="bar"><span class="gd" style="font-size:22px">Mirante Jardins</span><a class="cta" href="#interesse">Quero ser avisado</a></header>
+<section class="hero" style="padding:0;max-width:none">
+  <div class="ph" role="img" aria-label="Residência com piscina ao entardecer"></div>
+  <div class="t"><span class="k" style="color:#e3c99b">Lançamento · projeto demonstrativo</span><h1 class="gd">Viver no alto,<br>perto de tudo.</h1><p style="max-width:30em;font-size:18px;opacity:.9">48 residências de 2 a 4 suítes com vista para o parque. Pré-lançamento exclusivo para quem se cadastrar.</p></div>
+  <div class="box" id="interesse"><span class="k">Pré-lançamento</span><h2>Receba a tabela e as plantas em primeira mão</h2>
+    <form data-demo-form data-demo-message="Cadastro simulado: nesta demonstração nenhum dado é enviado.">
+      <label>Nome<input name="nome" required autocomplete="name"></label>
+      <label>WhatsApp<input name="tel" type="tel" required autocomplete="tel" placeholder="(11) 90000-0000"></label>
+      <label>Interesse<select name="planta"><option>2 suítes</option><option>3 suítes</option><option>4 suítes · cobertura</option></select></label>
+      <label class="ck"><input type="checkbox" required> Aceito ser contactado sobre este empreendimento.</label>
+      <button class="go" type="submit">Quero ser avisado</button>
+      <p class="out" data-demo-output></p>
+    </form></div>
+</section>
+<section><div class="facts"><div><b>48</b>residências</div><div><b>2–4</b>suítes</div><div><b>1.800 m²</b>de área verde</div><div><b>2027</b>previsão de entrega</div></div></section>
+<section class="edit" style="padding-top:0"><img src="https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?w=1000&q=70&auto=format&fit=crop" alt="Sala de estar ampla e iluminada" loading="lazy"><div><span class="k">O projeto</span><h2>Janelas do chão ao teto. Luz o dia todo.</h2><p style="color:var(--m);font-size:18px">Plantas pensadas para a vida real: cozinha integrada, varanda com churrasqueira e suítes com ventilação cruzada. Áreas comuns no térreo e no rooftop.</p></div></section>
+<section class="sec" style="padding-top:0"><span class="k">Diferenciais</span><h2>O que está incluído</h2>
+ <div class="ben"><div><b>Rooftop com piscina</b>Raia de 20 metros e solário com vista para o parque.</div><div><b>Coworking</b>Salas silenciosas para quem trabalha de casa.</div><div><b>Energia solar</b>Placas no telhado para as áreas comuns.</div><div><b>Pet place</b>Área cercada e espaço de banho.</div><div><b>Bicicletário</b>Uma vaga por apartamento, com tomada.</div><div><b>Segurança</b>Portaria 24 h e acesso por reconhecimento.</div></div>
+</section>
+<section class="sec" style="padding-top:0"><span class="k">Plantas</span><h2>Escolha o seu tamanho</h2>
+ <div class="plans">
+  <div class="plan"><svg viewBox="0 0 200 120" aria-hidden="true"><g fill="none" stroke="#1E2B24" stroke-width="2"><rect x="10" y="10" width="180" height="100"/><path d="M90 10v60M90 70h100M140 70v40"/></g></svg><b class="gd" style="font-size:24px">2 suítes · 78 m²</b><span style="color:var(--m)">Varanda gourmet · 1 vaga</span></div>
+  <div class="plan"><svg viewBox="0 0 200 120" aria-hidden="true"><g fill="none" stroke="#1E2B24" stroke-width="2"><rect x="10" y="10" width="180" height="100"/><path d="M70 10v100M70 60h120M130 10v50M130 60v50"/></g></svg><b class="gd" style="font-size:24px">3 suítes · 112 m²</b><span style="color:var(--m)">Varanda gourmet · 2 vagas</span></div>
+  <div class="plan"><svg viewBox="0 0 200 120" aria-hidden="true"><g fill="none" stroke="#1E2B24" stroke-width="2"><rect x="10" y="10" width="180" height="100"/><path d="M60 10v100M60 50h70M130 10v100M130 70h60"/></g><circle cx="160" cy="35" r="12" fill="none" stroke="#9C7A4B" stroke-width="2"/></svg><b class="gd" style="font-size:24px">Cobertura · 186 m²</b><span style="color:var(--m)">Piscina privativa · 3 vagas</span></div>
+ </div>
+</section>
+<div class="loc"><div class="in"><div><span class="k">Localização</span><h2 class="gd" style="font-size:clamp(34px,4vw,54px);line-height:1.05;margin:14px 0 24px">Ao lado do parque, a minutos do metrô.</h2>
+ <ul><li><span>Parque municipal</span><b>2 min a pé</b></li><li><span>Estação de metrô</span><b>8 min a pé</b></li><li><span>Escolas e mercados</span><b>5 min</b></li><li><span>Hospital</span><b>10 min</b></li></ul></div>
+ <svg class="map" viewBox="0 0 400 300" aria-label="Mapa ilustrativo da localização" role="img"><rect width="400" height="300" fill="#26362d"/><rect x="40" y="40" width="150" height="110" rx="10" fill="#355244"/><text x="60" y="100" fill="#cfe0d4" font-family="Red Hat Text" font-size="14">Parque</text><path d="M0 200H400M260 0V300M0 120H120" stroke="#46594e" stroke-width="10"/><circle cx="215" cy="175" r="12" fill="#9C7A4B"/><circle cx="215" cy="175" r="26" fill="none" stroke="#9C7A4B" stroke-width="2"/><text x="236" y="180" fill="#fff" font-family="Red Hat Text" font-size="13">Mirante</text><circle cx="330" cy="240" r="7" fill="#e8e3d8"/><text x="300" y="268" fill="#cfe0d4" font-family="Red Hat Text" font-size="12">Metrô</text></svg></div></div>
+<section class="final"><span class="k">Unidades limitadas</span><h2 class="gd" style="font-size:clamp(36px,4.6vw,64px);line-height:1.05;margin:14px 0 26px">Cadastre-se para o pré-lançamento.</h2><a class="cta" href="#interesse" style="display:inline-block;background:var(--deep);color:#fff;padding:16px 30px;border-radius:999px;text-decoration:none;font-weight:700">Receber tabela e plantas</a></section>
+<p class="legal">Mirante Jardins é um empreendimento fictício criado pela UmbuLab para demonstração. Imagens ilustrativas (Unsplash). Nenhum dado é enviado pelos formulários desta página.</p>
+<script>addEventListener('scroll',function(){document.getElementById('bar').classList.toggle('s',scrollY>60)},{passive:true});</script>
+<script src="/demos/_shared/demo.js" defer></script>
+</body>
+</html>
