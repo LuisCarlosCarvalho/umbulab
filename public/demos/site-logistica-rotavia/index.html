@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rotavia Logística — Transporte e armazenagem (demonstração)</title>
+<meta name="description" content="Projeto demonstrativo UmbuLab: website corporativo para transportadora e operador logístico.">
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0E1116;--panel:#161B22;--line:#2A313C;--ink:#E8ECF1;--mute:#8B95A3;--sig:#FF7A1A;--ok:#3DDC97}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font:400 16px/1.6 'Space Grotesk',system-ui,sans-serif}
+a{color:inherit;text-decoration:none}
+img{display:block;max-width:100%}
+.mono{font-family:'JetBrains Mono',monospace;font-size:12px;letter-spacing:.08em;text-transform:uppercase}
+.wrap{max-width:1240px;margin:0 auto;padding:0 32px}
+header{position:sticky;top:0;z-index:20;background:rgba(14,17,22,.9);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.bar{display:flex;align-items:center;justify-content:space-between;height:68px;gap:24px}
+.logo{display:flex;align-items:center;gap:10px;font:700 20px 'Space Grotesk';letter-spacing:-.02em}
+.logo i{display:inline-block;width:22px;height:22px;background:var(--sig);clip-path:polygon(0 0,70% 0,100% 50%,70% 100%,0 100%,30% 50%)}
+.bar nav{display:flex;gap:28px;font-size:14px;color:var(--mute)}
+.bar nav a:hover{color:var(--ink)}
+.btn{display:inline-flex;align-items:center;gap:10px;background:var(--sig);color:#0E1116;font:700 14px 'Space Grotesk';padding:13px 20px;border:0;cursor:pointer}
+.btn.line{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--sig);outline-offset:2px}
+.hero{position:relative;border-bottom:1px solid var(--line);overflow:hidden}
+.hero .bg{position:absolute;inset:0;background:url('https://images.unsplash.com/photo-1601584115197-04ecc0da31d7?w=1900&q=75&auto=format&fit=crop') center/cover;opacity:.35}
+.hero .bg::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,var(--bg) 25%,rgba(14,17,22,.4))}
+.hero .wrap{position:relative;display:grid;grid-template-columns:1.2fr .8fr;gap:48px;padding-top:110px;padding-bottom:110px}
+.hero h1{font:700 clamp(44px,5.6vw,86px)/.98 'Space Grotesk';letter-spacing:-.035em;margin:22px 0}
+.hero h1 span{color:var(--sig)}
+.hero p{color:var(--mute);font-size:18px;max-width:32em}
+.hero .acts{display:flex;gap:12px;margin-top:34px;flex-wrap:wrap}
+.track{background:var(--panel);border:1px solid var(--line);padding:28px;align-self:end}
+.track form{display:flex;gap:8px;margin-top:16px}
+.track input{flex:1;min-width:0;background:var(--bg);border:1px solid var(--line);color:var(--ink);font:500 15px 'JetBrains Mono';padding:13px 14px;text-transform:uppercase}
+.timeline{list-style:none;margin-top:22px;display:grid;gap:0}
+.timeline li{display:grid;grid-template-columns:18px 1fr auto;gap:12px;padding:10px 0;border-top:1px dashed var(--line);font-size:14px}
+.timeline i{width:10px;height:10px;border-radius:50%;background:var(--line);margin-top:6px}
+.timeline li.done i{background:var(--ok)}
+.timeline li.now i{background:var(--sig);box-shadow:0 0 0 5px rgba(255,122,26,.2)}
+.timeline small{color:var(--mute);font-family:'JetBrains Mono';font-size:12px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid var(--line)}
+.stats div{padding:34px 32px;border-right:1px solid var(--line)}
+.stats b{display:block;font:700 26px 'Space Grotesk';margin-bottom:4px}
+.stats span{color:var(--mute);font-size:14px}
+section{padding:100px 0}
+h2{font:700 clamp(34px,3.6vw,54px)/1.02 'Space Grotesk';letter-spacing:-.03em;max-width:16em}
+.svc{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line);border:1px solid var(--line);margin-top:48px}
+.svc article{background:var(--bg);padding:34px;display:grid;gap:14px;transition:background .25s}
+.svc article:hover{background:var(--panel)}
+.svc svg{width:38px;height:38px;stroke:var(--sig);fill:none;stroke-width:1.5}
+.svc h3{font:500 22px 'Space Grotesk'}
+.svc p{color:var(--mute);font-size:15px}
+.map{display:grid;grid-template-columns:.9fr 1.1fr;gap:56px;align-items:center}
+.map svg{width:100%;height:auto}
+.hub{fill:var(--sig)}
+.route{stroke:var(--sig);stroke-width:1.4;fill:none;stroke-dasharray:4 6;animation:dash 3s linear infinite}
+@keyframes dash{to{stroke-dashoffset:-40}}
+.legend{display:grid;gap:12px;margin-top:28px}
+.legend div{display:flex;justify-content:space-between;border-top:1px solid var(--line);padding-top:12px;font-size:15px}
+.legend span{color:var(--mute)}
+.quote{background:var(--panel);border:1px solid var(--line);padding:44px;display:grid;grid-template-columns:.8fr 1.2fr;gap:48px}
+.steps{display:flex;gap:8px;margin-bottom:24px}
+.steps span{flex:1;height:3px;background:var(--line)}
+.steps span.on{background:var(--sig)}
+fieldset{border:0;display:none;gap:16px;grid-template-columns:1fr 1fr}
+fieldset.on{display:grid}
+legend{grid-column:1/-1;font:500 20px 'Space Grotesk';margin-bottom:6px}
+label{display:flex;flex-direction:column;gap:8px;font-size:13px;color:var(--mute)}
+label input,label select{background:var(--bg);border:1px solid var(--line);color:var(--ink);font:400 15px 'Space Grotesk';padding:13px 14px}
+.full{grid-column:1/-1}
+.nav2{display:flex;justify-content:space-between;margin-top:22px;grid-column:1/-1}
+[data-demo-output]{grid-column:1/-1;color:var(--ok);font-family:'JetBrains Mono';font-size:13px;margin-top:12px}
+footer{border-top:1px solid var(--line);padding:36px 0 90px;color:var(--mute);font-size:13px}
+footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+@media(max-width:920px){
+  .bar nav{display:none}
+  .hero .wrap,.map,.quote{grid-template-columns:1fr}
+  .hero .wrap{padding-top:64px;padding-bottom:64px}
+  .stats{grid-template-columns:1fr 1fr}.stats div:nth-child(2){border-right:0}.stats div{border-bottom:1px solid var(--line);padding:24px 20px}
+  .svc{grid-template-columns:1fr}
+  .wrap{padding:0 20px}section{padding:70px 0}
+  .quote{padding:24px}
+  fieldset{grid-template-columns:1fr}
+}
+@media(prefers-reduced-motion:reduce){.route{animation:none}}
+</style>
+</head>
+<body>
+<header><div class="wrap bar"><a class="logo" href="#"><i></i>ROTAVIA</a><nav aria-label="Principal"><a href="#servicos">Serviços</a><a href="#rede">Rede</a><a href="#cotacao">Cotação</a><a href="#rastreio">Rastreio</a></nav><a class="btn" href="#cotacao">Pedir cotação</a></div></header>
+<main>
+<section class="hero" style="padding:0">
+  <div class="bg" aria-hidden="true"></div>
+  <div class="wrap">
+    <div>
+      <p class="mono" style="color:var(--sig)">Transporte rodoviário · Armazenagem · Última milha</p>
+      <h1>Carga certa, <span>no prazo</span>, com visibilidade total.</h1>
+      <p>Operamos frota própria e centros de distribuição no Sul e Sudeste, com rastreio em tempo real e um gestor dedicado para cada conta.</p>
+      <div class="acts"><a class="btn" href="#cotacao">Pedir cotação</a><a class="btn line" href="#servicos">Conhecer serviços</a></div>
+    </div>
+    <div class="track" id="rastreio">
+      <p class="mono" style="color:var(--mute)">Rastrear entrega</p>
+      <form id="trackForm" aria-label="Rastrear entrega"><label class="sr" for="code" style="position:absolute;left:-9999px">Código</label><input id="code" placeholder="Ex.: RTV-20481" value="RTV-20481" aria-label="Código de rastreio"><button class="btn" type="submit">Rastrear</button></form>
+      <ol class="timeline" id="timeline" aria-live="polite"></ol>
+    </div>
+  </div>
+</section>
+<div class="stats wrap" style="padding:0;max-width:none">
+  <div><b>Frota própria</b><span>cavalos, trucks e VUCs</span></div>
+  <div><b>Centros de distribuição</b><span>com WMS e inventário</span></div>
+  <div><b>Rastreio 24/7</b><span>telemetria em cada veículo</span></div>
+  <div><b>Gestor dedicado</b><span>para cada conta</span></div>
+</div>
+<section id="servicos"><div class="wrap">
+  <p class="mono" style="color:var(--sig)">(01) Serviços</p>
+  <h2 style="margin-top:14px">Uma operação, do armazém à porta do cliente.</h2>
+  <div class="svc">
+    <article><svg viewBox="0 0 40 40"><path d="M3 26V10h20v16M23 15h8l6 6v5H23"/><circle cx="10" cy="29" r="3"/><circle cx="30" cy="29" r="3"/></svg><h3>Carga fracionada</h3><p>Coletas diárias e consolidação para envios menores, com seguro incluído.</p></article>
+    <article><svg viewBox="0 0 40 40"><path d="M2 30h36M6 30V12l14-7 14 7v18"/><path d="M13 30v-9h14v9"/></svg><h3>Armazenagem</h3><p>Recebimento, endereçamento, picking e expedição com inventário em tempo real.</p></article>
+    <article><svg viewBox="0 0 40 40"><circle cx="20" cy="17" r="7"/><path d="M20 24v12M14 36h12"/></svg><h3>Última milha</h3><p>Entregas urbanas com janela agendada e comprovante digital.</p></article>
+    <article><svg viewBox="0 0 40 40"><path d="M4 20h32M20 4v32"/><circle cx="20" cy="20" r="14"/></svg><h3>Lotação dedicada</h3><p>Caminhão exclusivo para cargas completas, porta a porta.</p></article>
+    <article><svg viewBox="0 0 40 40"><path d="M8 32V8h24v24zM14 16h12M14 22h12M14 28h6"/></svg><h3>Integração por API</h3><p>Pedidos, etiquetas e status ligados ao seu ERP ou e-commerce.</p></article>
+    <article><svg viewBox="0 0 40 40"><path d="M6 30l8-10 7 6 13-16"/><path d="M28 10h6v6"/></svg><h3>Relatórios de desempenho</h3><p>Prazo, avarias e custos por rota, num painel para a sua equipe.</p></article>
+  </div>
+</div></section>
+<section id="rede" style="padding-top:0"><div class="wrap map">
+  <div>
+    <p class="mono" style="color:var(--sig)">(02) Rede</p>
+    <h2 style="margin-top:14px">Hubs ligados por rotas diárias.</h2>
+    <div class="legend"><div>Curitiba (matriz)<span>Hub principal</span></div><div>São Paulo<span>Hub e cross-docking</span></div><div>Joinville<span>Centro de distribuição</span></div><div>Porto Alegre<span>Centro de distribuição</span></div></div>
+  </div>
+  <svg viewBox="0 0 520 420" role="img" aria-label="Mapa esquemático das rotas entre São Paulo, Curitiba, Joinville e Porto Alegre">
+    <rect x="0" y="0" width="520" height="420" fill="#161B22"/>
+    <g stroke="#2A313C" stroke-width="1">
+      <path d="M0 70H520M0 140H520M0 210H520M0 280H520M0 350H520M87 0V420M173 0V420M260 0V420M347 0V420M433 0V420"/>
+    </g>
+    <path class="route" d="M360 90 C 320 140, 300 170, 290 190"/>
+    <path class="route" d="M290 190 C 295 215, 300 230, 305 250"/>
+    <path class="route" d="M305 250 C 270 300, 240 340, 205 365"/>
+    <path class="route" d="M360 90 C 330 200, 260 300, 205 365"/>
+    <g font-family="JetBrains Mono" font-size="12" fill="#E8ECF1">
+      <circle class="hub" cx="360" cy="90" r="7"/><text x="374" y="94">SÃO PAULO</text>
+      <circle class="hub" cx="290" cy="190" r="9"/><text x="304" y="194">CURITIBA</text>
+      <circle class="hub" cx="305" cy="250" r="6"/><text x="318" y="254">JOINVILLE</text>
+      <circle class="hub" cx="205" cy="365" r="6"/><text x="219" y="369">PORTO ALEGRE</text>
+    </g>
+  </svg>
+</div></section>
+<section id="cotacao" style="padding-top:0"><div class="wrap">
+  <div class="quote">
+    <div><p class="mono" style="color:var(--sig)">(03) Cotação</p><h2 style="margin-top:14px;font-size:clamp(30px,3vw,44px)">Receba uma proposta em até 4 horas úteis.</h2><p style="color:var(--mute);margin-top:16px">Três passos rápidos. Um gestor comercial confirma os detalhes com você.</p></div>
+    <form data-demo-form data-demo-message="Pedido de cotação registado (demonstração): nenhum dado foi enviado." id="quoteForm" aria-label="Pedido de cotação">
+      <div class="steps" aria-hidden="true"><span class="on"></span><span></span><span></span></div>
+      <fieldset class="on"><legend>1. Rota</legend><label>Origem (CEP)<input name="origem" required inputmode="numeric"></label><label>Destino (CEP)<input name="destino" required inputmode="numeric"></label></fieldset>
+      <fieldset><legend>2. Carga</legend><label>Tipo<select name="tipo"><option>Fracionada</option><option>Lotação</option><option>Armazenagem</option></select></label><label>Peso aproximado (kg)<input name="peso" type="number" min="1"></label><label class="full">Volumes<input name="volumes" type="number" min="1"></label></fieldset>
+      <fieldset><legend>3. Contato</legend><label>Empresa<input name="empresa" required></label><label>E-mail<input name="email" type="email" required></label></fieldset>
+      <div class="nav2"><button class="btn line" type="button" id="prev">Voltar</button><button class="btn" type="button" id="next">Continuar</button><button class="btn" type="submit" id="send" hidden>Pedir cotação</button></div>
+    </form>
+  </div>
+</div></section>
+</main>
+<footer><div class="wrap"><span>Rotavia Logística — empresa fictícia criada pela UmbuLab para demonstração.</span><span>Fotografia: Unsplash</span></div></footer>
+<script>
+(function(){
+  var tl=document.getElementById('timeline');
+  var data={'RTV-20481':[['done','Coleta realizada','Curitiba · 08:12'],['done','Em transferência','BR-116 · 11:40'],['now','No centro de distribuição','Joinville · 14:05'],['','Saiu para entrega','Previsão amanhã'],['','Entregue','—']]};
+  function show(code){code=(code||'').trim().toUpperCase();var d=data[code];
+    tl.innerHTML=d?d.map(function(s){return '<li class="'+s[0]+'"><i></i><span>'+s[1]+'</span><small>'+s[2]+'</small></li>'}).join(''):'<li><i></i><span>Código não encontrado nesta demonstração. Use RTV-20481.</span><small></small></li>';}
+  document.getElementById('trackForm').onsubmit=function(e){e.preventDefault();show(document.getElementById('code').value)};show('RTV-20481');
+  var fs=[].slice.call(document.querySelectorAll('#quoteForm fieldset')),bars=[].slice.call(document.querySelectorAll('.steps span')),i=0;
+  var prev=document.getElementById('prev'),next=document.getElementById('next'),send=document.getElementById('send');
+  function go(n){i=n;fs.forEach(function(f,k){f.classList.toggle('on',k===i)});bars.forEach(function(b,k){b.classList.toggle('on',k<=i)});prev.style.visibility=i?'visible':'hidden';next.hidden=i===fs.length-1;send.hidden=i!==fs.length-1;}
+  next.onclick=function(){var ok=[].every.call(fs[i].querySelectorAll('input,select'),function(x){return x.reportValidity()});if(ok)go(i+1)};
+  prev.onclick=function(){go(Math.max(0,i-1))};go(0);
+})();
+</script>
+<script src="/demos/_shared/demo.js" defer></script>
+</body>
+</html>

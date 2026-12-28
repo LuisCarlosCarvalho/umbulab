@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moenda — Marca para cafeteria artesanal (demonstração)</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Karla:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--kraft:#D9C3A0;--paper:#F3E9D8;--brown:#3B2416;--cream:#FFF8EC;--rust:#A6542B}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--paper);color:var(--brown);font:400 16px/1.6 Karla,sans-serif}
+.ys{font-family:'Young Serif',Georgia,serif}
+.k{font:600 11px/1 Karla;letter-spacing:.22em;text-transform:uppercase;color:var(--rust)}
+.wrap{max-width:1200px;margin:0 auto;padding:0 28px}
+.head{display:flex;justify-content:space-between;padding:26px 0;border-bottom:1.5px solid var(--brown);font-size:13px}
+.cover{display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:center;padding:70px 0}
+.cover h1{font-size:clamp(56px,7vw,112px);line-height:.95}
+.cover p{max-width:28em;margin-top:22px}
+.stage{perspective:1100px;display:grid;place-items:center;min-height:460px;background:radial-gradient(circle at 50% 40%,#E9D7B8,#C9AD84);border-radius:50%;aspect-ratio:1}
+.coin{position:relative;width:62%;aspect-ratio:1;transform-style:preserve-3d;transition:transform .5s cubic-bezier(.2,.7,.2,1);transform:rotateX(18deg) rotateY(-22deg)}
+.coin .l{position:absolute;inset:0;border-radius:50%;background:#2A190F}
+.coin .face{position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle at 35% 30%,#5A3824,var(--brown) 70%);display:grid;place-items:center;transform:translateZ(14px);box-shadow:inset 0 0 0 6px #4A2E1D,inset 0 0 0 8px #C98F5E}
+.coin .face svg{width:70%}
+.shadow{position:absolute;width:55%;height:8%;background:rgba(59,36,22,.35);filter:blur(14px);border-radius:50%;bottom:14%;transform:translateZ(-40px)}
+section{padding:80px 0;border-top:1.5px solid var(--brown)}
+.row{display:grid;grid-template-columns:.7fr 1.3fr;gap:48px}
+.boards{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.board{aspect-ratio:1;display:grid;place-items:center;border-radius:6px}
+.board svg{width:62%}
+.pal{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
+.pal div{aspect-ratio:3/4;border-radius:6px;padding:14px;display:flex;flex-direction:column;justify-content:flex-end;font-size:12px}
+.mock{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:18px}
+.cup{background:#E6D3B3;border-radius:8px;display:grid;place-items:center;min-height:340px;position:relative;overflow:hidden}
+.cup .c{width:150px;height:190px;background:var(--cream);clip-path:polygon(0 0,100% 0,88% 100%,12% 100%);display:grid;place-items:center;box-shadow:inset -18px 0 30px rgba(0,0,0,.08)}
+.cup .lid{position:absolute;top:calc(50% - 112px);width:170px;height:22px;background:var(--brown);border-radius:6px}
+.cup .sleeve{width:132px;height:70px;background:var(--kraft);display:grid;place-items:center;clip-path:polygon(0 0,100% 0,96% 100%,4% 100%)}
+.card{background:var(--brown);border-radius:8px;display:grid;place-items:center;min-height:340px;perspective:800px}
+.card div{width:72%;aspect-ratio:1.75;background:var(--cream);border-radius:4px;transform:rotateX(28deg) rotateZ(-8deg);box-shadow:0 30px 40px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;gap:12px}
+.bag{background:#8E5F3C;border-radius:8px;display:grid;place-items:center;min-height:340px}
+.bag div{width:58%;aspect-ratio:.72;background:var(--kraft);border-radius:4px 4px 10px 10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;box-shadow:inset 0 14px 0 rgba(0,0,0,.08),0 20px 30px rgba(0,0,0,.25);font-size:12px;letter-spacing:.2em}
+footer{padding:30px 0 90px;font-size:13px;border-top:1.5px solid var(--brown)}
+@media(max-width:860px){.cover,.row{grid-template-columns:1fr}.boards,.mock{grid-template-columns:1fr}.pal{grid-template-columns:repeat(3,1fr)}.stage{min-height:0;width:100%}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="mark" viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" fill="none" stroke="currentColor" stroke-width="5"/><circle cx="50" cy="50" r="33" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="2 4"/><path d="M50 26c-11 0-18 10-18 24s7 24 18 24 18-10 18-24-7-24-18-24zm0 4c-3 6-3 13 0 20s3 14 0 20" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></symbol>
+</svg>
+<div class="wrap">
+  <div class="head"><span class="k">Projeto demonstrativo · Design de logotipo</span><span>Moenda Café de Origem</span></div>
+  <div class="cover">
+    <div><p class="k">Cafeteria artesanal</p><h1 class="ys" style="margin-top:16px">Moenda.<br>Café moído com tempo.</h1><p>Uma marca para uma cafeteria que torra pequenos lotes. O símbolo junta a pedra da moenda antiga e o grão de café num só traço contínuo.</p></div>
+    <div class="stage" aria-label="Apresentação tridimensional do selo Moenda"><div class="coin" data-tilt="22"><div class="l" style="transform:translateZ(0)"></div><div class="l" style="transform:translateZ(4px)"></div><div class="l" style="transform:translateZ(8px)"></div><div class="l" style="transform:translateZ(12px)"></div><div class="face"><svg viewBox="0 0 100 100" style="color:#E9C79A"><use href="#mark"/></svg></div></div><div class="shadow"></div></div>
+  </div>
+</div>
+<section><div class="wrap row">
+  <div><p class="k">Logotipo principal</p><p style="margin-top:12px">Assinatura horizontal para fachada, site e embalagens.</p></div>
+  <div style="display:flex;align-items:center;gap:26px;padding:40px;background:var(--cream);border-radius:8px"><svg viewBox="0 0 100 100" width="120" style="color:var(--brown);flex:none"><use href="#mark"/></svg><div><div class="ys" style="font-size:clamp(48px,6vw,84px);line-height:1">Moenda</div><div class="k" style="color:var(--brown);margin-top:8px">Café de origem · desde 2024</div></div></div>
+</div></section>
+<section><div class="wrap row">
+  <div><p class="k">Símbolo e variações</p><p style="margin-top:12px">Versão clara, escura e monocromática. O símbolo funciona sozinho a partir de 16 px.</p></div>
+  <div class="boards">
+    <div class="board" style="background:var(--cream);color:var(--brown)"><svg viewBox="0 0 100 100"><use href="#mark"/></svg></div>
+    <div class="board" style="background:var(--brown);color:#E9C79A"><svg viewBox="0 0 100 100"><use href="#mark"/></svg></div>
+    <div class="board" style="background:var(--rust);color:var(--cream)"><svg viewBox="0 0 100 100"><use href="#mark"/></svg></div>
+  </div>
+</div></section>
+<section><div class="wrap row">
+  <div><p class="k">Cores e tipografia</p><p style="margin-top:12px"><span class="ys" style="font-size:28px">Young Serif</span> para títulos e Karla para textos.</p></div>
+  <div class="pal">
+    <div style="background:#3B2416;color:#fff">Torra<br>#3B2416</div><div style="background:#A6542B;color:#fff">Ferrugem<br>#A6542B</div><div style="background:#D9C3A0">Kraft<br>#D9C3A0</div><div style="background:#E9C79A">Crema<br>#E9C79A</div><div style="background:#FFF8EC;border:1px solid #D9C3A0">Leite<br>#FFF8EC</div>
+  </div>
+</div></section>
+<section><div class="wrap"><p class="k" style="margin-bottom:24px">Aplicações</p>
+  <div class="mock">
+    <div class="cup" aria-label="Copo de café com a marca"><div class="lid"></div><div class="c"><div class="sleeve"><svg viewBox="0 0 100 100" width="46" style="color:var(--brown)"><use href="#mark"/></svg></div></div></div>
+    <div class="card" aria-label="Cartão de visita"><div><svg viewBox="0 0 100 100" width="44" style="color:var(--brown)"><use href="#mark"/></svg><span class="ys" style="font-size:26px">Moenda</span></div></div>
+    <div class="bag" aria-label="Embalagem de café em grão"><div><svg viewBox="0 0 100 100" width="64" style="color:var(--brown)"><use href="#mark"/></svg><span class="ys" style="font-size:22px;letter-spacing:0">Moenda</span><span>MANTIQUEIRA · 250 G</span></div></div>
+  </div>
+</div></section>
+<div class="wrap"><footer>Moenda é uma marca fictícia criada pela UmbuLab para demonstração. Apresentação 3D em CSS, interativa (mova o rato sobre o selo).</footer></div>
+<script src="/demos/_shared/tilt.js" defer></script>
+<script src="/demos/_shared/demo.js" defer></script>
+</body>
+</html>

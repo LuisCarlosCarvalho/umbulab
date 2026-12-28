@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Raiz Viva — Marca para loja de produtos naturais (demonstração)</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,500;1,500&family=Nunito+Sans:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--cream:#F6F1E3;--leaf:#2F5D3A;--moss:#7E9C5A;--clay:#C98B5C;--ink:#22301F}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--cream);color:var(--ink);font:400 16px/1.65 'Nunito Sans',sans-serif}
+.lo{font-family:Lora,serif;font-weight:500}
+.k{font:700 11px/1 'Nunito Sans';letter-spacing:.2em;text-transform:uppercase;color:var(--moss)}
+.wrap{max-width:1140px;margin:0 auto;padding:0 28px}
+.hero{display:grid;grid-template-columns:1fr 1fr;min-height:90svh}
+.hero .t{padding:60px 48px;display:flex;flex-direction:column;justify-content:center;gap:22px}
+.hero h1{font-size:clamp(48px,6vw,88px);line-height:1}
+.hero h1 i{color:var(--clay)}
+.stamp-stage{background:var(--leaf);perspective:900px;display:grid;place-items:center;position:relative;overflow:hidden}
+.stamp-stage::before{content:'';position:absolute;inset:0;background:radial-gradient(circle at 70% 20%,rgba(255,255,255,.12),transparent 50%)}
+.stamp{position:relative;width:230px;height:300px;transform-style:preserve-3d;transform:rotateX(52deg) rotateZ(-28deg);transition:transform .5s}
+.stamp .handle{position:absolute;left:50%;top:50%;width:70px;height:70px;margin:-35px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#d9a06f,#8a5a33);transform:translateZ(150px)}
+.stamp .neck{position:absolute;left:50%;top:50%;width:36px;height:130px;margin:-65px -18px;background:linear-gradient(90deg,#8a5a33,#c48b58,#8a5a33);transform:rotateX(-90deg) translateZ(0) translateY(-65px)}
+.stamp .base{position:absolute;inset:0;border-radius:14px;background:#a8703f}
+.stamp .top{position:absolute;inset:0;border-radius:14px;background:linear-gradient(135deg,#d9a06f,#b47a46);transform:translateZ(30px);display:grid;place-items:center}
+.print{position:absolute;right:8%;bottom:10%;transform:rotate(-8deg);opacity:.9}
+section{padding:90px 0}
+.lockups{display:grid;grid-template-columns:1.3fr 1fr;gap:20px}
+.lockups > div{border-radius:24px;padding:46px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:18px;min-height:280px}
+.vars{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:20px}
+.vars div{aspect-ratio:1;border-radius:24px;display:grid;place-items:center}
+.vars svg{width:52%}
+.pal{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-top:24px}
+.pal div{border-radius:999px;aspect-ratio:1;display:grid;place-items:center;font-size:12px;text-align:center}
+.mock{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin-top:24px}
+.mock > div{border-radius:24px;min-height:330px;display:grid;place-items:center}
+.pouch{width:150px;height:210px;background:var(--cream);border-radius:8px 8px 22px 22px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;box-shadow:0 24px 40px rgba(0,0,0,.18);position:relative}
+.pouch::before{content:'';position:absolute;top:12px;left:12px;right:12px;height:2px;background:repeating-linear-gradient(90deg,#ccc 0 4px,transparent 4px 8px)}
+.totem{width:90px;height:240px;background:var(--leaf);border-radius:45px 45px 6px 6px;display:grid;place-items:center;box-shadow:0 20px 30px rgba(0,0,0,.2)}
+.label{width:220px;height:130px;border-radius:65px;background:var(--cream);border:2px solid var(--leaf);display:flex;align-items:center;justify-content:center;gap:10px}
+footer{padding:30px 0 90px;font-size:13px;border-top:1px solid #d9d0b9}
+@media(max-width:860px){.hero,.lockups{grid-template-columns:1fr}.hero .t{padding:48px 24px}.stamp-stage{min-height:460px}.vars,.mock{grid-template-columns:1fr 1fr}.mock>div:last-child{grid-column:1/-1}.pal{grid-template-columns:repeat(3,1fr)}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="r" viewBox="0 0 100 100"><path d="M50 8C30 18 24 38 50 52 76 38 70 18 50 8z" fill="currentColor"/><path d="M50 14v38" stroke="var(--c,#F6F1E3)" stroke-width="2.4"/><path d="M50 52v14M50 66c-8 4-14 12-16 22M50 66c8 4 14 12 16 22M50 66v26" fill="none" stroke="var(--root,#C98B5C)" stroke-width="4" stroke-linecap="round"/><path d="M18 62h64" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></symbol></svg>
+<div class="hero">
+  <div class="t"><p class="k">Projeto demonstrativo · Loja de produtos naturais</p><h1 class="lo">Raiz Viva.<br><i>Do campo para a sua mesa.</i></h1><p style="max-width:30em">A folha mostra o que está à vista; a raiz, o que alimenta. A linha do solo separa as duas e dá à marca uma leitura simples, honesta e próxima.</p></div>
+  <div class="stamp-stage" aria-label="Carimbo de madeira 3D com o símbolo Raiz Viva">
+    <div class="stamp" data-tilt="18"><div class="base"></div><div class="top"><svg viewBox="0 0 100 100" width="120" style="color:#5a3a1f;--root:#5a3a1f;--c:#c48b58"><use href="#r"/></svg></div><div class="handle"></div></div>
+    <svg class="print" viewBox="0 0 100 100" width="120" style="color:#F6F1E3;--root:#F6F1E3;--c:#2F5D3A"><use href="#r"/></svg>
+  </div>
+</div>
+<div class="wrap">
+<section>
+  <p class="k">Logotipo e variações</p>
+  <div class="lockups" style="margin-top:20px">
+    <div style="background:#fff"><div style="display:flex;align-items:center;gap:18px"><svg viewBox="0 0 100 100" width="96" style="color:#2F5D3A"><use href="#r"/></svg><div><div class="lo" style="font-size:54px;line-height:1">Raiz Viva</div><div class="k" style="margin-top:8px">Mercado natural</div></div></div></div>
+    <div style="background:var(--leaf);color:var(--cream)"><svg viewBox="0 0 100 100" width="90" style="color:#F6F1E3;--c:#2F5D3A"><use href="#r"/></svg><div class="lo" style="font-size:42px;line-height:1">Raiz Viva</div></div>
+  </div>
+  <div class="vars">
+    <div style="background:#fff"><svg viewBox="0 0 100 100" style="color:#2F5D3A"><use href="#r"/></svg></div>
+    <div style="background:var(--leaf)"><svg viewBox="0 0 100 100" style="color:#F6F1E3;--c:#2F5D3A"><use href="#r"/></svg></div>
+    <div style="background:var(--clay)"><svg viewBox="0 0 100 100" style="color:#F6F1E3;--root:#2F5D3A;--c:#C98B5C"><use href="#r"/></svg></div>
+    <div style="background:var(--ink)"><svg viewBox="0 0 100 100" style="color:#7E9C5A;--c:#22301F"><use href="#r"/></svg></div>
+  </div>
+</section>
+<section style="padding-top:0">
+  <p class="k">Cores · Lora e Nunito Sans</p>
+  <div class="pal"><div style="background:#2F5D3A;color:#fff">Folha<br>#2F5D3A</div><div style="background:#7E9C5A;color:#fff">Musgo<br>#7E9C5A</div><div style="background:#C98B5C;color:#fff">Barro<br>#C98B5C</div><div style="background:#F6F1E3;border:1px solid #ddd">Palha<br>#F6F1E3</div><div style="background:#22301F;color:#fff">Terra<br>#22301F</div></div>
+</section>
+<section style="padding-top:0">
+  <p class="k">Aplicações</p>
+  <div class="mock">
+    <div style="background:var(--moss)" aria-label="Embalagem de granola"><div class="pouch"><svg viewBox="0 0 100 100" width="64" style="color:#2F5D3A"><use href="#r"/></svg><span class="lo" style="font-size:20px">Granola</span><span class="k" style="font-size:9px">Sem açúcar · 500 g</span></div></div>
+    <div style="background:var(--clay)" aria-label="Totem da loja"><div class="totem"><svg viewBox="0 0 100 100" width="60" style="color:#F6F1E3;--c:#2F5D3A"><use href="#r"/></svg></div></div>
+    <div style="background:#E9E1CC" aria-label="Etiqueta de prateleira"><div class="label"><svg viewBox="0 0 100 100" width="50" style="color:#2F5D3A"><use href="#r"/></svg><span class="lo" style="font-size:22px">Orgânico</span></div></div>
+  </div>
+</section>
+<footer>Raiz Viva é uma marca fictícia criada pela UmbuLab para demonstração. Carimbo 3D em CSS, interativo.</footer>
+</div>
+<script src="/demos/_shared/tilt.js" defer></script>
+<script src="/demos/_shared/demo.js" defer></script>
+</body>
+</html>

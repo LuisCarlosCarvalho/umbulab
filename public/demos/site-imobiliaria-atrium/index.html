@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atrium Imóveis — Residências de alto padrão (demonstração)</title>
+<meta name="description" content="Projeto demonstrativo UmbuLab: website de imobiliária premium com busca de imóveis.">
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Tenor+Sans&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#F4F1EA;--ink:#111110;--mute:#6F6A60;--brass:#A88B5B;--line:#D9D3C7;--card:#FBFAF6}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font:300 16px/1.6 Inter,system-ui,sans-serif}
+a{color:inherit;text-decoration:none}
+img{display:block;max-width:100%}
+.ts{font-family:'Tenor Sans',serif;font-weight:400;letter-spacing:.02em}
+.cap{font:500 11px/1 Inter;letter-spacing:.28em;text-transform:uppercase}
+header{position:absolute;inset:0 0 auto;z-index:10;color:#fff}
+.bar{display:flex;align-items:center;justify-content:space-between;padding:26px 48px}
+.mark{display:flex;align-items:center;gap:14px}
+.mark svg{width:30px;height:30px}
+.mark span{font:400 20px/1 'Tenor Sans';letter-spacing:.32em}
+.bar nav{display:flex;gap:36px}
+.bar nav a{font-size:13px;letter-spacing:.08em;opacity:.85}
+.bar nav a:hover{opacity:1}
+.bar .tel{border:1px solid rgba(255,255,255,.6);padding:11px 20px;font-size:13px}
+.hero{height:100svh;min-height:640px;position:relative;color:#fff;display:flex;align-items:flex-end}
+.hero img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.hero::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.35),rgba(0,0,0,.05) 40%,rgba(0,0,0,.6))}
+.hero .in{position:relative;z-index:1;padding:0 48px 140px;max-width:900px}
+.hero h1{font:400 clamp(44px,6.4vw,104px)/1 'Tenor Sans';margin:20px 0}
+.hero p{max-width:34em;opacity:.9}
+.search{position:relative;z-index:2;margin:-74px 48px 0;background:var(--card);display:grid;grid-template-columns:repeat(4,1fr) auto;box-shadow:0 30px 80px rgba(17,17,16,.12)}
+.search label{display:flex;flex-direction:column;gap:6px;padding:22px 26px;border-right:1px solid var(--line)}
+.search select{font:400 16px Inter;border:0;background:transparent;color:var(--ink);padding:2px 0;cursor:pointer}
+.search button{background:var(--ink);color:#fff;border:0;padding:0 40px;font:500 12px Inter;letter-spacing:.22em;text-transform:uppercase;cursor:pointer}
+.search button:hover{background:var(--brass)}
+section{padding:110px 48px}
+.head{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;margin-bottom:48px}
+.head h2{font:400 clamp(34px,3.6vw,56px)/1.05 'Tenor Sans'}
+.count{color:var(--mute);font-size:14px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:28px}
+.prop{background:var(--card);cursor:pointer;border:0;text-align:left;font:inherit;color:inherit;padding:0;display:flex;flex-direction:column}
+.prop .ph{aspect-ratio:4/3;overflow:hidden}
+.prop img{width:100%;height:100%;object-fit:cover;transition:transform 1s cubic-bezier(.2,.7,.2,1)}
+.prop:hover img{transform:scale(1.05)}
+.prop .b{padding:22px 24px 26px;display:grid;gap:8px}
+.prop h3{font:400 22px/1.2 'Tenor Sans'}
+.prop .loc{color:var(--mute);font-size:14px}
+.prop .specs{display:flex;gap:18px;font-size:13px;color:var(--mute);border-top:1px solid var(--line);padding-top:14px;margin-top:6px}
+.prop .price{font:500 16px Inter;color:var(--brass)}
+.prop:focus-visible,button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--brass);outline-offset:3px}
+.empty{grid-column:1/-1;padding:40px;text-align:center;color:var(--mute);border:1px dashed var(--line)}
+.about{display:grid;grid-template-columns:1fr 1fr;gap:80px;align-items:center;background:var(--ink);color:#EDE8DD}
+.about img{aspect-ratio:4/5;object-fit:cover;width:100%}
+.about h2{font:400 clamp(34px,3.6vw,56px)/1.1 'Tenor Sans';margin:22px 0}
+.about p{color:#B8B1A3;max-width:32em}
+.nums{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;margin-top:44px;border-top:1px solid #333;padding-top:26px}
+.nums b{font:400 30px 'Tenor Sans';color:var(--brass);display:block}
+.nums span{font-size:13px;color:#8F887B}
+.contact{display:grid;grid-template-columns:1fr 1.2fr;gap:80px}
+form{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+form label{display:flex;flex-direction:column;gap:8px}
+form input,form select,form textarea{font:400 16px Inter;padding:14px 0;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--ink)}
+.full{grid-column:1/-1}
+.btn{background:var(--ink);color:#fff;border:0;padding:18px 34px;font:500 12px Inter;letter-spacing:.22em;text-transform:uppercase;cursor:pointer;justify-self:start}
+[data-demo-output]{grid-column:1/-1;color:var(--brass)}
+dialog{border:0;padding:0;max-width:980px;width:calc(100% - 32px);background:var(--card);color:var(--ink)}
+dialog::backdrop{background:rgba(17,17,16,.7)}
+.dlg{display:grid;grid-template-columns:1.2fr 1fr}
+.dlg img{width:100%;height:100%;min-height:360px;object-fit:cover}
+.dlg .b{padding:40px;display:grid;gap:14px;align-content:start}
+.dlg h3{font:400 30px/1.15 'Tenor Sans'}
+.dlg ul{list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:14px;color:var(--mute);border-top:1px solid var(--line);padding-top:16px}
+.x{position:absolute;top:12px;right:12px;width:40px;height:40px;border-radius:50%;border:0;background:#fff;cursor:pointer;font-size:18px}
+footer{padding:40px 48px 90px;border-top:1px solid var(--line);display:flex;justify-content:space-between;flex-wrap:wrap;gap:16px;font-size:13px;color:var(--mute)}
+@media(max-width:980px){
+  .bar{padding:20px}.bar nav{display:none}
+  .hero .in{padding:0 20px 120px}
+  .search{grid-template-columns:1fr 1fr;margin:-60px 16px 0}
+  .search label:nth-child(2){border-right:0}
+  .search label{border-bottom:1px solid var(--line)}
+  .search button{grid-column:1/-1;padding:18px}
+  section{padding:80px 20px}
+  .grid{grid-template-columns:1fr 1fr}
+  .about,.contact{grid-template-columns:1fr;gap:40px}
+  .dlg{grid-template-columns:1fr}.dlg img{min-height:220px;max-height:260px}.dlg .b{padding:24px}
+}
+@media(max-width:600px){.grid{grid-template-columns:1fr}form{grid-template-columns:1fr}.bar .tel{display:none}}
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <a class="mark" href="#topo" aria-label="Atrium Imóveis"><svg viewBox="0 0 30 30" aria-hidden="true"><path d="M3 27V12L15 3l12 9v15" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M10 27V16h10v11" fill="none" stroke="currentColor" stroke-width="1.2"/></svg><span>ATRIUM</span></a>
+    <nav aria-label="Principal"><a href="#imoveis">Imóveis</a><a href="#sobre">A Atrium</a><a href="#contato">Contato</a></nav>
+    <a class="tel" href="#contato">Falar com um consultor</a>
+  </div>
+</header>
+<main id="topo">
+  <section class="hero" style="padding:0">
+    <img src="https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=2000&q=78&auto=format&fit=crop" alt="Casa contemporânea com fachada de vidro ao entardecer">
+    <div class="in"><p class="cap">Residências selecionadas · São Paulo e litoral</p><h1>Endereços para uma vida inteira.</h1><p>Curadoria de casas e apartamentos de alto padrão, com visitas acompanhadas e assessoria jurídica do início ao fim.</p></div>
+  </section>
+  <form class="search" id="search" role="search" aria-label="Procurar imóveis">
+    <label><span class="cap" style="color:var(--mute)">Tipo</span><select name="tipo"><option value="">Todos</option><option>Casa</option><option>Apartamento</option><option>Cobertura</option></select></label>
+    <label><span class="cap" style="color:var(--mute)">Região</span><select name="regiao"><option value="">Todas</option><option>Jardins</option><option>Alto de Pinheiros</option><option>Litoral Norte</option></select></label>
+    <label><span class="cap" style="color:var(--mute)">Quartos</span><select name="quartos"><option value="0">Qualquer</option><option value="3">3 ou mais</option><option value="4">4 ou mais</option></select></label>
+    <label><span class="cap" style="color:var(--mute)">Finalidade</span><select name="fim"><option value="">Venda e locação</option><option>Venda</option><option>Locação</option></select></label>
+    <button type="submit">Procurar</button>
+  </form>
+
+  <section id="imoveis">
+    <div class="head"><div><p class="cap" style="color:var(--brass)">Portfólio</p><h2 style="margin-top:14px">Imóveis disponíveis</h2></div><p class="count" id="count" aria-live="polite"></p></div>
+    <div class="grid" id="grid"></div>
+  </section>
+
+  <section class="about" id="sobre">
+    <img src="https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?w=1000&q=75&auto=format&fit=crop" alt="Sala de estar ampla e luminosa" loading="lazy">
+    <div>
+      <p class="cap" style="color:var(--brass)">A Atrium</p>
+      <h2>Poucos imóveis, escolhidos um a um.</h2>
+      <p>Visitamos cada propriedade antes de anunciar, verificamos a documentação e preparamos um dossiê completo para o comprador. Você só visita o que realmente faz sentido.</p>
+      <div class="nums"><div><b>Dossiê</b><span>documental de cada imóvel</span></div><div><b>Visitas</b><span>sempre acompanhadas</span></div><div><b>Jurídico</b><span>assessoria até a escritura</span></div></div>
+    </div>
+  </section>
+
+  <section class="contact" id="contato">
+    <div><p class="cap" style="color:var(--brass)">Contato</p><h2 class="ts" style="font-size:clamp(34px,3.6vw,56px);line-height:1.05;margin-top:14px">Conte o que procura.</h2><p style="color:var(--mute);margin-top:20px;max-width:28em">Um consultor responde em até um dia útil com uma seleção personalizada.</p></div>
+    <form data-demo-form data-demo-message="Mensagem recebida. Demonstração: nenhum dado foi enviado." aria-label="Contato com consultor" id="leadForm">
+      <label class="cap" style="color:var(--mute)">Nome<input name="nome" required autocomplete="name"></label>
+      <label class="cap" style="color:var(--mute)">E-mail<input type="email" name="email" required autocomplete="email"></label>
+      <label class="cap full" style="color:var(--mute)">Imóvel de interesse<input name="imovel" id="imovel" placeholder="Opcional"></label>
+      <label class="cap full" style="color:var(--mute)">Mensagem<textarea name="msg" rows="3"></textarea></label>
+      <button class="btn" type="submit">Enviar</button>
+    </form>
+  </section>
+</main>
+<dialog id="dlg" aria-labelledby="dTitle"><div class="dlg"><img id="dImg" alt=""><div class="b"><p class="cap" id="dLoc" style="color:var(--brass)"></p><h3 id="dTitle"></h3><p id="dText" style="color:var(--mute)"></p><ul id="dList"></ul><p class="price" id="dPrice" style="color:var(--brass);font-weight:500"></p><a class="btn" href="#contato" id="dCta">Agendar visita</a></div></div><button class="x" type="button" id="dClose" aria-label="Fechar">×</button></dialog>
+<footer><span>Atrium Imóveis — imobiliária fictícia criada pela UmbuLab para demonstração. Imóveis e valores ilustrativos.</span><span>Fotografias: Unsplash</span></footer>
+<script>
+var U=function(id,w){return 'https://images.unsplash.com/photo-'+id+'?w='+(w||900)+'&q=75&auto=format&fit=crop'};
+var props=[
+ {t:'Casa Jabuticabeira',tipo:'Casa',reg:'Alto de Pinheiros',q:4,area:620,vagas:4,fim:'Venda',p:'Sob consulta',img:'1600585154340-be6161a56a0c',txt:'Projeto de arquitetura contemporânea com jardim de 900 m² e piscina aquecida.'},
+ {t:'Villa Maresias',tipo:'Casa',reg:'Litoral Norte',q:5,area:540,vagas:3,fim:'Venda',p:'Sob consulta',img:'1512917774080-9991f1c4c750',txt:'Pé na areia, com deck, piscina e cinco suítes voltadas para o mar.'},
+ {t:'Cobertura Oscar Freire',tipo:'Cobertura',reg:'Jardins',q:3,area:310,vagas:3,fim:'Venda',p:'Sob consulta',img:'1600607687939-ce8a6c25118c',txt:'Terraço com vista aberta, living integrado e elevador privativo.'},
+ {t:'Residência Lagoa',tipo:'Casa',reg:'Litoral Norte',q:4,area:460,vagas:2,fim:'Locação',p:'Locação mensal sob consulta',img:'1613490493576-7fde63acd811',txt:'Arquitetura de linhas retas, piscina de borda infinita e jardim tropical.'},
+ {t:'Apartamento Alameda',tipo:'Apartamento',reg:'Jardins',q:3,area:220,vagas:2,fim:'Locação',p:'Locação mensal sob consulta',img:'1600607687939-ce8a6c25118c',txt:'Planta flexível, varanda gourmet e acabamentos em madeira natural.'},
+ {t:'Casa Entardecer',tipo:'Casa',reg:'Alto de Pinheiros',q:4,area:480,vagas:4,fim:'Venda',p:'Sob consulta',img:'1494526585095-c41746248156',txt:'Rua arborizada e tranquila, quatro suítes e escritório independente.'}
+];
+var grid=document.getElementById('grid'),count=document.getElementById('count'),dlg=document.getElementById('dlg');
+function render(f){
+  var list=props.filter(function(p){return (!f.tipo||p.tipo===f.tipo)&&(!f.regiao||p.reg===f.regiao)&&(p.q>=+(f.quartos||0))&&(!f.fim||p.fim===f.fim)});
+  grid.innerHTML=list.length?'':'<p class="empty">Nenhum imóvel com estes filtros. Fale com um consultor: temos opções fora do site.</p>';
+  list.forEach(function(p){
+    var b=document.createElement('button');b.className='prop';b.type='button';
+    b.innerHTML='<div class="ph"><img loading="lazy" src="'+U(p.img,800)+'" alt="'+p.t+'"></div><div class="b"><span class="cap" style="color:var(--mute)">'+p.tipo+' · '+p.fim+'</span><h3>'+p.t+'</h3><span class="loc">'+p.reg+', São Paulo</span><div class="specs"><span>'+p.q+' suítes</span><span>'+p.area+' m²</span><span>'+p.vagas+' vagas</span></div><span class="price">'+p.p+'</span></div>';
+    b.onclick=function(){open(p)};grid.appendChild(b);
+  });
+  count.textContent=list.length+(list.length===1?' imóvel':' imóveis');
+}
+function open(p){
+  document.getElementById('dImg').src=U(p.img,1100);document.getElementById('dImg').alt=p.t;
+  document.getElementById('dLoc').textContent=p.tipo+' · '+p.reg;document.getElementById('dTitle').textContent=p.t;
+  document.getElementById('dText').textContent=p.txt;document.getElementById('dPrice').textContent=p.p;
+  document.getElementById('dList').innerHTML='<li>'+p.q+' suítes</li><li>'+p.area+' m² privativos</li><li>'+p.vagas+' vagas</li><li>'+p.fim+'</li>';
+  document.getElementById('dCta').onclick=function(){document.getElementById('imovel').value=p.t;dlg.close()};
+  dlg.showModal();
+}
+document.getElementById('dClose').onclick=function(){dlg.close()};
+dlg.addEventListener('click',function(e){if(e.target===dlg)dlg.close()});
+document.getElementById('search').addEventListener('submit',function(e){e.preventDefault();var fd=new FormData(e.target),f={};fd.forEach(function(v,k){f[k]=v});render(f);document.getElementById('imoveis').scrollIntoView({behavior:'smooth'})});
+render({});
+</script>
+<script src="/demos/_shared/demo.js" defer></script>
+</body>
+</html>
