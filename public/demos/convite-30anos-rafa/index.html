@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rafa 30 — festa no terraço (convite demonstrativo)</title>
+<meta name="description" content="Convite digital demonstrativo UmbuLab: aniversário de 30 anos descontraído.">
+<meta property="og:title" content="Rafa 30 — festa no terraço"><meta property="og:description" content="Sexta, 9 de julho, a partir das 20h. Bora?"><meta property="og:image" content="/demos/convite-30anos-rafa/thumb.webp">
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Shrikhand&family=Archivo:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+:root{--cream:#FFF1DE;--orange:#F26B38;--mustard:#F7B32B;--teal:#2D7D7A;--plum:#3D1F3A}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--cream);color:var(--plum);font:400 17px/1.55 Archivo,sans-serif}
+.sh{font-family:Shrikhand,cursive;font-weight:400}
+.wrap{max-width:640px;margin:0 auto;padding:0 18px}
+.hero{position:relative;overflow:hidden;background:var(--plum);color:var(--cream);text-align:center;padding:60px 18px 0}
+.sunset{width:min(520px,100%);aspect-ratio:2/1;margin:30px auto 0;border-radius:520px 520px 0 0;background:repeating-linear-gradient(180deg,var(--mustard) 0 18%,var(--orange) 18% 36%,#E4466A 36% 54%,var(--teal) 54% 72%,var(--plum) 72% 100%);position:relative}
+.sunset b{position:absolute;inset:auto 0 18% 0;font:400 clamp(80px,26vw,170px)/1 Shrikhand;color:var(--cream);text-shadow:6px 6px 0 var(--plum)}
+.hero h1{font:900 clamp(30px,8vw,52px)/1 Archivo;text-transform:uppercase;letter-spacing:-.02em}
+.tags{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:14px}
+.tags span{border:2px solid var(--cream);border-radius:999px;padding:6px 12px;font-weight:700;font-size:13px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:24px 0}
+.tile{border-radius:22px;padding:20px;min-height:140px;display:flex;flex-direction:column;justify-content:space-between}
+.tile b{font:900 22px/1.1 Archivo}
+.tile small{font-weight:700;text-transform:uppercase;letter-spacing:.1em;font-size:12px}
+.wide{grid-column:span 2}
+.cd{display:flex;gap:10px}
+.cd div{flex:1;background:var(--cream);color:var(--plum);border-radius:14px;padding:10px 4px;text-align:center}
+.cd b{display:block;font:400 30px/1 Shrikhand}
+.cd small{font-size:11px}
+.play{display:grid;gap:8px}
+.play div{display:flex;justify-content:space-between;align-items:center;background:#fff;border-radius:14px;padding:12px 14px;font-weight:700}
+.play button{border:0;background:var(--teal);color:#fff;border-radius:999px;padding:6px 12px;font:700 13px Archivo;cursor:pointer}
+.play button.on{background:var(--orange)}
+form{display:grid;gap:12px}
+label{display:grid;gap:5px;font-weight:700}
+input,select{font:inherit;border:3px solid var(--plum);border-radius:14px;padding:12px;background:#fff}
+input:focus,select:focus,button:focus-visible,a:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+.btn{display:block;text-align:center;width:100%;border:3px solid var(--plum);border-radius:16px;padding:15px;font:900 17px Archivo;text-transform:uppercase;cursor:pointer;text-decoration:none;box-shadow:5px 5px 0 var(--plum)}
+.btn.o{background:var(--orange);color:#fff}
+.btn.g{background:#25D366;color:var(--plum);margin-top:14px}
+.out{font-weight:900;color:var(--teal);min-height:1em}
+footer{text-align:center;font-size:12px;padding:20px 0 90px;opacity:.7}
+@media(max-width:480px){.tile b{font-size:18px}}
+</style>
+</head>
+<body>
+<header class="hero"><p style="font-weight:700;letter-spacing:.2em;font-size:12px">PROJETO UMBULAB · CONVITE</p><h1>O Rafa chegou aos</h1><div class="tags"><span>terraço</span><span>playlist coletiva</span><span>sem presentes</span></div><div class="sunset" aria-hidden="true"><b>30</b></div></header>
+<main class="wrap">
+ <div class="grid">
+  <div class="tile wide" style="background:var(--plum);color:var(--cream)"><small>Contagem regressiva</small><div class="cd" data-countdown="2027-07-09T20:00:00-03:00"><div><b data-u="d">0</b><small>dias</small></div><div><b data-u="h">00</b><small>h</small></div><div><b data-u="m">00</b><small>min</small></div><div><b data-u="s">00</b><small>seg</small></div></div></div>
+  <div class="tile" style="background:var(--mustard)"><small>Quando</small><b>Sexta, 9 de julho<br>a partir das 20h</b></div>
+  <div class="tile" style="background:var(--teal);color:#fff"><small>Onde</small><b>Terraço Laranjeira<br>Rua Augusta, 300 · 12º</b></div>
+  <div class="tile" style="background:var(--orange);color:#fff"><small>Dress code</small><b>Confortável com um toque dos anos 70</b></div>
+  <div class="tile" style="background:#fff"><small>Presente</small><b>A sua presença. Sério!</b></div>
+  <div class="tile wide" style="background:#fff"><small>Playlist coletiva · vote nas músicas da noite</small><div class="play" id="play"><div><span>Clássicos de pista</span><button type="button" aria-pressed="false">+ votar</button></div><div><span>Pop brasileiro</span><button type="button" aria-pressed="false">+ votar</button></div><div><span>Indie para dançar</span><button type="button" aria-pressed="false">+ votar</button></div></div></div>
+ </div>
+ <section id="rsvp" style="background:var(--mustard);border-radius:24px;padding:22px;margin-bottom:20px"><p class="sh" style="font-size:34px;line-height:1;margin-bottom:14px">Bora?</p>
+  <form data-demo-form data-demo-message="Confirmação simulada. Nesta demonstração nada é enviado.">
+   <label>O seu nome<input required autocomplete="name"></label>
+   <label>Vai levar alguém?<select><option>Vou sozinho(a)</option><option>+1</option><option>+2</option></select></label>
+   <button class="btn o" type="submit">Tô dentro!</button><p class="out" data-demo-output></p></form>
+  <a class="btn g" data-share="Rafa 30 — festa no terraço! Sexta, 09/07, às 20h." href="#">Mandar no WhatsApp</a></section>
+</main>
+<footer>Convite fictício criado pela UmbuLab para demonstração.</footer>
+<script>[].forEach.call(document.querySelectorAll('#play button'),function(b){b.onclick=function(){var on=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',on);b.classList.toggle('on',on);b.textContent=on?'✓ votado':'+ votar'}});</script>
+<script src="/demos/_shared/invite.js" defer></script>
+<script src="/demos/_shared/demo.js" defer></script>
+</body>
+</html>

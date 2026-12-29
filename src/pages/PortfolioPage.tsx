@@ -1,10 +1,15 @@
 import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 import { Link } from "../components/Link";
 import { ArrowRight } from "lucide-react";
 import { LazyImage } from "../components/ui/LazyImage";
 import { BrandPageHero, BrandNotice } from "../components/brand/BrandPageHero";
+import {
+  demoSlugFromUrl,
+  portfolioCategoryLabel,
+  similarProjectHref,
+} from "../data/portfolioDemos";
 
 interface PortfolioItem {
   id: string;
@@ -15,8 +20,13 @@ interface PortfolioItem {
   description: string;
   is_active: boolean;
   created_at: string;
+  project_type?: string | null;
 }
 
+const categoryLabel = portfolioCategoryLabel;
+const LAST_PROJECT_KEY = "umbulab_portfolio_last_project";
+
+// Valores gravados na base (o painel usa os mesmos); o visitante vê os rótulos de PORTFOLIO_CATEGORY_LABELS.
 const categories = [
   "Todos",
   "Criação de Website",
@@ -33,7 +43,12 @@ export function PortfolioPage() {
   const [portfolioItems, setPortfolioItems] = useState<PortfolioItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorStatus, setErrorStatus] = useState(false);
-  const [selectedCategory, setSelectedCategory] = useState("Todos");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const urlCategory = searchParams.get("categoria");
+  const selectedCategory = urlCategory && categories.includes(urlCategory) ? urlCategory : "Todos";
+  const setSelectedCategory = (category: string) => {
+    setSearchParams(category === "Todos" ? {} : { categoria: category }, { replace: true });
+  };
 
   const filteredItems =
     selectedCategory === "Todos"
@@ -88,6 +103,23 @@ export function PortfolioPage() {
     }
   };
 
+  // Ao voltar de um projeto, repõe o foco no cartão que o visitante abriu.
+  useEffect(() => {
+    if (loading) return;
+    const lastId = sessionStorage.getItem(LAST_PROJECT_KEY);
+    if (!lastId) return;
+    sessionStorage.removeItem(LAST_PROJECT_KEY);
+    const el = document.getElementById(`projeto-${lastId}`);
+    if (!el) return;
+    el.scrollIntoView({ block: "center" });
+    el.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
+  }, [loading]);
+
+  const openProject = (id: string, href: string) => {
+    sessionStorage.setItem(LAST_PROJECT_KEY, id);
+    navigate(href);
+  };
+
   return (
     <div className="font-tight bg-white text-[#0A1F44] overflow-hidden">
       <BrandPageHero
@@ -95,11 +127,11 @@ export function PortfolioPage() {
           '(Portfolio)',
           'Brasil ↔ Portugal',
           <>Sites · Branding<br />Landing pages</>,
-          <>(Projetos reais<br />de clientes)</>,
+          <>(Projetos e<br />demonstrações)</>,
         ]}
         title="Trabalho"
         highlight="que fala por si."
-        subtitle="Conheça alguns dos projetos que desenvolvemos com excelência e dedicação."
+        subtitle="Explore demonstrações completas criadas pela UmbuLab e peça um projeto semelhante para o seu negócio."
       />
 
       <section className="px-5 sm:px-7 pt-16 pb-24">
@@ -124,7 +156,7 @@ export function PortfolioPage() {
                     : 'border-[#002776]/25 text-[#0A1F44] hover:border-[#002776] hover:bg-[#002776]/5'
                 }`}
               >
-                {category}
+                {category === "Todos" ? "Todos" : categoryLabel(category)}
               </button>
             );
           })}
@@ -153,44 +185,70 @@ export function PortfolioPage() {
             text={
               selectedCategory === "Todos"
                 ? "Nenhum projeto disponível no momento."
-                : `Nenhum projeto encontrado na categoria "${selectedCategory}".`
+                : `Nenhum projeto encontrado na categoria "${categoryLabel(selectedCategory)}".`
             }
           />
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-14">
-            {filteredItems.map((item, i) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => navigate(`/portfolio/${item.id}`)}
-                className={`group text-left flex flex-col gap-4 ${i % 2 === 1 ? 'md:mt-28' : ''}`}
-              >
-                <div className="relative overflow-hidden aspect-[4/3] bg-[#002776]/10">
-                  <LazyImage
-                    src={item.image_url}
-                    alt={item.title}
-                    wrapperClassName="w-full h-full"
-                    className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
-                  />
-                  <span className="absolute left-0 top-0 bg-[#FFDF00] text-[#002776] text-[12px] font-semibold px-3 py-1.5">
-                    {item.category}
-                  </span>
-                </div>
-                <div className="grid grid-cols-[1fr_auto] gap-4 items-start border-t border-[#002776] pt-4">
-                  <div className="flex flex-col gap-2">
-                    <h2 className="font-display !font-normal !text-[#002776] text-[clamp(2rem,3.4vw,3rem)] leading-none tracking-[-0.01em] group-hover:!text-[#009C3B] transition-colors">
+            {filteredItems.map((item, i) => {
+              const demoSlug = demoSlugFromUrl(item.project_url);
+              const exploreHref = demoSlug ? `/portfolio/demonstracao/${demoSlug}` : `/portfolio/${item.id}`;
+              return (
+                <article
+                  key={item.id}
+                  id={`projeto-${item.id}`}
+                  className={`group flex flex-col gap-4 ${i % 2 === 1 ? 'md:mt-28' : ''}`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => openProject(item.id, exploreHref)}
+                    aria-label={`Explorar ${item.title}`}
+                    className="relative overflow-hidden aspect-[4/3] bg-[#002776]/10 text-left"
+                  >
+                    <LazyImage
+                      src={item.image_url}
+                      alt={`Captura da página ${item.title}`}
+                      wrapperClassName="w-full h-full"
+                      className="w-full h-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-105"
+                    />
+                    <span className="absolute left-0 top-0 bg-[#FFDF00] text-[#002776] text-[12px] font-semibold px-3 py-1.5">
+                      {categoryLabel(item.category)}
+                    </span>
+                    {demoSlug ? (
+                      <span className="absolute right-0 top-0 bg-[#002776] text-white text-[12px] font-medium px-3 py-1.5">
+                        Projeto UmbuLab
+                      </span>
+                    ) : null}
+                  </button>
+                  <div className="flex flex-col gap-2 border-t border-[#002776] pt-4">
+                    {item.project_type ? (
+                      <p className="text-[12px] uppercase tracking-[0.12em] text-[#009C3B] font-semibold">{item.project_type}</p>
+                    ) : null}
+                    <h2 className="font-display !font-normal !text-[#002776] text-[clamp(2rem,3.4vw,3rem)] leading-none tracking-[-0.01em]">
                       {item.title}
                     </h2>
                     {item.description ? (
                       <p className="text-[15px] leading-relaxed text-[#3A4A66] line-clamp-2 max-w-lg">{item.description}</p>
                     ) : null}
+                    <div className="flex flex-wrap gap-2 pt-2">
+                      <Link
+                        href={exploreHref}
+                        onClick={() => sessionStorage.setItem(LAST_PROJECT_KEY, item.id)}
+                        className="inline-flex items-center gap-2 bg-[#002776] text-white px-4 py-2.5 text-[14px] font-medium hover:bg-[#0A1F44] transition-colors"
+                      >
+                        Explorar projeto <ArrowRight size={14} aria-hidden="true" />
+                      </Link>
+                      <Link
+                        href={similarProjectHref(item)}
+                        className="inline-flex items-center gap-2 border border-[#002776] text-[#002776] px-4 py-2.5 text-[14px] font-medium hover:bg-[#FFDF00] transition-colors"
+                      >
+                        Quero um projeto semelhante
+                      </Link>
+                    </div>
                   </div>
-                  <span className="inline-flex items-center gap-1 text-[13px] whitespace-nowrap pt-2">
-                    Ver projeto <ArrowRight size={14} className="transition-transform group-hover:translate-x-1" />
-                  </span>
-                </div>
-              </button>
-            ))}
+                </article>
+              );
+            })}
           </div>
         )}
       </section>

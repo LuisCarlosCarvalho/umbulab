@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ana & Pedro — casamento (convite demonstrativo)</title>
+<meta name="description" content="Convite digital demonstrativo UmbuLab: casamento romântico e premium.">
+<meta property="og:title" content="Ana & Pedro · 16.10.2027"><meta property="og:description" content="Com alegria, convidamos para o nosso casamento."><meta property="og:image" content="/demos/convite-casamento-ana-pedro/thumb.webp">
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400;1,6..96,400&family=Montserrat:wght@300;500&display=swap" rel="stylesheet">
+<style>
+:root{--ivory:#FAF6F0;--sage:#7F8C6E;--eu:#A9B59A;--ink:#2E2A26;--champ:#CDB892;--m:#7A716A}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:var(--ivory);color:var(--ink);font:300 16px/1.75 Montserrat,sans-serif}
+.bd{font-family:'Bodoni Moda',serif;font-weight:400}
+.k{font:500 11px/1 Montserrat;letter-spacing:.38em;text-transform:uppercase;color:var(--sage)}
+nav{position:sticky;top:0;z-index:5;background:rgba(250,246,240,.92);backdrop-filter:blur(6px);display:flex;justify-content:center;gap:22px;padding:14px;font:500 12px Montserrat;letter-spacing:.2em;text-transform:uppercase;border-bottom:1px solid #e7dfd3;overflow-x:auto}
+nav a{color:var(--ink);text-decoration:none;white-space:nowrap}
+.hero{min-height:92svh;display:grid;place-items:center;text-align:center;position:relative;overflow:hidden;padding:60px 20px}
+.branch{position:absolute;width:300px;opacity:.9}
+.hero h1{font-size:clamp(64px,13vw,150px);line-height:.9;font-style:italic}
+.hero h1 i{font-style:normal;color:var(--champ);font-size:.6em;display:block;margin:6px 0}
+.date{font:400 clamp(20px,3vw,26px) 'Bodoni Moda';letter-spacing:.3em;margin-top:24px}
+.wrap{max-width:900px;margin:0 auto;padding:0 22px}
+section{padding:90px 0;text-align:center}
+h2{font:400 clamp(36px,5vw,56px)/1.05 'Bodoni Moda';font-style:italic;margin:16px 0 26px}
+.cd{display:flex;justify-content:center;gap:clamp(14px,4vw,40px)}
+.cd b{display:block;font:400 clamp(40px,7vw,64px)/1 'Bodoni Moda'}
+.cd small{font-size:11px;letter-spacing:.3em;text-transform:uppercase;color:var(--m)}
+.story{display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:center;text-align:left}
+.story img{width:100%;aspect-ratio:4/5;object-fit:cover}
+.sched{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:#e2d8c9;border:1px solid #e2d8c9}
+.sched div{background:var(--ivory);padding:30px 20px}
+.sched b{display:block;font:400 34px 'Bodoni Moda';margin:8px 0}
+.gal{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.gal button{border:0;padding:0;cursor:zoom-in;background:none;aspect-ratio:1;overflow:hidden}
+.gal img{width:100%;height:100%;object-fit:cover;transition:transform .6s}
+.gal button:hover img{transform:scale(1.05)}
+dialog{border:0;padding:0;background:transparent;max-width:92vw}
+dialog::backdrop{background:rgba(20,18,16,.85)}
+dialog img{max-width:92vw;max-height:84vh;display:block}
+dialog button{position:absolute;top:8px;right:8px;background:#fff;border:0;border-radius:50%;width:38px;height:38px;cursor:pointer;font-size:18px}
+.gift{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.gift div{border:1px solid #e2d8c9;padding:24px}
+form{display:grid;gap:16px;max-width:520px;margin:0 auto;text-align:left}
+label{display:grid;gap:6px;font:500 11px Montserrat;letter-spacing:.24em;text-transform:uppercase;color:var(--m)}
+input,select,textarea{font:300 16px Montserrat;border:0;border-bottom:1px solid var(--ink);background:transparent;padding:10px 2px;color:var(--ink)}
+input:focus,select:focus,textarea:focus,button:focus-visible,a:focus-visible{outline:1px solid var(--sage);outline-offset:4px}
+.btn{display:block;text-align:center;background:var(--ink);color:var(--ivory);border:0;padding:17px;font:500 12px Montserrat;letter-spacing:.32em;text-transform:uppercase;cursor:pointer;text-decoration:none}
+.btn.l{background:transparent;color:var(--ink);border:1px solid var(--ink);margin-top:12px}
+.out{color:var(--sage);min-height:1em}
+footer{text-align:center;padding:40px 20px 100px;font-size:12px;color:var(--m)}
+@media(max-width:760px){.story,.sched,.gift{grid-template-columns:1fr}.branch{width:200px}nav{justify-content:flex-start}}
+</style>
+</head>
+<body>
+<nav aria-label="Secções do convite"><a href="#nos">Nós</a><a href="#programa">Programa</a><a href="#galeria">Galeria</a><a href="#presentes">Presentes</a><a href="#rsvp">Confirmar</a></nav>
+<header class="hero">
+ <svg class="branch" style="left:-60px;top:20px;transform:rotate(-20deg)" viewBox="0 0 200 200" aria-hidden="true"><path d="M10 190C60 140 100 90 190 10" stroke="#7F8C6E" stroke-width="2" fill="none"/><g fill="#A9B59A" opacity=".85"><circle cx="40" cy="150" r="14"/><circle cx="62" cy="128" r="12"/><circle cx="84" cy="106" r="13"/><circle cx="108" cy="82" r="11"/><circle cx="130" cy="62" r="12"/><circle cx="152" cy="42" r="10"/><circle cx="58" cy="160" r="10"/><circle cx="96" cy="124" r="10"/><circle cx="140" cy="86" r="9"/></g></svg>
+ <svg class="branch" style="right:-60px;bottom:20px;transform:rotate(160deg)" viewBox="0 0 200 200" aria-hidden="true"><path d="M10 190C60 140 100 90 190 10" stroke="#7F8C6E" stroke-width="2" fill="none"/><g fill="#A9B59A" opacity=".85"><circle cx="40" cy="150" r="14"/><circle cx="62" cy="128" r="12"/><circle cx="84" cy="106" r="13"/><circle cx="108" cy="82" r="11"/><circle cx="130" cy="62" r="12"/><circle cx="58" cy="160" r="10"/><circle cx="96" cy="124" r="10"/></g></svg>
+ <div><span class="k">Projeto UmbuLab · convite de casamento</span><h1 class="bd" style="margin-top:28px">Ana<i>&amp;</i>Pedro</h1><p class="date">16 · 10 · 2027</p><p style="margin-top:16px;color:var(--m)">Quinta da Serra · Itaipava, RJ</p></div>
+</header>
+<main class="wrap">
+ <section style="padding-top:20px"><span class="k">Faltam</span><div class="cd" data-countdown="2027-10-16T16:30:00-03:00" style="margin-top:18px"><div><b data-u="d">0</b><small>dias</small></div><div><b data-u="h">00</b><small>horas</small></div><div><b data-u="m">00</b><small>min</small></div><div><b data-u="s">00</b><small>seg</small></div></div></section>
+ <section id="nos"><div class="story"><img src="https://images.unsplash.com/photo-1519741497674-611481863552?w=900&q=72&auto=format&fit=crop" alt="Buquê de noiva com flores brancas" loading="lazy"><div><span class="k">A nossa história</span><h2>Começou num café, numa terça-feira chuvosa.</h2><p style="color:var(--m)">Oito anos, duas mudanças de cidade e um cão chamado Bento depois, decidimos dizer sim diante das pessoas que mais amamos. Queremos muito que esteja conosco.</p></div></div></section>
+ <section id="programa"><span class="k">Programa</span><h2>Um dia, três momentos</h2><div class="sched"><div><span class="k">16h30</span><b>Cerimônia</b>No jardim das oliveiras</div><div><span class="k">18h</span><b>Coquetel</b>Ao pôr do sol, no terraço</div><div><span class="k">19h30</span><b>Jantar e festa</b>No salão principal</div></div><p style="margin-top:20px;color:var(--m)">Traje: esporte fino. Recomendamos sapatos confortáveis para o jardim.</p></section>
+ <section id="galeria"><span class="k">Galeria</span><h2>Inspirações para o grande dia</h2><div class="gal">
+  <button type="button" data-full="https://images.unsplash.com/photo-1519741497674-611481863552?w=1600&q=75&auto=format&fit=crop" aria-label="Ampliar foto do buquê"><img src="https://images.unsplash.com/photo-1519741497674-611481863552?w=500&q=65&auto=format&fit=crop" alt="Buquê" loading="lazy"></button>
+  <button type="button" data-full="https://images.unsplash.com/photo-1511795409834-ef04bbd61622?w=1600&q=75&auto=format&fit=crop" aria-label="Ampliar foto da mesa do jantar"><img src="https://images.unsplash.com/photo-1511795409834-ef04bbd61622?w=500&q=65&auto=format&fit=crop" alt="Mesa do jantar" loading="lazy"></button>
+  <button type="button" data-full="https://images.unsplash.com/photo-1464366400600-7168b8af9bc3?w=1600&q=75&auto=format&fit=crop" aria-label="Ampliar foto da decoração"><img src="https://images.unsplash.com/photo-1464366400600-7168b8af9bc3?w=500&q=65&auto=format&fit=crop" alt="Decoração" loading="lazy"></button></div></section>
+ <section id="presentes"><span class="k">Lista de presentes</span><h2>A sua presença é o maior presente</h2><p style="color:var(--m);margin-bottom:24px">Para quem quiser, sugerimos contribuir para a nossa viagem de lua de mel.</p><div class="gift"><div><b class="bd" style="font-size:24px">Jantar a dois</b><p style="color:var(--m)">Em Lisboa</p></div><div><b class="bd" style="font-size:24px">Passeio de barco</b><p style="color:var(--m)">No Douro</p></div><div><b class="bd" style="font-size:24px">Noite de hotel</b><p style="color:var(--m)">No Alentejo</p></div></div></section>
+ <section id="rsvp"><span class="k">Confirmação</span><h2>Confirme até 1 de setembro</h2>
+  <form data-demo-form data-demo-message="Confirmação simulada. Nesta demonstração nada é enviado.">
+   <label>Nome completo<input required autocomplete="name"></label>
+   <label>Vai comparecer?<select><option>Com muita alegria, sim</option><option>Infelizmente, não</option></select></label>
+   <label>Acompanhantes<select><option>Nenhum</option><option>1</option><option>2</option></select></label>
+   <label>Restrição alimentar<input placeholder="Ex.: vegetariano, sem glúten"></label>
+   <label>Mensagem aos noivos<textarea rows="3"></textarea></label>
+   <button class="btn" type="submit">Enviar confirmação</button><p class="out" data-demo-output></p></form>
+  <a class="btn l" data-share="Ana & Pedro · 16.10.2027 — o nosso casamento." href="#" style="max-width:520px;margin:12px auto 0">Compartilhar no WhatsApp</a></section>
+</main>
+<dialog id="lb"><img alt="Foto ampliada" id="lbimg"><button type="button" id="lbx" aria-label="Fechar">✕</button></dialog>
+<footer>Convite fictício criado pela UmbuLab para demonstração. Fotografias: Unsplash.</footer>
+<script>(function(){var d=document.getElementById('lb'),im=document.getElementById('lbimg');[].forEach.call(document.querySelectorAll('[data-full]'),function(b){b.onclick=function(){im.src=b.dataset.full;d.showModal()}});document.getElementById('lbx').onclick=function(){d.close()};d.addEventListener('click',function(e){if(e.target===d)d.close()})})();</script>
+<script src="/demos/_shared/invite.js" defer></script>
+<script src="/demos/_shared/demo.js" defer></script>
+</body>
+</html>

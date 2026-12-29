@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prompta — Curso de IA aplicada ao trabalho (demonstração)</title>
+<meta name="description" content="Landing page demonstrativa UmbuLab para curso de inteligência artificial.">
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#07070B;--p1:#12121A;--line:#262636;--txt:#ECECF4;--m:#9696AC;--a:#8B5CF6;--b:#22D3EE}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--txt);font:400 16px/1.6 'Space Grotesk',sans-serif}
+a{color:inherit;text-decoration:none}
+.mono{font:400 13px/1.5 'IBM Plex Mono',monospace;color:var(--m)}
+.wrap{max-width:1160px;margin:0 auto;padding:0 24px}
+nav{display:flex;justify-content:space-between;align-items:center;height:70px}
+.logo{font-weight:700;font-size:20px;display:flex;gap:8px;align-items:center}
+.logo i{font-style:normal;background:linear-gradient(135deg,var(--a),var(--b));-webkit-background-clip:text;background-clip:text;color:transparent;font-family:'IBM Plex Mono'}
+.btn{display:inline-flex;align-items:center;gap:8px;background:linear-gradient(135deg,var(--a),#6D28D9);color:#fff;padding:14px 22px;border-radius:12px;font-weight:700;border:0;cursor:pointer;font-family:inherit;font-size:15px}
+.btn.ghost{background:transparent;border:1px solid var(--line)}
+.hero{display:grid;grid-template-columns:1.05fr .95fr;gap:40px;align-items:center;padding:60px 0 90px}
+.pill{display:inline-flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:999px;padding:6px 12px}
+.pill b{width:8px;height:8px;border-radius:50%;background:var(--b);box-shadow:0 0 12px var(--b)}
+.hero h1{font-size:clamp(42px,5.6vw,80px);line-height:1;letter-spacing:-.04em;margin:20px 0}
+.hero h1 span{background:linear-gradient(90deg,var(--a),var(--b));-webkit-background-clip:text;background-clip:text;color:transparent}
+.term{background:var(--p1);border:1px solid var(--line);border-radius:16px;overflow:hidden;box-shadow:0 30px 80px rgba(139,92,246,.18)}
+.term header{display:flex;gap:6px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.term header i{width:10px;height:10px;border-radius:50%;background:#2c2c3c}
+.term pre{padding:20px;font:400 14px/1.7 'IBM Plex Mono',monospace;white-space:pre-wrap;min-height:290px}
+.term .u{color:var(--b)}.term .r{color:#d6d6e6}
+.cursor{display:inline-block;width:8px;height:16px;background:var(--b);vertical-align:-3px;animation:bl 1s steps(1) infinite}
+@keyframes bl{50%{opacity:0}}
+section{padding:90px 0;border-top:1px solid var(--line)}
+h2{font-size:clamp(32px,3.8vw,52px);line-height:1.05;letter-spacing:-.03em;margin:12px 0 30px}
+.bento{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.bento div{background:var(--p1);border:1px solid var(--line);border-radius:16px;padding:26px}
+.bento .wide{grid-column:span 2}
+.bento b{display:block;font-size:20px;margin-bottom:8px}
+.mods{display:grid;gap:10px}
+details{background:var(--p1);border:1px solid var(--line);border-radius:14px;padding:18px 22px}
+summary{cursor:pointer;font-weight:600;font-size:18px;list-style:none;display:flex;justify-content:space-between;gap:20px}
+summary::-webkit-details-marker{display:none}
+summary span{color:var(--m);font:400 13px 'IBM Plex Mono'}
+details[open]{border-color:var(--a)}
+details p{color:var(--m);margin-top:10px}
+.for{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.for div{border:1px solid var(--line);border-radius:16px;padding:26px}
+.for ul{list-style:none;display:grid;gap:10px;margin-top:12px}
+.price{display:grid;grid-template-columns:1fr 1fr;gap:30px;align-items:center;background:var(--p1);border:1px solid var(--line);border-radius:22px;padding:40px}
+form{display:grid;gap:12px}
+label{display:grid;gap:6px;font-size:14px}
+input,select{font:inherit;background:var(--bg);border:1px solid var(--line);color:var(--txt);border-radius:10px;padding:13px 14px}
+input:focus,select:focus,button:focus-visible,summary:focus-visible{outline:2px solid var(--b);outline-offset:2px}
+.out{color:var(--b);font-size:14px;min-height:1em}
+footer{border-top:1px solid var(--line);padding:30px 0 100px}
+@media(max-width:900px){.hero,.price,.for{grid-template-columns:1fr}.bento{grid-template-columns:1fr}.bento .wide{grid-column:auto}.price{padding:24px}.term pre{min-height:230px;font-size:13px}nav .ghost{display:none}}
+@media(prefers-reduced-motion:reduce){.cursor{animation:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav><span class="logo"><i>&gt;_</i>prompta</span><span style="display:flex;gap:8px"><a class="btn ghost" href="#modulos">Programa</a><a class="btn" href="#inscricao">Garantir vaga</a></span></nav>
+<div class="hero">
+ <div><span class="pill mono"><b></b>Turma de março · Projeto UmbuLab</span><h1>IA aplicada ao seu trabalho, <span>sem programar.</span></h1><p style="color:var(--m);font-size:18px;max-width:32em">Um curso prático de 6 semanas para profissionais que querem usar assistentes de IA para escrever, analisar dados e automatizar tarefas — com segurança e critério.</p>
+ <div style="display:flex;gap:10px;margin-top:28px;flex-wrap:wrap"><a class="btn" href="#inscricao">Quero participar →</a><a class="btn ghost" href="#modulos">Ver os 6 módulos</a></div>
+ <p class="mono" style="margin-top:18px">Aulas ao vivo às terças · gravações disponíveis · certificado de conclusão</p></div>
+ <div class="term" aria-label="Exemplo de conversa com um assistente de IA"><header><i></i><i></i><i></i></header><pre id="term"></pre></div>
+</div>
+<section><span class="mono">// o que você vai conseguir fazer</span><h2>Do primeiro prompt a um fluxo de trabalho.</h2>
+ <div class="bento"><div class="wide"><b>Escrever melhor e mais rápido</b><span style="color:var(--m)">E-mails, propostas e relatórios com a sua voz, usando a IA como revisor e não como autor.</span></div><div><b>Analisar planilhas</b><span style="color:var(--m)">Perguntas em português sobre os seus dados.</span></div><div><b>Pesquisar com fontes</b><span style="color:var(--m)">Como pedir referências e verificar o que a IA diz.</span></div><div class="wide"><b>Automatizar tarefas repetidas</b><span style="color:var(--m)">Ligar ferramentas que já usa, com aprovação humana antes de qualquer envio.</span></div></div>
+</section>
+<section id="modulos"><span class="mono">// programa</span><h2>6 módulos, 1 por semana.</h2>
+ <div class="mods">
+  <details open><summary>01 · Como os modelos de linguagem funcionam<span>semana 1</span></summary><p>O que é um modelo, por que ele erra e como escolher a ferramenta certa para cada tarefa.</p></details>
+  <details><summary>02 · Prompts que funcionam<span>semana 2</span></summary><p>Contexto, exemplos e formato de resposta. Biblioteca de modelos para o seu dia a dia.</p></details>
+  <details><summary>03 · Escrita e comunicação<span>semana 3</span></summary><p>Revisão, mudança de tom e adaptação de textos para públicos diferentes.</p></details>
+  <details><summary>04 · Dados e planilhas<span>semana 4</span></summary><p>Limpeza, resumo e gráficos a partir de perguntas simples.</p></details>
+  <details><summary>05 · Automação com aprovação<span>semana 5</span></summary><p>Fluxos simples entre ferramentas, com pontos de revisão humana.</p></details>
+  <details><summary>06 · Segurança, privacidade e ética<span>semana 6</span></summary><p>Que dados nunca colocar numa IA, direitos de autor e boas práticas na empresa.</p></details>
+ </div>
+</section>
+<section><span class="mono">// para quem é</span><h2>Feito para quem trabalha com informação.</h2>
+ <div class="for"><div><b style="font-size:20px">É para você se…</b><ul><li>✓ Trabalha com texto, dados ou atendimento</li><li>✓ Já experimentou IA mas sem método</li><li>✓ Quer aplicar já na próxima semana</li></ul></div><div><b style="font-size:20px">Não é para você se…</b><ul style="color:var(--m)"><li>✕ Procura um curso de programação</li><li>✕ Espera resultados sem praticar</li><li>✕ Quer criar modelos de IA do zero</li></ul></div></div>
+</section>
+<section id="inscricao"><div class="price"><div><span class="mono">// inscrição</span><h2 style="margin-bottom:14px">Turma de março</h2><p style="color:var(--m)">6 semanas · 12 aulas ao vivo · exercícios práticos · grupo de dúvidas · certificado.</p><p style="font-size:40px;font-weight:700;margin-top:20px">R$ 897 <span class="mono">ou em até 10x</span></p><p class="mono" style="margin-top:8px">Garantia de 7 dias · valores ilustrativos de demonstração</p></div>
+ <form data-demo-form data-demo-message="Pré-inscrição simulada. Nesta demonstração nenhum dado é enviado nem há cobrança.">
+  <label>Nome completo<input required autocomplete="name"></label>
+  <label>E-mail<input type="email" required autocomplete="email"></label>
+  <label>A sua área<select><option>Marketing e vendas</option><option>Administração e finanças</option><option>Atendimento</option><option>Outra</option></select></label>
+  <button class="btn" type="submit" style="justify-content:center">Garantir a minha vaga</button>
+  <p class="out" data-demo-output></p>
+ </form></div></section>
+<footer class="mono">Prompta é um curso fictício criado pela UmbuLab para demonstração. Não há turmas, preços ou certificados reais.</footer>
+</div>
+<script>
+(function(){var t=document.getElementById('term');var lines=[['u','você › '],['r','Resume este relatório de vendas em 3 pontos para a diretoria.\n\n'],['u','assistente › '],['r','1. As vendas do trimestre cresceram na região Sul.\n2. O produto B perdeu participação em novembro.\n3. Recomendo rever o preço do produto B antes de janeiro.\n\n'],['u','você › '],['r','Agora em tom mais informal, para a equipe.']];
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches){t.innerHTML=lines.map(function(l){return '<span class="'+l[0]+'">'+l[1]+'</span>'}).join('');return}
+ var i=0,j=0,html='';function step(){if(i>=lines.length){t.innerHTML=html+'<span class="cursor"></span>';return}var l=lines[i];j++;var part=l[1].slice(0,j);t.innerHTML=html+'<span class="'+l[0]+'">'+part+'</span><span class="cursor"></span>';if(j>=l[1].length){html+='<span class="'+l[0]+'">'+l[1]+'</span>';i++;j=0;setTimeout(step,l[0]==='u'?120:400)}else setTimeout(step,l[0]==='u'?30:16)}step();})();
+</script>
+<script src="/demos/_shared/demo.js" defer></script>
+</body>
+</html>
