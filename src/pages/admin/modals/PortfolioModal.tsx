@@ -81,6 +81,7 @@ export function PortfolioModal({
                   <option value="Designer de logo">Design de Logotipos</option>
                   <option value="Blog">Blog</option>
                   <option value="Branding">Branding</option>
+                  <option value="Designer Grafico">Design Gráfico</option>
                   <option value="EmailMarketing">E-mail Marketing</option>
                   <option value="landing page">Landing Pages</option>
                   <option value="Paginas Convite">Convites Digitais</option>

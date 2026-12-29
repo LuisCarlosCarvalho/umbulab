@@ -4,6 +4,7 @@ import { ArrowRight, ArrowUpRight, Plus, Minus } from 'lucide-react';
 import { Link } from '../components/Link';
 import { BlogSection } from '../components/BlogSection';
 import { LogoCarousel } from '../components/LogoCarousel';
+import { CinematicStory } from '../components/home/CinematicStory';
 import { supabase } from '../lib/supabase';
 
 /*
@@ -186,41 +187,9 @@ export function HomePage() {
   };
 
   return (
-    <div className="font-tight bg-white text-[#0A1F44] overflow-hidden">
-      {/* HERO — azul Brasil */}
-      <section className="relative -mt-16 bg-[#002776] text-white overflow-hidden px-5 sm:px-7 pt-32 pb-8 min-h-[92vh] flex flex-col justify-between gap-12">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -right-36 top-24 w-[620px] h-[620px] rotate-45 border-2 border-[#FFDF00]/55"
-          style={{ background: 'linear-gradient(135deg, rgba(0,156,59,0.35), rgba(0,156,59,0) 70%)' }}
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute right-16 top-[300px] w-56 h-56 rounded-full border-2 border-white/35"
-        />
-
-        <div className="relative grid grid-cols-2 md:grid-cols-4 gap-6 text-[13px] text-white/90">
-          <p>Agência digital<br />de crescimento</p>
-          <p>Brasil ↔ Portugal</p>
-          <p className="hidden md:block">Sites · SEO<br />Tráfego · Branding</p>
-          <p className="hidden md:block text-right">(Disponível para<br />novos projetos)</p>
-        </div>
-
-        <div className="relative flex flex-col gap-9">
-          <h1 className="font-display !font-normal !text-white text-[clamp(3.4rem,11vw,10.5rem)] leading-[0.88] tracking-[-0.035em]">
-            Crescimento digital,
-            <br />
-            <em className="text-[#FFDF00]">com raízes.</em>
-          </h1>
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-end border-t border-white/50 pt-5">
-            <p className="text-lg sm:text-xl leading-relaxed max-w-xl text-white/90">
-              Sites, SEO e campanhas para empresas que querem clientes, não só visitas. Design, tecnologia e estratégia
-              a trabalhar juntos para fazer o seu negócio crescer.
-            </p>
-            <SiteRequestForm id="home-site-hero" tone="blue" />
-          </div>
-        </div>
-      </section>
+    <div className="font-tight bg-white text-[#0A1F44] overflow-x-clip">
+      {/* ABERTURA CINEMATOGRÁFICA — da semente ao site (cena 3D ligada ao scroll) */}
+      <CinematicStory heroForm={<SiteRequestForm id="home-site-hero" tone="blue" />} />
 
       {/* FAIXA AMARELA */}
       <div className="bg-[#FFDF00] text-[#002776] overflow-hidden py-4" aria-hidden="true">

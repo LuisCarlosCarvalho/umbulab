@@ -44,7 +44,7 @@ const DiagnosticoDigitalPage = lazy(() => import('./pages/DiagnosticoDigitalPage
 // Loading Fallback
 function PageLoader() {
   return (
-    <div className="min-h-[60vh] flex flex-col items-center justify-center">
+    <div className="min-h-screen flex flex-col items-center justify-center">
       <Loader2 className="h-10 w-10 text-blue-600 animate-spin mb-4" />
       <p className="text-gray-500 font-medium">Carregando conteúdo...</p>
     </div>

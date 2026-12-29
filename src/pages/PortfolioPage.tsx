@@ -33,6 +33,7 @@ const categories = [
   "Designer de logo",
   "Blog",
   "Branding",
+  "Designer Grafico",
   "EmailMarketing",
   "landing page",
   "Paginas Convite",
@@ -111,7 +112,7 @@ export function PortfolioPage() {
     sessionStorage.removeItem(LAST_PROJECT_KEY);
     const el = document.getElementById(`projeto-${lastId}`);
     if (!el) return;
-    el.scrollIntoView({ block: "center" });
+    el.scrollIntoView({ block: "center", behavior: "instant" });
     el.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
   }, [loading]);
 

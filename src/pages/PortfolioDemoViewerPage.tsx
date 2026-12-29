@@ -65,7 +65,7 @@ export function PortfolioDemoViewerPage() {
 
   // Abre sempre no topo, com a demonstração em foco (a página anterior podia estar a meio do scroll).
   useEffect(() => {
-    window.scrollTo(0, 0);
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
   }, [slug]);
 
   useEffect(() => {
