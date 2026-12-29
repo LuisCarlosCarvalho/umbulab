@@ -53,6 +53,10 @@
     {
       "path": "/api/growth-os?action=schedule_tick",
       "schedule": "0 7 * * *"
+    },
+    {
+      "path": "/api/growth-os?action=blog_tick",
+      "schedule": "0 9 * * *"
     }
   ]
 }

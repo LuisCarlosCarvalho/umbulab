@@ -1569,6 +1569,7 @@ export function AdminDashboard() {
                     posts={blogPosts}
                     isBlogActive={isBlogActive}
                     onToggleBlogActive={handleToggleBlogActive}
+                    onReload={loadData}
                     onNewPost={() => {
                       setEditingBlogPost(null);
                       setBlogForm({

@@ -103,6 +103,29 @@ import {
   type ProductPageData,
 } from './_growth_os/affiliateAutopilot.js';
 
+import {
+  BLOG_ARTICLE_CAP_CENTS,
+  BLOG_AUTOPILOT_KEY,
+  BLOG_FEEDS,
+  BLOG_INTERVALS,
+  articleSpec,
+  buildSelection,
+  collectNews,
+  coverPrompt,
+  isDue,
+  isRunning,
+  nextRunAt,
+  normalizeState,
+  parseArticle,
+  pickSpec,
+  renderArticleHtml,
+  reviewArticle,
+  shortlistNews,
+  slugify,
+  type BlogAutopilotRun,
+  type BlogAutopilotState,
+} from './_growth_os/blogAutopilot.js';
+
 /** URL de regresso da Meta: META_REDIRECT_URI, ou a origem deste pedido (local: http, Vercel: https). */
 function metaRedirectUri(req: VercelRequest): string {
   if (process.env.META_REDIRECT_URI) return process.env.META_REDIRECT_URI;
@@ -338,6 +361,180 @@ async function generateAffiliateCover(supabase: any, prompt: string, code: strin
     return { url: supabase.storage.from(MEDIA_BUCKET).getPublicUrl(path).data.publicUrl as string, note: null };
   } catch (err) {
     return { url: null, note: `Não foi possível gerar a capa: ${(err as Error).message}` };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Blog automático
+// ---------------------------------------------------------------------------
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function loadBlogState(supabase: any): Promise<{ state: BlogAutopilotState; version: string | null }> {
+  const { data, error } = await supabase.from('configuracoes').select('valor, updated_at').eq('chave', BLOG_AUTOPILOT_KEY).maybeSingle();
+  if (error) throw Object.assign(new Error(`BLOG_STATE_FAILED: ${error.message}`), { status: 500 });
+  return { state: normalizeState(data?.valor), version: data?.updated_at || null };
+}
+
+/** Grava só alguns campos sobre o estado mais recente. Com `version`, só grava se ninguém tiver mexido entretanto. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function patchBlogState(supabase: any, patch: Partial<BlogAutopilotState>, version?: string | null): Promise<boolean> {
+  const cur = await loadBlogState(supabase);
+  const row = { valor: { ...cur.state, ...patch }, updated_at: new Date().toISOString() };
+  if (!cur.version) {
+    const { error } = await supabase.from('configuracoes').insert({ chave: BLOG_AUTOPILOT_KEY, ...row });
+    return !error;
+  }
+  let q = supabase.from('configuracoes').update(row).eq('chave', BLOG_AUTOPILOT_KEY);
+  if (version !== undefined) q = q.eq('updated_at', version);
+  const { data, error } = await q.select('chave');
+  if (error) throw Object.assign(new Error(`BLOG_STATE_FAILED: ${error.message}`), { status: 500 });
+  return Boolean(data?.length);
+}
+
+/** Prepara um artigo: notícias → escrita → revisão automática → capa → blog_posts. Tem de caber nos 60 s da Vercel. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function runBlogArticle(supabase: any, opts: { userId: string | null }): Promise<BlogAutopilotRun> {
+  const startMs = Date.now();
+  const nowIso = new Date(startMs).toISOString();
+  const { data: ctrl } = await supabase.from('ai_system_controls').select('pause_new_executions').eq('control_key', 'global').maybeSingle();
+  if (ctrl?.pause_new_executions) throw Object.assign(new Error('A IA está em pausa geral (botão de emergência). Nada foi gerado.'), { status: 423 });
+  const { state, version } = await loadBlogState(supabase);
+  if (isRunning(state, startMs)) throw Object.assign(new Error('Já há um artigo a ser preparado. Aguarde um minuto.'), { status: 409 });
+  if (!(await patchBlogState(supabase, { running_since: nowIso, last_attempt_at: nowIso }, version || undefined))) {
+    throw Object.assign(new Error('Já há um artigo a ser preparado. Aguarde um minuto.'), { status: 409 });
+  }
+
+  let missionId: string | null = null;
+  let cents = 0;
+  let currency = 'EUR';
+  try {
+    for (const cur of ['EUR', 'BRL', 'USD']) {
+      const b = await agencyBudget(supabase, cur);
+      if (b) {
+        currency = cur;
+        if (b.available >= BLOG_ARTICLE_CAP_CENTS) break;
+      }
+    }
+    const [{ items, failed }, { data: recent }] = await Promise.all([
+      collectNews(),
+      supabase.from('blog_posts').select('title').order('created_at', { ascending: false }).limit(12),
+    ]);
+    const list = shortlistNews(items, { nowMs: startMs, usedUrls: state.used_urls, recentTitles: ((recent || []) as Array<{ title: string }>).map((p) => p.title) });
+    if (!list.some((c) => c.can_lead)) {
+      throw Object.assign(new Error(items.length ? 'Não há notícias novas de IA com conteúdo suficiente. Volta a tentar amanhã.' : `As fontes de notícias não responderam (${failed.length}). Volta a tentar amanhã.`), { status: 503 });
+    }
+
+    const year = new Date().getFullYear();
+    const { data: mission, error: mErr } = await supabase
+      .from('ai_missions')
+      .insert({
+        code: `BLOG-${year}-${startMs.toString(36).toUpperCase()}`,
+        title: 'Artigo do blog',
+        objective: 'Escrever um artigo original em português a partir das melhores notícias de IA, com crédito às fontes.',
+        status: 'running', mission_type: 'content_creation', assigned_agents: ['marketing_seo', 'creative_director'],
+        budget_cap_cents: BLOG_ARTICLE_CAP_CENTS, spent_amount_cents: 0, currency_code: currency, progress_percent: 10,
+        created_by: opts.userId, started_at: nowIso, metadata: { kind: 'blog_article' },
+      })
+      .select('id')
+      .single();
+    if (mErr || !mission) throw Object.assign(new Error(`BLOG_MISSION_FAILED: ${mErr?.message}`), { status: 500 });
+    missionId = mission.id;
+
+    const sharedKey = await vaultGeminiKey(supabase);
+    const today = nowIso.slice(0, 10);
+    // 1) Escolha editorial (chamada curta). Se falhar, vale a ordem da pontuação.
+    let pick: Record<string, unknown> | null = null;
+    try {
+      const r = await runProjectJsonStep(supabase, {
+        mission_id: mission.id, order: 1, spec: pickSpec(list), currency, cap_cents: BLOG_ARTICLE_CAP_CENTS,
+        spent_before_cents: () => cents, shared_api_key: sharedKey, deadline_ms: startMs + 18_000,
+      });
+      cents += r.cents;
+      pick = r.parsed;
+    } catch (err) {
+      if ((err as { status?: number }).status === 402) throw err;
+      console.warn('[blog] escolha automática sem IA:', (err as Error).message);
+    }
+    const sel = buildSelection(list, pick);
+    if (!sel) throw Object.assign(new Error('Não há notícias novas de IA com conteúdo suficiente. Volta a tentar amanhã.'), { status: 503 });
+    await supabase
+      .from('ai_missions')
+      .update({ title: `Artigo do blog — ${sel.main.title}`.slice(0, 200), progress_percent: 30, metadata: { kind: 'blog_article', sources: [sel.main, ...sel.supporting, ...sel.highlights].map((s) => s.url) } })
+      .eq('id', mission.id);
+    // 2) Escrita e revisão automática
+    const write = async (order: number, corrections: string[]) => {
+      const r = await runProjectJsonStep(supabase, {
+        mission_id: mission.id, order, spec: articleSpec(sel, today, corrections), currency, cap_cents: BLOG_ARTICLE_CAP_CENTS,
+        spent_before_cents: () => cents, shared_api_key: sharedKey, deadline_ms: startMs + 44_000,
+      });
+      cents += r.cents;
+      const article = parseArticle(r.parsed);
+      return { article, issues: reviewArticle(article, sel, today) };
+    };
+    let draft = await write(2, []);
+    // Uma única correção, só se ainda houver tempo e saldo; se falhar, fica a primeira versão em rascunho.
+    if (draft.issues.length && Date.now() - startMs < 27_000) {
+      try {
+        const second = await write(3, draft.issues);
+        if (second.issues.length <= draft.issues.length) draft = second;
+      } catch (err) {
+        console.warn('[blog] correção não concluída:', (err as Error).message);
+      }
+    }
+    const { article, issues } = draft;
+    if (!article.title || !article.sections.length) throw Object.assign(new Error('A IA devolveu um artigo incompleto. Volta a tentar amanhã.'), { status: 502 });
+
+    let cover = '';
+    let coverNote: string | null = null;
+    const creds = await cloudflareCreds(supabase);
+    const left = startMs + 55_000 - Date.now();
+    if (creds && left > 6_000) {
+      try {
+        const jpeg = await generateCloudflareImage(creds, finalImagePrompt(coverPrompt(article)), Math.min(left - 3_000, 20_000));
+        const path = `blog/${startMs}.jpg`;
+        const { error } = await supabase.storage.from(MEDIA_BUCKET).upload(path, jpeg, { contentType: 'image/jpeg', upsert: false });
+        if (error) throw new Error(error.message);
+        cover = supabase.storage.from(MEDIA_BUCKET).getPublicUrl(path).data.publicUrl as string;
+      } catch (err) {
+        coverNote = `Sem imagem de capa: ${(err as Error).message}`;
+      }
+    } else coverNote = 'Sem imagem de capa: gerador de imagens indisponível.';
+
+    // O modo é relido agora: se o administrador mudou para "rever antes" a meio, respeita-se.
+    const mode = (await loadBlogState(supabase)).state.mode;
+    const status: 'published' | 'draft' = issues.length || mode === 'review' ? 'draft' : 'published';
+    const post = {
+      title: article.title, excerpt: article.excerpt, content: renderArticleHtml(article, sel), featured_image_url: cover,
+      status, published_at: new Date().toISOString(),
+    };
+    let slug = slugify(article.title);
+    let { error: pErr } = await supabase.from('blog_posts').insert({ ...post, slug });
+    if (pErr?.code === '23505') {
+      slug = `${slug}-${startMs.toString(36)}`;
+      ({ error: pErr } = await supabase.from('blog_posts').insert({ ...post, slug }));
+    }
+    if (pErr) throw Object.assign(new Error(`BLOG_POST_FAILED: ${pErr.message}`), { status: 500 });
+
+    const note = [issues.length ? `Ficou em rascunho: ${issues.join('; ')}.` : null, coverNote].filter(Boolean).join(' ') || null;
+    const run: BlogAutopilotRun = { at: nowIso, status, title: article.title, slug, sources: [sel.main, ...sel.supporting].map((s) => s.source), cost_cents: cents, currency, note };
+    await supabase.from('ai_missions').update({ status: 'completed', progress_percent: 100, spent_amount_cents: cents, result_summary: `${status === 'published' ? 'Publicado' : 'Rascunho'}: ${article.title}`, updated_at: new Date().toISOString() }).eq('id', mission.id);
+    await patchBlogState(supabase, {
+      running_since: null, last_success_at: nowIso, last_error: null,
+      used_urls: [...state.used_urls, ...[sel.main, ...sel.supporting, ...sel.highlights].map((s) => s.url)].slice(-300),
+      history: [run, ...state.history].slice(0, 30),
+    });
+    return run;
+  } catch (err) {
+    const message = (err as Error).message;
+    if (missionId) {
+      // O custo das tentativas falhadas está em ai_task_runs.
+      const { data: tasks } = await supabase.from('ai_tasks').select('id').eq('mission_id', missionId);
+      const { data: runs } = await supabase.from('ai_task_runs').select('estimated_cost_cents').in('task_id', ((tasks || []) as Array<{ id: string }>).map((t) => t.id));
+      cents = ((runs || []) as Array<{ estimated_cost_cents: number }>).reduce((s, r) => s + Number(r.estimated_cost_cents || 0), 0);
+      await supabase.from('ai_missions').update({ status: 'failed', spent_amount_cents: cents, result_summary: message.slice(0, 300), updated_at: new Date().toISOString() }).eq('id', missionId);
+    }
+    const run: BlogAutopilotRun = { at: nowIso, status: 'failed', title: null, slug: null, sources: [], cost_cents: cents, currency, note: message };
+    await patchBlogState(supabase, { running_since: null, last_error: message, history: [run, ...state.history].slice(0, 30) }).catch(() => false);
+    throw err;
   }
 }
 
@@ -590,10 +787,11 @@ export function verifyQStashJwtWithKey(
 
 /**
  * Tarefa diária da Vercel (Cron Jobs): a Vercel envia "Authorization: Bearer <CRON_SECRET>".
- * Só vale para a ação schedule_tick (marcar como "pronta para publicação" o que já chegou à hora); fail-closed sem CRON_SECRET.
+ * Só vale para schedule_tick (marcar como "pronta para publicação" o que já chegou à hora) e blog_tick (artigo do blog,
+ * apenas se o administrador o tiver ligado); fail-closed sem CRON_SECRET.
  */
 function isVercelCronTick(req: VercelRequest, action: string): boolean {
-  if (action !== 'schedule_tick') return false;
+  if (action !== 'schedule_tick' && action !== 'blog_tick') return false;
   const secret = process.env.CRON_SECRET;
   const header = req.headers.authorization;
   if (!secret || typeof header !== 'string') return false;
@@ -1326,6 +1524,43 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         circuit_breaker: getProviderCircuitBreakerStatus('google_gemini'),
         timestamp: new Date().toISOString(),
       });
+    }
+
+    // -----------------------------------------------------------------------
+    // Blog automático: artigo original a partir das melhores notícias de IA (cron diário + intervalo escolhido).
+    // -----------------------------------------------------------------------
+    if (action.startsWith('blog_')) {
+      const supabase = getServiceSupabase();
+      if (!supabase) return res.status(503).json({ ok: false, error: 'Supabase service_role não configurado.' });
+      const view = async () => {
+        const { state } = await loadBlogState(supabase);
+        const { used_urls: _used, ...rest } = state;
+        return { ...rest, next_run_at: nextRunAt(state, Date.now()), running: isRunning(state, Date.now()), sources: BLOG_FEEDS.map((f) => f.name), cap_cents: BLOG_ARTICLE_CAP_CENTS };
+      };
+      try {
+        if (action === 'blog_tick') {
+          const { state } = await loadBlogState(supabase);
+          if (!isDue(state, Date.now())) return res.status(200).json({ ok: true, skipped: state.enabled ? 'not_due' : 'disabled' });
+          return res.status(200).json({ ok: true, run: await runBlogArticle(supabase, { userId: null }) });
+        }
+        if (auth.actorType !== 'admin') return res.status(403).json({ ok: false, error: 'Só um administrador pode gerir o blog automático.' });
+        if (action === 'blog_status') return res.status(200).json({ ok: true, autopilot: await view() });
+        if (action === 'blog_save' && req.method === 'POST') {
+          const patch: Partial<BlogAutopilotState> = {};
+          if (typeof body.enabled === 'boolean') patch.enabled = body.enabled;
+          if ((BLOG_INTERVALS as readonly number[]).includes(Number(body.interval_days))) patch.interval_days = Number(body.interval_days);
+          if (body.mode === 'publish' || body.mode === 'review') patch.mode = body.mode;
+          if (!(await patchBlogState(supabase, patch))) return res.status(500).json({ ok: false, error: 'Não foi possível guardar. Tente de novo.' });
+          return res.status(200).json({ ok: true, autopilot: await view() });
+        }
+        if (action === 'blog_run_now' && req.method === 'POST') {
+          const run = await runBlogArticle(supabase, { userId: auth.userId || null });
+          return res.status(200).json({ ok: true, run, autopilot: await view() });
+        }
+        return res.status(400).json({ ok: false, error: 'Ação do blog desconhecida.' });
+      } catch (err) {
+        return res.status((err as { status?: number }).status || 500).json({ ok: false, error: (err as Error).message });
+      }
     }
 
     // -----------------------------------------------------------------------

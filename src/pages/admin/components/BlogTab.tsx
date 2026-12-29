@@ -1,4 +1,4 @@
-import { Plus, Edit, Trash2, FileText, Eye, EyeOff } from 'lucide-react';
+import { Plus, Edit, Trash2, Eye, EyeOff } from 'lucide-react';
 import { BlogPost } from '../../../types';
 
 type BlogTabProps = {
@@ -9,9 +9,11 @@ type BlogTabProps = {
   onToggleStatus: (post: BlogPost) => void;
   isBlogActive?: boolean;
   onToggleBlogActive?: () => void;
+  onReload: () => void;
 };
 
-import { AdminRssSettings } from './AdminRssSettings';
+import { BlogAutopilotPanel } from './BlogAutopilotPanel';
+import { BlogCover } from '../../../components/blog/BlogCover';
 
 export function BlogTab({ 
   posts, 
@@ -20,11 +22,12 @@ export function BlogTab({
   onDeletePost, 
   onToggleStatus,
   isBlogActive = true,
-  onToggleBlogActive
+  onToggleBlogActive,
+  onReload
 }: BlogTabProps) {
   return (
     <div>
-      <AdminRssSettings />
+      <BlogAutopilotPanel posts={posts} onChanged={onReload} />
       <div className="flex justify-between items-center mb-6">
         <h2 className="text-2xl font-bold text-gray-900 border-l-4 border-blue-600 pl-4">Blog & Artigos</h2>
         <div className="flex items-center gap-3">
@@ -54,17 +57,7 @@ export function BlogTab({
         {posts.map((post) => (
           <div key={post.id} className="bg-white border border-gray-100 rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition-all group relative">
             <div className="aspect-video w-full relative overflow-hidden bg-gray-100">
-              {post.featured_image_url ? (
-                <img 
-                  src={post.featured_image_url} 
-                  alt={post.title} 
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                />
-              ) : (
-                <div className="w-full h-full flex items-center justify-center text-gray-400">
-                  <FileText size={40} />
-                </div>
-              )}
+              <BlogCover post={post} />
               <div className="absolute top-3 right-3 flex gap-2">
                 <span className={`px-2 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${
                   post.status === 'published' ? 'bg-green-500 text-zinc-900 dark:text-white' : 'bg-gray-500 text-zinc-900 dark:text-white'

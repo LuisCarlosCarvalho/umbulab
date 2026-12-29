@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { BlogPost } from '../types';
 import { ArrowRight } from 'lucide-react';
+import { BlogCover } from './blog/BlogCover';
 
 export function BlogSection() {
   const navigate = useNavigate();
@@ -83,14 +84,7 @@ export function BlogSection() {
             className="group text-left flex flex-col gap-4"
           >
             <div className="overflow-hidden aspect-[16/10] bg-[#002776]/10">
-              {post.featured_image_url ? (
-                <img
-                  src={post.featured_image_url}
-                  alt={post.title}
-                  loading="lazy"
-                  className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
-                />
-              ) : null}
+              <BlogCover post={post} />
             </div>
             <p className="text-[13px] text-[#009C3B] font-semibold">
               {new Date(post.published_at).toLocaleDateString('pt-BR', { day: '2-digit', month: 'long' })}
