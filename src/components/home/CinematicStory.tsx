@@ -60,12 +60,23 @@ declare global {
   }
 }
 
+const STACKED_QUERY = '(max-width: 1279px)';
+
 export function CinematicStory({ heroForm }: { heroForm: React.ReactNode }) {
   const sectionRef = useRef<HTMLElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [mode, setMode] = useState<Mode>('loading');
   const [active, setActive] = useState(0);
+  // Abaixo de 1280 px o texto fica num painel por baixo da cena; a câmara usa o enquadramento próprio.
+  const [stacked, setStacked] = useState(() => window.matchMedia(STACKED_QUERY).matches);
+
+  useEffect(() => {
+    const mq = window.matchMedia(STACKED_QUERY);
+    const onChange = () => setStacked(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
 
   useEffect(() => {
     const section = sectionRef.current;
@@ -120,8 +131,7 @@ export function CinematicStory({ heroForm }: { heroForm: React.ReactNode }) {
       try {
         const { createUmbuScene } = await import('./umbuScene');
         if (disposed) return;
-        const mobile = window.matchMedia('(max-width: 767px)').matches;
-        handle = await createUmbuScene(canvas, { mobile, mascotUrl: '/brand/umbulab-mascote.webp', logoUrl: '/brand/umbulab-logo-dark.png' });
+        handle = await createUmbuScene(canvas, { mobile: stacked, mascotUrl: '/brand/umbulab-mascote.webp', logoUrl: '/brand/umbulab-logo-dark.png' });
         if (disposed) {
           handle.dispose();
           return;
@@ -155,7 +165,7 @@ export function CinematicStory({ heroForm }: { heroForm: React.ReactNode }) {
       handle?.dispose();
       handle = null;
     };
-  }, []);
+  }, [stacked]);
 
   const goTo = (i: number) => (e: React.MouseEvent) => {
     const section = sectionRef.current;
@@ -168,7 +178,8 @@ export function CinematicStory({ heroForm }: { heroForm: React.ReactNode }) {
   };
 
   const navItems = ['A origem', 'A semente', 'A estratégia', 'A construção', 'O crescimento'];
-  const chapterBox = 'w-full max-w-md rounded-t-3xl bg-[#061533] px-6 pb-8 pt-7 shadow-[0_-24px_48px_rgba(6,21,51,0.9)] md:rounded-none md:bg-transparent md:p-0 md:shadow-none';
+  // pb-28 no telemóvel: espaço para o botão flutuante do WhatsApp não tapar texto nem botões
+  const chapterBox = 'w-full rounded-t-3xl xl:max-w-md bg-[#061533] px-6 pb-28 pt-7 shadow-[0_-24px_48px_rgba(6,21,51,0.9)] xl:rounded-none xl:bg-transparent xl:p-0 xl:shadow-none';
 
   return (
     <section ref={sectionRef} data-cinematic-story data-mode={mode} aria-label="Da semente ao site: como trabalhamos" className="relative -mt-16 bg-[#002776] text-white">
@@ -188,7 +199,7 @@ export function CinematicStory({ heroForm }: { heroForm: React.ReactNode }) {
             src="/brand/home-story-poster.webp"
             alt=""
             aria-hidden="true"
-            className="absolute right-0 top-0 h-full w-full object-cover object-[72%_50%] opacity-30 md:w-[62%] md:opacity-55"
+            className="absolute right-0 top-0 h-full w-full object-cover object-[72%_50%] opacity-30 xl:w-[62%] xl:opacity-55"
             style={{ maskImage: 'linear-gradient(to right, transparent, #000 35%)', WebkitMaskImage: 'linear-gradient(to right, transparent, #000 35%)' }}
             loading="eager"
             decoding="async"
@@ -197,12 +208,12 @@ export function CinematicStory({ heroForm }: { heroForm: React.ReactNode }) {
         )}
         <canvas ref={canvasRef} aria-hidden="true" className={`absolute inset-0 h-full w-full transition-opacity duration-700 ${mode === 'live' ? 'opacity-100' : 'opacity-0'}`} />
         {/* Leitura do texto sobre a cena */}
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#061533]/85 via-[#061533]/30 via-40% to-transparent to-60% max-md:bg-none" />
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#061533]/85 via-[#061533]/30 via-40% to-transparent to-60% max-xl:hidden" />
 
       </div>
 
       {/* Índice de capítulos: coluna própria por cima dos capítulos, para ser sempre clicável */}
-      <div className="pointer-events-none absolute inset-y-0 right-4 z-30 hidden md:block">
+      <div className="pointer-events-none absolute inset-y-0 right-4 z-30 hidden xl:block">
           {/* Índice de capítulos: permite saltar a história sem a percorrer */}
           <nav aria-label="Capítulos da história" className="pointer-events-auto sticky top-[calc(50svh-5rem)] flex flex-col gap-3">
             {navItems.map((label, i) => (
@@ -223,32 +234,32 @@ export function CinematicStory({ heroForm }: { heroForm: React.ReactNode }) {
       {/* Capítulos em fluxo normal (indexáveis), por cima do palco */}
       <div className="pointer-events-none relative z-10 -mt-[100svh]">
         {/* 0 — Abertura: a mensagem e o formulário de sempre */}
-        <div id="topo-historia" className="pointer-events-auto flex min-h-[100svh] flex-col justify-between gap-10 pt-28 md:px-7 md:pb-8 md:pt-32">
-          <div className="grid grid-cols-2 gap-6 px-5 text-[13px] text-white/90 md:grid-cols-4 md:px-0">
+        <div id="topo-historia" className="pointer-events-auto flex min-h-[100svh] flex-col justify-between gap-10 pt-28 xl:px-7 xl:pb-8 xl:pt-32">
+          <div className="grid grid-cols-2 gap-6 px-5 text-[13px] text-white/90 xl:grid-cols-4 xl:px-0">
             <p>
               Agência digital
               <br />
               de crescimento
             </p>
             <p>Brasil ↔ Portugal</p>
-            <p className="hidden md:block">
+            <p className="hidden xl:block">
               Sites · SEO
               <br />
               Tráfego · Branding
             </p>
-            <p className="hidden text-right md:block">
+            <p className="hidden text-right xl:block">
               (Disponível para
               <br />
               novos projetos)
             </p>
           </div>
-          <div className="flex flex-col gap-7 rounded-t-3xl bg-[#061533] px-5 pb-8 pt-7 shadow-[0_-24px_48px_rgba(6,21,51,0.9)] md:gap-9 md:rounded-none md:bg-transparent md:p-0 md:shadow-none">
-            <h1 className="font-display !font-normal !text-white text-[clamp(2.9rem,7.2vw,7.4rem)] leading-[0.9] tracking-[-0.03em] md:max-w-[50%]">
+          <div className="flex flex-col gap-7 rounded-t-3xl bg-[#061533] px-5 pb-8 pt-7 shadow-[0_-24px_48px_rgba(6,21,51,0.9)] xl:gap-9 xl:rounded-none xl:bg-transparent xl:p-0 xl:shadow-none">
+            <h1 className="font-display !font-normal !text-white text-[clamp(2.9rem,7.2vw,7.4rem)] leading-[0.9] tracking-[-0.03em] xl:max-w-[50%]">
               Crescimento digital,
               <br />
               <em className="text-[#FFDF00]">com raízes.</em>
             </h1>
-            <div className="grid grid-cols-1 items-end gap-6 border-t border-white/30 pt-5 md:max-w-[52%] xl:grid-cols-2 xl:gap-8">
+            <div className="grid grid-cols-1 items-end gap-6 border-t border-white/30 pt-5 xl:max-w-[52%] xl:grid-cols-2 xl:gap-8">
               <p className="max-w-xl text-lg leading-relaxed text-white/90 sm:text-xl">
                 Sites, SEO e campanhas para empresas que querem clientes, não só visitas. Design, tecnologia e estratégia a trabalhar juntos para fazer o seu negócio crescer.
               </p>
@@ -262,7 +273,7 @@ export function CinematicStory({ heroForm }: { heroForm: React.ReactNode }) {
 
         {/* 1–3 — A história */}
         {chapters.map((c) => (
-          <div key={c.id} id={c.id} className="flex min-h-[100svh] items-end md:items-center md:px-10 lg:px-16">
+          <div key={c.id} id={c.id} className="flex min-h-[100svh] items-end xl:items-center xl:px-16">
             <div className={`pointer-events-auto ${chapterBox}`}>
               <p className="mb-4 text-[13px] tracking-wide text-[#FFDF00]">{c.label}</p>
               <h2 className="font-display !font-normal !text-white text-[clamp(2.1rem,4.2vw,3.9rem)] leading-[1.02] tracking-[-0.015em]">{c.title}</h2>
@@ -272,7 +283,7 @@ export function CinematicStory({ heroForm }: { heroForm: React.ReactNode }) {
         ))}
 
         {/* 4 — Resultado e CTA */}
-        <div id="historia-resultado" className="flex min-h-[100svh] items-end md:items-center md:px-10 lg:px-16">
+        <div id="historia-resultado" className="flex min-h-[100svh] items-end xl:items-center xl:px-16">
           <div className={`pointer-events-auto ${chapterBox}`}>
             <p className="mb-4 text-[13px] tracking-wide text-[#FFDF00]">(04) O crescimento</p>
             <h2 className="font-display !font-normal !text-white text-[clamp(2.1rem,4.2vw,3.9rem)] leading-[1.02] tracking-[-0.015em]">

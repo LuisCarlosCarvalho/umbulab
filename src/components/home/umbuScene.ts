@@ -113,6 +113,16 @@ function organic(x: number, y: number, z: number) {
 }
 
 /* ------------------------------------------------------------------ texturas do umbu */
+/** Repete o desenho uma largura para cada lado: o que sai por uma margem entra pela outra, sem emenda. */
+function wrapX(ctx: CanvasRenderingContext2D, w: number, draw: () => void) {
+  for (const dx of [-w, 0, w]) {
+    ctx.save();
+    ctx.translate(dx, 0);
+    draw();
+    ctx.restore();
+  }
+}
+
 /** Pele do umbu (mapa equirretangular): verde-amarelado, veios em rede mais escuros, pintas claras e manchas. */
 function skinTextures(seed: number) {
   const W = 2048;
@@ -162,16 +172,20 @@ function skinTextures(seed: number) {
     g.addColorStop(1, '#86ab33');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, W, H);
-    for (const [x, y, rad, t] of blotch) {
-      const rg = ctx.createRadialGradient(x, y, 0, x, y, rad);
+    for (const [bx, y, rad, t] of blotch) {
       const c = t > 0.6 ? `rgba(196,214,92,${0.1 + t * 0.14})` : `rgba(62,104,26,${0.1 + t * 0.16})`;
-      rg.addColorStop(0, c);
-      rg.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = rg;
-      ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+      // cada mancha repete-se do outro lado só quando toca a margem (mesma ordem de sobreposição nos dois lados)
+      for (const x of [bx, bx - W, bx + W]) {
+        if (x + rad < 0 || x - rad > W) continue;
+        const rg = ctx.createRadialGradient(x, y, 0, x, y, rad);
+        rg.addColorStop(0, c);
+        rg.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = rg;
+        ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+      }
     }
-    drawVeins(ctx, (a) => `rgba(64,104,30,${a})`, 1);
-    drawVeins(ctx, (a) => `rgba(214,230,140,${a * 0.35})`, 0.4);
+    wrapX(ctx, W, () => drawVeins(ctx, (a) => `rgba(64,104,30,${a})`, 1));
+    wrapX(ctx, W, () => drawVeins(ctx, (a) => `rgba(214,230,140,${a * 0.35})`, 0.4));
     for (const [x, y, rad, t] of speck) {
       ctx.fillStyle = `rgba(226,236,170,${0.22 + t * 0.35})`;
       ctx.beginPath();
@@ -205,7 +219,7 @@ function skinTextures(seed: number) {
       ctx.fillRect(0, 0, 1024, 512);
       ctx.save();
       ctx.scale(0.5, 0.5);
-      drawVeins(ctx, (a) => `rgba(40,40,40,${a + 0.2})`, 1.4);
+      wrapX(ctx, W, () => drawVeins(ctx, (a) => `rgba(40,40,40,${a + 0.2})`, 1.4));
       for (const [x, y, rad] of speck) {
         ctx.fillStyle = 'rgba(200,200,200,0.7)';
         ctx.beginPath();
@@ -225,19 +239,24 @@ function skinTextures(seed: number) {
       ctx.fillRect(0, 0, 512, 256);
       const r2 = rng(seed + 3);
       for (let i = 0; i < 260; i++) {
-        const x = r2() * 512;
+        const rx = r2() * 512;
         const y = r2() * 256;
         const rad = 6 + r2() * 30;
-        const g = ctx.createRadialGradient(x, y, 0, x, y, rad);
         const v = r2() > 0.5 ? 160 : 90;
-        g.addColorStop(0, `rgba(${v},${v},${v},0.5)`);
-        g.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = g;
-        ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+        for (const x of [rx, rx - 512, rx + 512]) {
+          if (x + rad < 0 || x - rad > 512) continue;
+          const g = ctx.createRadialGradient(x, y, 0, x, y, rad);
+          g.addColorStop(0, `rgba(${v},${v},${v},0.5)`);
+          g.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = g;
+          ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+        }
       }
     },
     false,
   );
+  // sem isto, a filtragem e o relevo voltam a marcar a junção da textura
+  map.wrapS = bump.wrapS = rough.wrapS = RepeatWrapping;
   return { map, bump, rough };
 }
 
@@ -652,6 +671,16 @@ function umbuGeometry(segW: number, segH: number, seed: number) {
     pos.setXYZ(i, v.x, v.y, v.z);
   }
   geo.computeVertexNormals();
+  // a primeira e a última coluna são o mesmo sítio do fruto: partilham a normal para a luz não marcar a junção
+  const nor = geo.attributes.normal as BufferAttribute;
+  const n2 = new Vector3();
+  for (let row = 0; row <= segH; row++) {
+    const a = row * (segW + 1);
+    const b = a + segW;
+    v.fromBufferAttribute(nor, a).add(n2.fromBufferAttribute(nor, b)).normalize();
+    nor.setXYZ(a, v.x, v.y, v.z);
+    nor.setXYZ(b, v.x, v.y, v.z);
+  }
   return geo;
 }
 
@@ -714,7 +743,7 @@ function leafGeometry() {
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
     const y = pos.getY(i);
-    pos.setZ(i, -x * x * 0.22 + Math.abs(y) * 0.12);
+    pos.setZ(i, x * (0.85 - x) * 0.35 + Math.abs(y) * 0.12); // arco: as pontas pousam no chão
     uv.setXY(i, x / 0.85, y / 0.36 + 0.5);
   }
   g.computeVertexNormals();
@@ -853,7 +882,7 @@ export async function createUmbuScene(canvas: HTMLCanvasElement, opts: UmbuScene
   });
   // pedúnculo e cicatriz na base
   const stem = new Mesh(track(new CylinderGeometry(0.014, 0.03, 0.1, 10)), track(new MeshStandardMaterial({ color: '#4a3a22', roughness: 0.9 })));
-  stem.position.set(0.01, 0.92, 0);
+  stem.position.set(0.01, 0.865, 0);
   stem.rotation.z = 0.25;
   halfGroups[0].add(stem);
   const scar = new Mesh(track(new CircleGeometry(0.06, 24)), track(new MeshStandardMaterial({ color: '#7a6a3a', roughness: 0.9 })));
@@ -880,8 +909,8 @@ export async function createUmbuScene(canvas: HTMLCanvasElement, opts: UmbuScene
   const leafGeo = track(leafGeometry());
   const leaves = new Group();
   [
-    [1.05, 0.02, -0.15, -0.7, 0.75],
-    [1.25, 0.03, -0.45, -0.25, 0.6],
+    [1.05, 0.05, -0.15, -0.7, 0.75],
+    [1.25, 0.05, -0.45, -0.25, 0.6],
   ].forEach(([x, y, z, ry, s]) => {
     const l = new Mesh(leafGeo, leafMat);
     l.rotation.set(-Math.PI / 2 + 0.08, 0, ry);
@@ -1010,7 +1039,7 @@ export async function createUmbuScene(canvas: HTMLCanvasElement, opts: UmbuScene
     const a = (i - 2) * (mobile ? 0.5 : 0.52);
     const to = mobile
       ? new Vector3(Math.sin(a) * 3.2, NET_Y + 0.95 - Math.abs(i - 2) * 0.25 + (i % 2) * 0.9, -Math.cos(a) * 3.2 + 3.2)
-      : new Vector3(C.x + 0.9 + Math.sin(a) * 2.6, NET_Y + (i % 2 ? 0.75 : -0.45), C.z - Math.cos(a) * 2.6 + 2.0 - Math.abs(i - 2) * 0.3);
+      : new Vector3(C.x + 1.25 + Math.sin(a) * 2.2, NET_Y + (i % 2 ? 0.75 : -0.45), C.z - Math.cos(a) * 2.6 + 2.0 - Math.abs(i - 2) * 0.3);
     const from = tips[(i * 7) % tips.length].clone();
     scene.add(m);
     return { m, mat, to, from, a };
@@ -1149,8 +1178,10 @@ export async function createUmbuScene(canvas: HTMLCanvasElement, opts: UmbuScene
   const render = (pRaw: number) => {
     const p = Math.max(0, Math.min(1, pRaw));
     const cam = camAt(p);
-    camera.position.set(cam.x - DX, cam.y - DY, cam.z);
-    camera.lookAt(cam.tx - DX, cam.ty - DY, cam.tz);
+    // no fim, um pouco mais de folga para o mascote não encostar ao texto
+    const dx = mobile ? DX : DX + 0.35 * smoothstep(range(p, 0.86, 1));
+    camera.position.set(cam.x - dx, cam.y - DY, cam.z);
+    camera.lookAt(cam.tx - dx, cam.ty - DY, cam.tz);
 
     bgAt(p, bg);
     fog.color.copy(bg);

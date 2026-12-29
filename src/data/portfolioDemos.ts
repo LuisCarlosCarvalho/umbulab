@@ -8,6 +8,7 @@ export type PortfolioCategory =
   | 'Designer de logo'
   | 'Blog'
   | 'Branding'
+  | 'Designer Grafico'
   | 'EmailMarketing'
   | 'landing page'
   | 'Paginas Convite';
@@ -18,6 +19,7 @@ export const PORTFOLIO_CATEGORY_LABELS: Record<string, string> = {
   'Designer de logo': 'Design de Logotipos',
   Blog: 'Blog',
   Branding: 'Branding',
+  'Designer Grafico': 'Design Gráfico',
   EmailMarketing: 'E-mail Marketing',
   'landing page': 'Landing Pages',
   'Paginas Convite': 'Convites Digitais',
