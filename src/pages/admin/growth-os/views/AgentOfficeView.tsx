@@ -9,8 +9,10 @@ import { ChatPanel } from '../office/ChatPanel';
 import { Field } from '../office/Field';
 import { KnowledgePanel } from '../office/KnowledgePanel';
 import { MiniMarkdown } from '../office/MiniMarkdown';
+import { SpendGate } from '../office/SpendGate';
+import { TeamPanel } from '../office/TeamPanel';
 import { ROOM_META, ROOM_ORDER } from '../office/agentsMeta';
-import { money, useOffice, when, type OfficeConfig, type OfficeMode, type OfficeOrder, type OfficeRoutine, type OfficeState } from '../office/officeApi';
+import { approveLabel, money, useOffice, when, type OfficeConfig, type OfficeMode, type OfficeOrder, type OfficeRoutine, type OfficeSpecialist, type OfficeState } from '../office/officeApi';
 import type { OfficeScene } from '../office/officeScene';
 import { btn, ghost, input, primary, STATUS_DOT, STATUS_TEXT } from '../office/officeUi';
 import { useMic } from '../office/useMic';
@@ -31,7 +33,7 @@ export default function AgentOfficeView({ onClose }: { onClose: () => void }) {
   const [teach, setTeach] = useState<string | null>(null);
   const [agentKey, setAgentKey] = useState<string | null>(null);
   const [orderId, setOrderId] = useState<string | null>(null);
-  const [composer, setComposer] = useState<{ target: string | null } | null>(null);
+  const [composer, setComposer] = useState<{ target: string | null; specialist?: OfficeSpecialist } | null>(null);
   const [flat, setFlat] = useState(() => window.innerWidth < 768 || !hasWebGL());
   const [sceneReady, setSceneReady] = useState(false);
   const host = useRef<HTMLDivElement>(null);
@@ -200,17 +202,8 @@ export default function AgentOfficeView({ onClose }: { onClose: () => void }) {
               <button type="button" aria-label="Fechar painel" onClick={() => { setPanel(null); setAgentKey(null); scene.current?.focus(null); }} className="absolute right-3 top-3 z-10 rounded-lg p-2 text-slate-400 hover:bg-white/10 hover:text-white"><X size={18} /></button>
               {panel === 'chat' && <ChatPanel office={office} call={call} agent={chatWith} onAgent={setChatWith} onOrder={openOrder} onKnowledge={() => openTeach(chatWith)} interview={interview} />}
               {panel === 'knowledge' && <KnowledgePanel key={teach || ''} call={call} agent={teach} />}
-              {agent && <AgentPanel agent={agent} orders={office.orders} onOrder={openOrder} onChat={() => openChat(agent.key)} onTeach={() => openTeach(agent.key)} onAsk={() => setComposer({ target: agent.key })} />}
-              {panel === 'team' && (
-                <div className="space-y-3"><Title title="Equipe" sub="Dez agentes. O Diretor recebe o pedido e chama quem for preciso." />
-                  {office.agents.map((a) => { const Icon = ROOM_META[a.key].icon; return (
-                    <button key={a.key} type="button" onClick={() => pick(a.key)} className="flex w-full items-center gap-3 rounded-2xl bg-white/[0.05] p-3 text-left ring-1 ring-white/10 hover:bg-white/10">
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full ring-2" style={{ color: ROOM_META[a.key].color, '--tw-ring-color': ROOM_META[a.key].color } as React.CSSProperties}><Icon size={18} /></span>
-                      <span className="min-w-0 flex-1"><span className="block text-sm font-bold text-white">{a.name}</span><span className="block truncate text-xs text-slate-400">{a.doing || a.does}</span></span>
-                      <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${STATUS_DOT[a.status]}`} title={STATUS_TEXT[a.status]} />
-                    </button>); })}
-                </div>
-              )}
+              {agent && <AgentPanel agent={agent} orders={office.orders} onOrder={openOrder} onChat={() => openChat(agent.key)} onTeach={() => openTeach(agent.key)} onAsk={() => setComposer({ target: agent.key })} team={<TeamPanel key={agent.key} agents={office.agents} call={call} only={agent.key} onAsk={(s) => setComposer({ target: null, specialist: s })} />} />}
+              {panel === 'team' && <TeamPanel agents={office.agents} call={call} onAgent={pick} onAsk={(x) => setComposer({ target: null, specialist: x })} />}
               {panel === 'orders' && <OrdersPanel orders={office.orders} onOrder={openOrder} />}
               {panel === 'inbox' && <div className="space-y-3"><Title title="Caixa" sub="O que só anda com a sua decisão." /><OrderList orders={waiting} onOrder={openOrder} empty="Nada à sua espera." /></div>}
               {panel === 'routines' && <RoutinesPanel office={office} call={call} />}
@@ -222,7 +215,7 @@ export default function AgentOfficeView({ onClose }: { onClose: () => void }) {
           {orderId && <OrderDrawer key={orderId} id={orderId} summary={office?.orders.find((o) => o.id === orderId)} call={call} onClose={() => setOrderId(null)} />}
         </div>
       </div>
-      {composer && <Composer target={composer.target} call={call} onClose={() => setComposer(null)} onCreated={(id) => { setComposer(null); setPanel(null); setAgentKey(null); openOrder(id); }} />}
+      {composer && <Composer target={composer.target} specialist={composer.specialist} call={call} onClose={() => setComposer(null)} onCreated={(id) => { setComposer(null); setPanel(null); setAgentKey(null); openOrder(id); }} />}
     </div>,
     document.body
   );
@@ -305,7 +298,7 @@ function FlatPlan({ office, onPick, start }: { office: OfficeState | null; onPic
   );
 }
 
-function AgentPanel({ agent, orders, onOrder, onAsk, onChat, onTeach }: { onChat: () => void; onTeach: () => void; agent: OfficeState['agents'][number]; orders: OfficeOrder[]; onOrder: (id: string) => void; onAsk: () => void }) {
+function AgentPanel({ agent, orders, onOrder, onAsk, onChat, onTeach, team }: { team: React.ReactNode; onChat: () => void; onTeach: () => void; agent: OfficeState['agents'][number]; orders: OfficeOrder[]; onOrder: (id: string) => void; onAsk: () => void }) {
   const m = ROOM_META[agent.key];
   const mine = orders.filter((o) => o.steps.some((s) => s.agent === agent.key && s.status !== 'waiting'));
   return (
@@ -317,6 +310,7 @@ function AgentPanel({ agent, orders, onOrder, onAsk, onChat, onTeach }: { onChat
         {agent.key !== 'quality_auditor' && <button type="button" onClick={onChat} className={`${primary} w-full`}><MessageSquare size={16} /> Conversar</button>}
         <div className="flex gap-2">{agent.key !== 'quality_auditor' && <button type="button" onClick={onAsk} className={`${ghost} flex-1`}><Send size={15} /> Novo pedido</button>}<button type="button" onClick={onTeach} className={`${ghost} flex-1`}><Brain size={15} /> Ensinar</button></div>
       </div>
+      <div className="space-y-2"><h4 className="text-xs font-bold uppercase tracking-wide !text-slate-400">Especialistas</h4>{team}</div>
       <div className="space-y-2"><h4 className="text-xs font-bold uppercase tracking-wide !text-slate-400">Trabalhos recentes</h4><OrderList orders={mine} onOrder={onOrder} empty="Ainda sem entregas." /></div>
     </div>
   );
@@ -362,14 +356,14 @@ function DirectorBar({ call, paused, onCreated }: { call: Call; paused: boolean;
 function ModePicker({ mode, onChange }: { mode: OfficeMode; onChange: (m: OfficeMode) => void }) {
   return (
     <div className="grid gap-2" role="radiogroup" aria-label="Aprovação">
-      {([['each_step', 'Aprovo cada etapa', 'A equipe para e mostra cada entrega.'], ['final_only', 'Aprovo só no fim', 'A equipe trabalha sozinha e você decide no final.'], ['auto', 'Automático', 'A equipe conclui sozinha e só para se tiver uma pergunta. Nada é publicado nem enviado.']] as const).map(([k, t, d]) => (
+      {([['each_step', 'Aprovo cada etapa', 'A equipe para e mostra cada entrega.'], ['final_only', 'Aprovo só no fim', 'A equipe trabalha sozinha e você decide no final.'], ['auto', 'Automático', 'Pesquisas e análises terminam sozinhas. Textos, artes e campanhas esperam a sua revisão.']] as const).map(([k, t, d]) => (
         <button key={k} type="button" role="radio" aria-checked={mode === k} onClick={() => onChange(k)} className={`rounded-xl p-3 text-left ring-1 ${mode === k ? 'bg-umbu-neon/15 ring-umbu-neon' : 'bg-white/[0.04] ring-white/10 hover:bg-white/10'}`}><span className="block text-sm font-bold text-white">{t}</span><span className="block text-xs font-normal text-slate-400">{d}</span></button>
       ))}
     </div>
   );
 }
 
-function Composer({ target, call, onClose, onCreated }: { target: string | null; call: Call; onClose: () => void; onCreated: (id: string) => void }) {
+function Composer({ target, specialist, call, onClose, onCreated }: { target: string | null; specialist?: OfficeSpecialist; call: Call; onClose: () => void; onCreated: (id: string) => void }) {
   const t = target === 'ops_director' ? null : target;
   const [f, setF] = useState({ what: '', client: '', url: '', refs: '' });
   const [mode, setMode] = useState<OfficeMode>('each_step');
@@ -378,13 +372,13 @@ function Composer({ target, call, onClose, onCreated }: { target: string | null;
   const send = async () => {
     setBusy(true);
     const text = [f.what.trim(), f.client.trim() && `Cliente ou negócio: ${f.client.trim()}`, f.url.trim() && `Site: ${/^https?:/i.test(f.url.trim()) ? f.url.trim() : `https://${f.url.trim()}`}`, f.refs.trim() && `Referências e concorrentes: ${f.refs.trim()}`].filter(Boolean).join('\n');
-    try { onCreated((await call<{ order: OfficeOrder; office: OfficeState }>('office_create', { text, mode, target: t })).order.id); } catch (e) { fail(e); setBusy(false); }
+    try { onCreated((await call<{ order: OfficeOrder; office: OfficeState }>('office_create', { text, mode, target: t, specialist: specialist?.key })).order.id); } catch (e) { fail(e); setBusy(false); }
   };
   return (
     <div className="absolute inset-0 z-40 flex items-end justify-center bg-black/60 p-0 sm:items-center sm:p-6" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <form aria-label="Novo pedido" onSubmit={(e) => { e.preventDefault(); void send(); }} className="max-h-full w-full max-w-xl space-y-4 overflow-y-auto rounded-t-3xl bg-[#0b1730] p-6 ring-1 ring-white/15 sm:rounded-3xl">
-        <div className="flex items-start justify-between"><Title title={t ? `Pedido para ${ROOM_META[t].short}` : 'Novo pedido'} sub={t ? 'Vai direto para este agente, sem passar pelo Diretor.' : 'O Diretor monta o plano e chama os agentes certos.'} /><button type="button" aria-label="Fechar" onClick={onClose} className="rounded-lg p-2 text-slate-400 hover:bg-white/10"><X size={18} /></button></div>
-        <Field label="O que precisa?" tip="Diga o resultado que quer receber, para quem é e onde vai usar. Quanto mais concreto, melhor a entrega."><textarea autoFocus required minLength={3} maxLength={4000} rows={4} value={f.what} onChange={set('what')} className={input} placeholder={ROOM_META[t || 'ops_director'].example} /></Field>
+        <div className="flex items-start justify-between"><Title title={specialist ? 'Pedido ao especialista' : t ? `Pedido para ${ROOM_META[t].short}` : 'Novo pedido'} sub={specialist ? `${specialist.name}. ${specialist.delivers}` : t ? 'Vai direto para este agente, sem passar pelo Diretor.' : 'O Diretor monta o plano e chama os agentes certos.'} /><button type="button" aria-label="Fechar" onClick={onClose} className="rounded-lg p-2 text-slate-400 hover:bg-white/10"><X size={18} /></button></div>
+        <Field label="O que precisa?" tip="Diga o resultado que quer receber, para quem é e onde vai usar. Quanto mais concreto, melhor a entrega."><textarea autoFocus required minLength={3} maxLength={4000} rows={4} value={f.what} onChange={set('what')} className={input} placeholder={specialist ? specialist.input : ROOM_META[t || 'ops_director'].example} /></Field>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Cliente ou negócio (opcional)" tip="Nome, ramo e cidade do cliente. Deixe vazio se o pedido é para a própria UmbuLab."><input maxLength={300} value={f.client} onChange={set('client')} className={input} placeholder="Clínica Sorriso, São Paulo" /></Field>
           <Field label="Site (opcional)" tip="Endereço do site do cliente. O agente de Mercado abre o site e usa os dados reais."><input maxLength={300} value={f.url} onChange={set('url')} className={input} placeholder="https://" /></Field>
@@ -447,18 +441,20 @@ function OrderDrawer({ id, summary, call, onClose }: { id: string; summary?: Off
                 <section key={s.n} ref={s.status === 'review' ? reviewRef : undefined} className={`rounded-2xl ring-1 ${s.status === 'review' ? 'ring-amber-400/60' : 'ring-white/10'} bg-white/[0.04]`}>
                   <button type="button" aria-expanded={isOpen} disabled={!s.output && !s.error} onClick={() => setOpen(isOpen ? 0 : s.n)} className="flex w-full items-center gap-3 p-3 text-left">
                     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full ring-2" style={{ color: m.color, '--tw-ring-color': m.color } as React.CSSProperties}>{s.status === 'working' ? <Loader2 size={16} className="animate-spin" /> : <m.icon size={16} />}</span>
-                    <span className="min-w-0 flex-1"><span className="block text-sm font-bold text-white">{s.title}</span><span className="block text-xs text-slate-400">{m.short} · {STEP_TEXT[s.status]}{s.version > 1 ? ` · versão ${s.version}` : ''}</span></span>
+                    <span className="min-w-0 flex-1"><span className="block text-sm font-bold text-white">{s.title}</span><span className="block text-xs text-slate-400">{s.specialist || m.short} · {STEP_TEXT[s.status]}{s.version > 1 ? ` · versão ${s.version}` : ''}</span></span>
                   </button>
                   {isOpen && (s.output || s.error) && (
                     <div className="space-y-3 border-t border-white/10 p-4">
                       {s.error && <p className="flex gap-2 rounded-xl bg-amber-400/15 p-3 text-sm text-amber-200"><AlertTriangle size={16} className="mt-0.5 shrink-0" /> {s.error}</p>}
                       {s.needs.length > 0 && !(question && s.n === 1) && <div className="rounded-xl bg-amber-400/10 p-3 text-sm text-amber-100"><p className="font-bold">Para você confirmar</p><ul className="mt-1 list-disc space-y-1 pl-5">{s.needs.map((x, i) => <li key={i}>{x}</li>)}</ul></div>}
+                      {s.handoff && <div className="rounded-xl bg-sky-400/10 p-3 text-sm text-sky-100"><p className="font-bold">Passagem ao próximo</p><p className="mt-1">{s.handoff}</p></div>}
                       {s.output && <><MiniMarkdown text={s.output} /><button type="button" onClick={() => { navigator.clipboard.writeText(s.output || '').then(() => showToast('Texto copiado.', 'success'), () => showToast('Não foi possível copiar.', 'error')); }} className="flex items-center gap-1.5 text-xs font-bold text-slate-400 hover:text-white"><Copy size={13} /> Copiar texto</button></>}
                     </div>
                   )}
                 </section>
               );
             })}
+            <SpendGate order={order} call={call} onChanged={setOrder} />
             {order.next_try_at && <p className="text-xs text-amber-200">Uma tentativa falhou. A equipe tenta de novo às {new Date(order.next_try_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}.</p>}
           </div>
           <div className="space-y-3 border-t border-white/10 bg-[#0b1730] p-4">
@@ -468,7 +464,7 @@ function OrderDrawer({ id, summary, call, onClose }: { id: string; summary?: Off
                   <textarea rows={2} maxLength={3000} value={feedback} onChange={(e) => setFeedback(e.target.value)} className={input} /></Field>
                 <div className="flex gap-2">
                   <button type="button" disabled={busy || feedback.trim().length < 3} onClick={() => void decide('changes')} className={`${question ? primary : ghost} flex-1`}>{question ? 'Responder' : 'Pedir ajuste'}</button>
-                  {!question && <button type="button" disabled={busy} onClick={() => void decide('approve')} className={`${primary} flex-1`}>{busy ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />} {order.learn ? 'Guardar' : 'Aprovar'}</button>}
+                  {!question && <button type="button" disabled={busy} onClick={() => void decide('approve')} className={`${primary} flex-1`}>{busy ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />} {approveLabel(order)}</button>}
                 </div>
               </>
             )}

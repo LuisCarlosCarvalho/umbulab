@@ -14,9 +14,10 @@ import crypto from 'node:crypto';
 import {
   BRIEF_FIELDS, KNOWLEDGE_KEY, OFFICE_AGENTS, OFFICE_CONFIG_KEY, OFFICE_KIND, OFFICE_ORDER_CAP_CENTS, PAIR_MAX_ATTEMPTS, PAIR_TTL_MS, STEP_LOCK_MS, STEP_MAX_ATTEMPTS,
   WORKER_KEY, WORKER_ONLINE_MS, WORKER_STATUS_KEY, applyLearn, dueRoutines, isClaimable, isOfficeAgent, localClock, newMeta, newPairCode, newWorkerToken,
-  nextStep, normalizeConfig, normalizeKnowledge, parseMention, normalizePairCode, orderStatus, parsePlan, parseStep, planSpec, planText, requestChanges, sameHash, sha256, stepSpec,
-  type ChatTurn, type OfficeAgentKey, type OfficeConfig, type OfficeKnowledge, type OfficeLearn, type OfficeMeta, type OfficeStep, type StepSpec,
+  nextStep, normalizeConfig, normalizeKnowledge, parseMention, normalizePairCode, orderStatus, parsePlan, parseStep, planSpec, planText, requestChanges, sameHash, sha256, specialistOf, stepSpec, gatesOf, isDirect,
+  type ChatTurn, type GateRecord, type OfficeAgentKey, type OfficeConfig, type OfficeKnowledge, type OfficeLearn, type OfficeMeta, type OfficeStep, type StepSpec,
 } from './agentOffice.js';
+import { SPECIALISTS } from './specialists.js';
 import { collectTechnicalDiagnosticEvidence } from './technicalDiagnosticCollector.js';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -91,10 +92,11 @@ async function saveOrder(db: Db, m: Mission, patch: Record<string, unknown> = {}
   return (data as Mission) || null;
 }
 
-async function createOrder(deps: OfficeDeps, cfg: OfficeConfig, input: { text: unknown; mode?: unknown; target?: unknown; source: OfficeMeta['source']; userId?: string | null; dedupe?: string; routine_id?: string; title?: string }): Promise<Mission> {
+async function createOrder(deps: OfficeDeps, cfg: OfficeConfig, input: { text: unknown; mode?: unknown; target?: unknown; specialist?: unknown; source: OfficeMeta['source']; userId?: string | null; dedupe?: string; routine_id?: string; title?: string }): Promise<Mission> {
   const said = parseMention(str(input.text, 16_000));
   const order = said.text;
   const target = said.agent ?? input.target;
+  const specialist = said.specialist ?? (said.agent ? null : input.specialist);
   if (order.length < 3) throw fail(400, 'Escreva o que precisa da equipa.');
   if ((await controls(deps.supabase)).paused) throw fail(423, 'A IA está em pausa geral (botão de emergência). Nenhum pedido foi criado.');
   let currency = 'EUR';
@@ -111,7 +113,7 @@ async function createOrder(deps: OfficeDeps, cfg: OfficeConfig, input: { text: u
       code, title: (input.title || order.replace(/\s+/g, ' ')).slice(0, 90), objective: order, status: 'queued', mission_type: 'custom_request',
       assigned_agents: ['ops_director'], budget_cap_cents: OFFICE_ORDER_CAP_CENTS, currency_code: currency, created_by: input.userId || null,
       started_at: now.toISOString(), updated_at: now.toISOString(),
-      metadata: newMeta({ text: order, mode: input.mode, source: input.source, target, language: cfg.language, routine_id: input.routine_id }),
+      metadata: newMeta({ text: order, mode: input.mode, source: input.source, target, specialist, language: cfg.language, routine_id: input.routine_id }),
     })
     .select(COLS)
     .single();
@@ -210,7 +212,7 @@ async function syncApproval(db: Db, m: Mission, state: 'pending' | 'approved' | 
     const last = m.metadata.steps[m.metadata.steps.length - 1];
     const { error } = await db.from('ai_approvals').insert({
       entity_type: 'mission', entity_id: m.id, requested_by_agent: last.agent, action_summary: `Entrega pronta: ${m.title}`.slice(0, 300),
-      proposed_payload: { kind: OFFICE_KIND, mission_code: m.code, summary: last.summary }, risk_level: 'low', status: 'pending',
+      proposed_payload: { kind: OFFICE_KIND, mission_code: m.code, summary: last.summary, gates: gatesOf(m.metadata.steps) }, risk_level: 'low', status: 'pending',
     });
     if (error) console.warn('[planta] aprovação não registada:', error.message);
     return;
@@ -300,7 +302,7 @@ export async function advanceOffice(deps: OfficeDeps, startMs = Date.now()): Pro
     const before = await spentCents(db, [m.id]);
     const facts = cur.n === 1 ? [] : await gatherFacts(deps, cur, meta);
     const know = await readKnowledge(db);
-    const chat = cur.n === 1 || meta.target_agent ? await chatHistory(db, m, know) : [];
+    const chat = cur.n === 1 || isDirect(meta) ? await chatHistory(db, m, know) : [];
     const spec = cur.n === 1 ? planSpec(m.objective, meta, cfg, today, know, chat) : stepSpec(cur, m.objective, meta, cfg, facts, today, know, chat);
     const r = await deps.runStep({
       mission_id: m.id, order: cur.n, spec, currency: m.currency_code, cap_cents: m.budget_cap_cents,
@@ -319,11 +321,12 @@ export async function advanceOffice(deps: OfficeDeps, startMs = Date.now()): Pro
       cur.summary = plan.reply.slice(0, 400);
       cur.needs = plan.kind === 'question' ? [plan.reply.slice(0, 1200)] : [];
       // Guardar algo novo muda o trabalho daqui em diante: pede sempre um sim. Numa conversa direta não há plano a aprovar.
-      holds = plan.kind === 'question' || plan.kind === 'learn' || (plan.kind === 'plan' && holds && !meta.target_agent);
+      holds = plan.kind === 'question' || plan.kind === 'learn' || (plan.kind === 'plan' && holds && !isDirect(meta));
     } else {
       const d = parseStep(r.parsed);
-      Object.assign(cur, { output: d.output, summary: d.summary, needs: d.needs });
-      if (cur.n === meta.steps.length) holds = meta.mode !== 'auto'; // em automático, conclui; nada é publicado nem enviado
+      Object.assign(cur, { output: d.output, summary: d.summary, needs: d.needs, handoff: d.handoff });
+      // Em automático, só conclui sozinho o trabalho interno: peças e gastos esperam sempre por uma pessoa (L1 e L2).
+      if (cur.n === meta.steps.length) holds = meta.mode !== 'auto' || gatesOf(meta.steps).length > 0;
     }
     Object.assign(cur, { status: holds ? 'review' : 'done', version: cur.version + 1, attempts: 0, feedback: null, finished_at: new Date().toISOString() });
     meta.lock_until = null;
@@ -342,6 +345,23 @@ export async function advanceOffice(deps: OfficeDeps, startMs = Date.now()): Pro
     await saveOrder(db, m, { spent_amount_cents: await spentCents(db, [m.id]).catch(() => m.spent_amount_cents), error_message: e.message.slice(0, 400) });
     return { did: 'failed', order_id: m.id, agent: cur.agent, message: e.message };
   }
+}
+
+/** L2: só o administrador, no painel, com o parecer de Finanças feito. Fica o registo; nenhum anúncio é ligado por aqui. */
+async function decideSpend(db: Db, body: Record<string, unknown>, userId: string | null): Promise<Mission> {
+  const m = await getOrder(db, body.id);
+  const meta = m.metadata;
+  if (m.status !== 'completed' || !gatesOf(meta.steps).includes('L2')) throw fail(409, 'Este pedido não tem gasto à espera de autorização.');
+  if (!meta.steps.some((s) => s.specialist === 'ul-financas' && s.status === 'done')) throw fail(409, 'Falta o parecer financeiro. Peça a campanha ao Diretor para ele o incluir.');
+  const approve = body.decision === 'approved';
+  if (!approve && body.decision !== 'refused') throw fail(400, 'Decisão desconhecida.');
+  const cap = Number(body.cap), currency = str(body.currency, 3).toUpperCase(), account = str(body.account, 120), period = str(body.period, 120);
+  if (approve && (!Number.isFinite(cap) || cap <= 0 || cap > 1_000_000 || !['EUR', 'BRL', 'USD'].includes(currency) || account.length < 2 || period.length < 2)) throw fail(400, 'Preencha conta, período, moeda e teto.');
+  const record: GateRecord = { level: 'L2', decision: approve ? 'approved' : 'refused', at: new Date().toISOString(), by: userId, via: 'panel', details: approve ? `${account}; ${period}; teto ${cap.toFixed(2)} ${currency}` : str(body.note, 300) };
+  meta.gates = [...(meta.gates || []), record].slice(-20);
+  const { data } = await db.from('ai_missions').update({ metadata: meta, updated_at: new Date().toISOString() }).eq('id', m.id).eq('updated_at', m.updated_at).select(COLS).maybeSingle();
+  if (!data) throw fail(409, 'O pedido mudou entretanto. Veja a versão mais recente.');
+  return data as Mission;
 }
 
 async function decideOrder(deps: OfficeDeps, body: Record<string, unknown>, userId: string | null): Promise<Mission> {
@@ -387,6 +407,7 @@ async function decideOrder(deps: OfficeDeps, body: Record<string, unknown>, user
     if (feedback && s.n < meta.steps.length) meta.steps[s.n].feedback = null;
     if (meta.learn && s.n === 1) await saveLearn(db, meta.learn);
     s.status = 'done';
+    if (s.n > 1 && s.n === meta.steps.length && gatesOf(meta.steps).includes('L1')) meta.gates = [...(meta.gates || []), { level: 'L1', decision: 'approved', at: new Date().toISOString(), by: userId, via: userId ? 'panel' : 'telegram', details: `versão ${s.version}${feedback ? `; ${feedback.slice(0, 200)}` : ''}` } as GateRecord].slice(-20);
     if (feedback) {
       const next = meta.steps.find((x) => x.n === s.n + 1);
       if (next) next.brief = `${next.brief}\nNota do dono: ${feedback}`.slice(0, 2500);
@@ -406,11 +427,11 @@ function orderView(m: Mission, full: boolean) {
   return {
     id: m.id, code: m.code, title: m.title, text: full ? m.objective : m.objective.slice(0, 240), status: m.status, progress: m.progress_percent,
     currency: m.currency_code, cents: m.spent_amount_cents, cap_cents: m.budget_cap_cents, created_at: m.created_at, updated_at: m.updated_at,
-    mode: meta.mode, source: meta.source, target: meta.target_agent, learn: Boolean(meta.learn), reply: meta.reply, next_try_at: meta.next_try_at, archived: meta.archived,
+    mode: meta.mode, source: meta.source, target: meta.target_agent, specialist: meta.specialist || null, gates: meta.steps.length > 1 ? gatesOf(meta.steps) : [], decisions: (meta.gates || []).map(({ level, decision, at, details }) => ({ level, decision, at, details })), learn: Boolean(meta.learn), reply: meta.reply, next_try_at: meta.next_try_at, archived: meta.archived,
     steps: meta.steps.map((s) => ({
-      n: s.n, agent: s.agent, title: s.title, status: CLOSED.includes(m.status) && s.status !== 'done' ? (m.status === 'completed' ? 'done' : 'waiting') : s.status,
+      n: s.n, agent: s.agent, specialist: specialistOf(s.specialist)?.name || null, title: s.title, status: CLOSED.includes(m.status) && s.status !== 'done' ? (m.status === 'completed' ? 'done' : 'waiting') : s.status,
       version: s.version, summary: s.summary, needs: s.needs, error: s.error, started_at: s.started_at, finished_at: s.finished_at, cents: s.cents,
-      ...(full ? { output: s.output, brief: s.brief } : {}),
+      ...(full ? { output: s.output, brief: s.brief, handoff: s.handoff || null } : {}),
     })),
   };
 }
@@ -574,13 +595,18 @@ export async function handleOfficeAction(action: string, req: VercelRequest, res
     if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'Método não permitido.' });
     if (action === 'office_create') {
       const cfg = normalizeConfig((await readKey(db, OFFICE_CONFIG_KEY)).value);
-      const m = await createOrder(deps, cfg, { text: body.text, mode: body.mode, target: isOfficeAgent(body.target) ? body.target : null, source: 'panel', userId });
+      const m = await createOrder(deps, cfg, { text: body.text, mode: body.mode, target: isOfficeAgent(body.target) ? body.target : null, specialist: body.specialist, source: 'panel', userId });
       return res.status(200).json({ ok: true, order: orderView(m, true), office: await state() });
     }
     // Enquanto a VPS não está ligada, o painel aberto faz avançar a equipa.
     if (action === 'office_advance') return res.status(200).json({ ok: true, result: await advanceOffice(deps), office: await state() });
     if (action === 'office_decide') {
       const m = await decideOrder(deps, body, userId);
+      return res.status(200).json({ ok: true, order: orderView(m, true), office: await state() });
+    }
+    if (action === 'office_team') return res.status(200).json({ ok: true, specialists: SPECIALISTS });
+    if (action === 'office_spend') {
+      const m = await decideSpend(db, body, userId);
       return res.status(200).json({ ok: true, order: orderView(m, true), office: await state() });
     }
     if (action === 'office_chat') {

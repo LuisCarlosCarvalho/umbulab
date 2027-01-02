@@ -4,7 +4,7 @@ import { showToast } from '../../../../components/ui/Toast';
 import { CoordinatorSpeechController, loadVoicePreferences } from '../utils/coordinatorVoiceEngine';
 import { ROOM_META, ROOM_ORDER } from './agentsMeta';
 import { MiniMarkdown } from './MiniMarkdown';
-import { BRIEF_QUESTIONS, when, type OfficeCall, type OfficeMode, type OfficeOrder, type OfficeState } from './officeApi';
+import { approveLabel, BRIEF_QUESTIONS, when, type OfficeCall, type OfficeMode, type OfficeOrder, type OfficeState } from './officeApi';
 import { btn, ghost, input, primary, STATUS_DOT, STATUS_TEXT } from './officeUi';
 import { useMic } from './useMic';
 
@@ -188,14 +188,15 @@ function Turn({ o, call, onOrder, onChanged }: { o: OfficeOrder; call: OfficeCal
     <>
       <div className="ml-auto max-w-[85%] rounded-2xl rounded-tr-sm bg-[#0b3a94] p-3 text-sm text-white ring-1 ring-white/10"><p className="whitespace-pre-wrap break-words">{mine.text}</p>{mine.file && <p className="mt-2 flex items-center gap-1.5 text-xs text-slate-300"><FileText size={13} /> {mine.file}</p>}<p className="mt-1 text-right text-[10px] text-slate-400">{when(o.created_at)}{o.source === 'telegram' ? ' · Telegram' : ''}</p></div>
       <div className={`max-w-[92%] space-y-3 rounded-2xl rounded-tl-sm bg-white/[0.06] p-4 ring-1 ${review ? 'ring-amber-400/60' : 'ring-white/10'}`}>
-        {o.steps.length > 2 && !o.target && <ul className="space-y-1 text-xs text-slate-300">{o.steps.slice(1).map((s) => <li key={s.n} className="flex items-center gap-2">{s.status === 'done' ? <Check size={13} className="text-emerald-400" /> : s.status === 'working' ? <Loader2 size={13} className="animate-spin text-sky-300" /> : <span className={`mx-[3px] h-1.5 w-1.5 rounded-full ${s.status === 'review' ? 'bg-amber-400' : 'bg-slate-600'}`} />}<span className="font-bold text-white">{ROOM_META[s.agent]?.short}</span> <span className="truncate">{s.title}</span></li>)}</ul>}
+        {o.steps.length > 2 && !o.target && <ul className="space-y-1 text-xs text-slate-300">{o.steps.slice(1).map((s) => <li key={s.n} className="flex items-center gap-2">{s.status === 'done' ? <Check size={13} className="text-emerald-400" /> : s.status === 'working' ? <Loader2 size={13} className="animate-spin text-sky-300" /> : <span className={`mx-[3px] h-1.5 w-1.5 rounded-full ${s.status === 'review' ? 'bg-amber-400' : 'bg-slate-600'}`} />}<span className="shrink-0 font-bold text-white">{ROOM_META[s.agent]?.short}</span> <span className="truncate">{s.title}</span></li>)}</ul>}
         {body && <MiniMarkdown text={body} />}
         {active && <p role="status" className="flex items-center gap-2 text-sm text-slate-300"><Loader2 size={15} className="animate-spin" /> {ROOM_META[active.agent]?.short}: {active.title}…</p>}
         {failed && <p className="flex gap-2 text-sm text-amber-200"><AlertTriangle size={16} className="mt-0.5 shrink-0" /> {failed.error}</p>}
+        {o.status === 'completed' && o.gates.includes('L2') && !o.decisions.some((d) => d.level === 'L2') && <p className="flex gap-2 text-sm text-amber-200"><AlertTriangle size={16} className="mt-0.5 shrink-0" /> Gasto por autorizar (L2). Abra os detalhes para decidir.</p>}
         {o.status === 'cancelled' && <p className="text-sm text-slate-400">Pedido cancelado.</p>}
         {review && (feedback !== null || asks) && <textarea aria-label={asks ? 'A sua resposta' : 'O que mudar'} autoFocus={feedback !== null} rows={2} maxLength={3000} value={feedback || ''} onChange={(e) => setFeedback(e.target.value)} placeholder={asks ? 'Responda aqui' : 'Diga o que mudar'} className={input} />}
         <div className="flex flex-wrap gap-2">
-          {review && !asks && feedback === null && <button type="button" disabled={busy} onClick={() => void decide('approve')} className={primary}><Check size={16} /> {o.learn ? 'Guardar' : 'Aprovar'}</button>}
+          {review && !asks && feedback === null && <button type="button" disabled={busy} onClick={() => void decide('approve')} className={primary}><Check size={16} /> {approveLabel(o)}</button>}
           {review && !asks && feedback === null && <button type="button" onClick={() => setFeedback('')} className={ghost}>Pedir ajuste</button>}
           {review && (feedback !== null || asks) && <button type="button" disabled={busy || (feedback || '').trim().length < 2} onClick={() => void decide('changes')} className={primary}>{busy && <Loader2 size={15} className="animate-spin" />} {asks ? 'Responder' : 'Enviar ajuste'}</button>}
           {failed && <button type="button" disabled={busy} onClick={() => void decide('retry')} className={primary}>Tentar de novo</button>}

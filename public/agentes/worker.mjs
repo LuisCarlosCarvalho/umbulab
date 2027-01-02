@@ -146,7 +146,7 @@ const AGENT_TOPICS = [['ops_director', 'Diretor'], ['market_intel', 'Mercado'], 
 
 // As mesmas perguntas estão em src/pages/admin/growth-os/office/officeApi.ts.
 const QUESTIONS = [['company', 'Como se chama a empresa e o que ela é, numa frase?'], ['offer', 'O que vende, e a partir de que preço?'], ['audience', 'Quem são os clientes que quer atrair? Ramo, tamanho e cidades.'], ['tone', 'Como a marca deve falar com o cliente?'], ['avoid', 'Que palavras ou promessas a equipe nunca deve usar?'], ['rules', 'Que regras valem sempre? Descontos, prazos, o que precisa passar por você.']];
-const MODES = { each_step: 'A partir de agora, mostro cada etapa para aprovar.', final_only: 'A partir de agora, a equipe trabalha sozinha e mostro só o final.', auto: 'A partir de agora, a equipe conclui sozinha e só paro para perguntas. Nada é publicado nem enviado a clientes.' };
+const MODES = { each_step: 'A partir de agora, mostro cada etapa para aprovar.', final_only: 'A partir de agora, a equipe trabalha sozinha e mostro só o final.', auto: 'A partir de agora, pesquisas e análises terminam sozinhas. Textos, artes e campanhas esperam a sua revisão. Nada é publicado nem enviado a clientes.' };
 const ask = (to, i) => say(to, `**${i + 1} de ${QUESTIONS.length}.** ${QUESTIONS[i][1]}`, [[{ text: 'Pular', callback_data: `q:${i}` }, { text: 'Parar', callback_data: 'q:fim' }]]);
 async function nextQuestion(to, i) {
   S.interview = i < QUESTIONS.length ? { key: `${to.chat}:${to.topic || 0}`, i } : null;

@@ -5,13 +5,18 @@ import type { RoomStatus } from './officeScene';
 export type OfficeMode = 'each_step' | 'final_only' | 'auto';
 export type StepStatus = 'waiting' | 'working' | 'review' | 'done' | 'failed';
 export interface OfficeStepView {
-  n: number; agent: string; title: string; status: StepStatus; version: number; summary: string | null; needs: string[]; error: string | null;
-  started_at: string | null; finished_at: string | null; cents: number; output?: string | null; brief?: string;
+  n: number; agent: string; specialist: string | null; title: string; status: StepStatus; version: number; summary: string | null; needs: string[]; error: string | null;
+  started_at: string | null; finished_at: string | null; cents: number; output?: string | null; brief?: string; handoff?: string | null;
 }
 export interface OfficeOrder {
   id: string; code: string; title: string; text: string; status: 'queued' | 'running' | 'waiting_approval' | 'completed' | 'failed' | 'cancelled'; progress: number;
   currency: string; cents: number; cap_cents: number; created_at: string; updated_at: string; mode: OfficeMode; source: 'panel' | 'telegram' | 'routine';
-  target: string | null; learn: boolean; reply: string | null; next_try_at: string | null; archived: boolean; steps: OfficeStepView[];
+  target: string | null; specialist: string | null; learn: boolean;
+  /** Decisões humanas exigidas (L1 conteúdo, L2 gasto) e as que já foram tomadas. */
+  gates: Array<'L1' | 'L2'>; decisions: Array<{ level: 'L1' | 'L2'; decision: 'approved' | 'refused'; at: string; details: string }>; reply: string | null; next_try_at: string | null; archived: boolean; steps: OfficeStepView[];
+}
+export interface OfficeSpecialist {
+  key: string; number: number | null; sector: string; name: string; agent: string; gates: Array<'L1' | 'L2'>; input: string; steps: string[]; delivers: string; accept: string;
 }
 export interface OfficeAgent { key: string; name: string; does: string; role: string; status: RoomStatus; order_id: string | null; doing: string | null; delivered: number }
 export interface OfficeRoutine { id?: string; title: string; text: string; days: number[]; time: string; mode: OfficeMode; enabled: boolean }
@@ -36,6 +41,9 @@ export interface OfficeState {
   worker: { paired: boolean; paired_at: string | null; last_seen_at: string | null; version: string | null; telegram: boolean; online: boolean; code_expires_at: string | null };
   agents: OfficeAgent[]; orders: OfficeOrder[]; can_advance: boolean;
 }
+
+/** A última decisão de um pedido com peças é a revisão L1 do conteúdo. */
+export const approveLabel = (o: OfficeOrder) => { const r = o.steps.find((s) => s.status === 'review'); return o.learn ? 'Guardar' : r && r.n > 1 && r.n === o.steps.length && o.gates.includes('L1') ? 'Aprovar conteúdo (L1)' : 'Aprovar'; };
 
 /** Estado da planta. Com a VPS desligada, o painel aberto faz avançar a equipa (uma etapa de cada vez). */
 export function useOffice() {
