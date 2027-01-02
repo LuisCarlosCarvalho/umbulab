@@ -1,0 +1,4 @@
+
+# Arquivos que correm na VPS (Linux): sempre com fim de linha LF.
+public/agentes/*.sh text eol=lf
+public/agentes/*.mjs text eol=lf

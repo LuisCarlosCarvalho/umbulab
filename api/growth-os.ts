@@ -126,6 +126,20 @@ import {
   type BlogAutopilotState,
 } from './_growth_os/blogAutopilot.js';
 
+import { handleOfficeAction, handleWorkerAction, isWorkerAction, type OfficeDeps } from './_growth_os/agentOfficeRoutes.js';
+
+/** Dependências da planta dos agentes: reutiliza a execução, o orçamento e o cofre que o resto do sistema já usa. */
+function officeDeps(): OfficeDeps | null {
+  const supabase = getServiceSupabase();
+  if (!supabase) return null;
+  return {
+    supabase,
+    runStep: (opts) => runProjectJsonStep(supabase, opts),
+    budget: (currency) => agencyBudget(supabase, currency),
+    geminiKey: () => vaultGeminiKey(supabase),
+  };
+}
+
 /** URL de regresso da Meta: META_REDIRECT_URI, ou a origem deste pedido (local: http, Vercel: https). */
 function metaRedirectUri(req: VercelRequest): string {
   if (process.env.META_REDIRECT_URI) return process.env.META_REDIRECT_URI;
@@ -1506,6 +1520,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return handleEmailUnsubscribe(req, res, getServiceSupabase());
   }
 
+  // Programa da VPS: tem chave própria, que só serve para estas ações.
+  if (isWorkerAction(action)) return handleWorkerAction(action, req, res, officeDeps());
+
   const auth: Awaited<ReturnType<typeof verifyAdminOrWorkerAuth>> = isVercelCronTick(req, action)
     ? { authorized: true, actorType: 'worker' }
     : await verifyAdminOrWorkerAuth(req);
@@ -1524,6 +1541,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         circuit_breaker: getProviderCircuitBreakerStatus('google_gemini'),
         timestamp: new Date().toISOString(),
       });
+    }
+
+    // Planta dos agentes: só administrador humano.
+    if (action.startsWith('office_')) {
+      if (auth.actorType !== 'admin') return res.status(403).json({ ok: false, error: 'Só um administrador pode usar a planta dos agentes.' });
+      return handleOfficeAction(action, req, res, officeDeps(), auth.userId || null);
     }
 
     // -----------------------------------------------------------------------

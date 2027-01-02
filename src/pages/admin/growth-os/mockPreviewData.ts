@@ -43,6 +43,13 @@ export const GROWTH_OS_SECTIONS_META: GrowthOsSectionMeta[] = [
     step_number: 1,
   },
   {
+    key: 'agent_office',
+    short_label: 'Planta dos agentes',
+    title: 'Planta dos agentes',
+    description: 'Veja a equipe trabalhar, faça pedidos ao Diretor, aprove entregas e ligue a VPS que mantém os agentes ativos 24 horas.',
+    step_number: 2,
+  },
+  {
     key: 'agents',
     short_label: 'Agentes',
     title: 'Equipa de Agentes',

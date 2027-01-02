@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Activity, Bot, CheckCircle2, Loader2, Mic, Plug, Rocket, Sparkles } from 'lucide-react';
+import { Activity, Bot, Building2, CheckCircle2, Loader2, Mic, Plug, Rocket, Sparkles } from 'lucide-react';
 import {
   GrowthOsCurrency,
   GrowthOsSection,
@@ -20,6 +20,7 @@ import { showToast } from '../../../components/ui/Toast';
 
 const OverviewView = lazy(() => import('./views/OverviewView'));
 const AgentsTeamView = lazy(() => import('./views/AgentsTeamView'));
+const AgentOfficeView = lazy(() => import('./views/AgentOfficeView'));
 const AutopilotView = lazy(() => import('./views/AutopilotView'));
 const ProjectsView = lazy(() => import('./views/ProjectsView'));
 const SocialHubView = lazy(() => import('./views/SocialHubView'));
@@ -159,6 +160,13 @@ export const GrowthOsShell: React.FC<GrowthOsShellProps> = ({
           <div className="flex flex-wrap items-center gap-2 xl:justify-end xl:max-w-md">
             <button
               type="button"
+              onClick={() => handleSelectSection('agent_office')}
+              className="inline-flex items-center gap-2 rounded-xl bg-umbu-neon px-4 py-2.5 text-sm font-extrabold text-zinc-950 shadow-sm transition hover:brightness-110"
+            >
+              <Building2 className="h-4 w-4" /> Planta dos agentes
+            </button>
+            <button
+              type="button"
               onClick={() => setShowVoiceCoordinator(true)}
               className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-zinc-900 shadow-sm transition hover:bg-zinc-100"
             >
@@ -259,6 +267,7 @@ export const GrowthOsShell: React.FC<GrowthOsShellProps> = ({
           {activeSection === 'projects' && <ProjectsView />}
           {activeSection === 'social_hub' && <SocialHubView />}
           {activeSection === 'agents' && <AgentsTeamView />}
+          {activeSection === 'agent_office' && <AgentOfficeView onClose={() => handleSelectSection('autopilot')} />}
           {activeSection === 'opportunities' && (
             <OpportunityRadarView onNavigateSection={handleSelectSection} />
           )}

@@ -2,6 +2,7 @@ import React, { useRef } from 'react';
 import {
   LayoutGrid,
   Bot,
+  Building2,
   Radar,
   SplitSquareVertical,
   Palette,
@@ -26,6 +27,7 @@ const SECTION_ICONS: Record<GrowthOsSection, React.ElementType> = {
   social_hub: Share2,
   overview: LayoutGrid,
   agents: Bot,
+  agent_office: Building2,
   opportunities: Radar,
   ab_campaigns: SplitSquareVertical,
   campaign_calendar: CalendarDays,

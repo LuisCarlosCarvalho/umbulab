@@ -9,6 +9,7 @@ export const GROWTH_OS_SECTION_KEYS = [
   'social_hub',
   'overview',
   'agents',
+  'agent_office',
   'opportunities',
   'ab_campaigns',
   'campaign_calendar',

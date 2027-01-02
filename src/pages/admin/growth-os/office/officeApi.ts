@@ -1,0 +1,78 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { callGrowthOsApi } from '../services/growthOsRuntime';
+import type { RoomStatus } from './officeScene';
+
+export type OfficeMode = 'each_step' | 'final_only';
+export type StepStatus = 'waiting' | 'working' | 'review' | 'done' | 'failed';
+export interface OfficeStepView {
+  n: number; agent: string; title: string; status: StepStatus; version: number; summary: string | null; needs: string[]; error: string | null;
+  started_at: string | null; finished_at: string | null; cents: number; output?: string | null; brief?: string;
+}
+export interface OfficeOrder {
+  id: string; code: string; title: string; text: string; status: 'queued' | 'running' | 'waiting_approval' | 'completed' | 'failed' | 'cancelled'; progress: number;
+  currency: string; cents: number; cap_cents: number; created_at: string; updated_at: string; mode: OfficeMode; source: 'panel' | 'telegram' | 'routine';
+  reply: string | null; next_try_at: string | null; archived: boolean; steps: OfficeStepView[];
+}
+export interface OfficeAgent { key: string; name: string; does: string; role: string; status: RoomStatus; order_id: string | null; doing: string | null; delivered: number }
+export interface OfficeRoutine { id?: string; title: string; text: string; days: number[]; time: string; mode: OfficeMode; enabled: boolean }
+export interface OfficeConfig {
+  brief: { company: string; offer: string; audience: string; tone: string; avoid: string; rules: string };
+  timezone: string; language: 'pt-BR' | 'pt-PT'; daily_cap_cents: number; routines: OfficeRoutine[];
+}
+export interface OfficeState {
+  server_now: string; paused: boolean; config: OfficeConfig; spent_today_cents: number;
+  worker: { paired: boolean; paired_at: string | null; last_seen_at: string | null; version: string | null; telegram: boolean; online: boolean; code_expires_at: string | null };
+  agents: OfficeAgent[]; orders: OfficeOrder[]; can_advance: boolean;
+}
+
+/** Estado da planta. Com a VPS desligada, o painel aberto faz avançar a equipa (uma etapa de cada vez). */
+export function useOffice() {
+  const [office, setOffice] = useState<OfficeState | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const alive = useRef(true);
+  const advancing = useRef(false);
+  /** Ignora respostas antigas que cheguem depois de uma mais recente. */
+  const stamp = useRef('');
+  const apply = useCallback((o: OfficeState | undefined) => {
+    if (!o || !alive.current || o.server_now < stamp.current) return;
+    stamp.current = o.server_now;
+    setOffice(o);
+    setError(null);
+  }, []);
+
+  const call = useCallback(async <T,>(action: string, body: Record<string, unknown> = {}): Promise<T> => {
+    const r = await callGrowthOsApi<T>(action, { method: 'POST', body });
+    apply((r as { office?: OfficeState }).office);
+    return r;
+  }, [apply]);
+
+  const refresh = useCallback(async () => {
+    try {
+      apply((await callGrowthOsApi<{ office: OfficeState }>('office_state')).office);
+    } catch (e) {
+      if (alive.current) setError((e as Error).message);
+    }
+  }, [apply]);
+
+  useEffect(() => {
+    alive.current = true;
+    void refresh();
+    const t = setInterval(() => { if (!document.hidden) void refresh(); }, 5000);
+    return () => { alive.current = false; clearInterval(t); };
+  }, [refresh]);
+
+  useEffect(() => {
+    if (!office?.can_advance || office.worker.online || advancing.current) return;
+    advancing.current = true;
+    call<{ office: OfficeState; result: { did: string; message?: string } }>('office_advance')
+      .then((r) => { if (alive.current) setNotice(r.result.did === 'daily_cap' ? r.result.message || 'Limite diário atingido.' : null); })
+      .catch((e: Error) => { if (alive.current) setNotice(e.message); })
+      .finally(() => { advancing.current = false; });
+  }, [office, call]);
+
+  return { office, error, notice, call, refresh };
+}
+
+export const money = (cents: number, currency: string) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: currency || 'EUR' }).format(cents / 100);
+export const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');
