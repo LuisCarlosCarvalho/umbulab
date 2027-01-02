@@ -126,6 +126,8 @@ export interface OfficeConfig {
   language: 'pt-BR' | 'pt-PT';
   daily_cap_cents: number;
   routines: OfficeRoutine[];
+  /** Nomes próprios dados pelo dono, por chave de agente ou de especialista. */
+  names: Record<string, string>;
 }
 
 export interface OfficeSkill { id: string; title: string; text: string; /** Vazio = a equipa toda. */ agents: OfficeAgentKey[]; enabled: boolean }
@@ -156,6 +158,28 @@ export function validTimeZone(tz: unknown): string {
   }
 }
 
+export const cleanName = (v: unknown): string => text(typeof v === 'string' ? v.normalize('NFC').replace(/[^\p{L}\p{N} .'-]/gu, ' ').replace(/\s+/g, ' ') : '', 30);
+/** Quem pode ter nome: os dez agentes e os especialistas que se podem chamar. */
+export const canBeNamed = (k: unknown): k is string => isOfficeAgent(k) || choosable(null).some((s) => s.key === k);
+/** Nome próprio de quem faz a etapa. O Diretor e o Auditor usam o nome do agente. */
+export function nameOf(names: Record<string, string>, agent: OfficeAgentKey, specialist?: string | null): string | null {
+  return names[specialist && !FIXED.includes(specialist) ? specialist : agent] || null;
+}
+/** "Ana (Marketing e SEO)", ou só a função quando não tem nome. */
+export function calledAs(names: Record<string, string>, agent: OfficeAgentKey, specialist?: string | null): string {
+  const role = specialistOf(specialist)?.name || OFFICE_AGENTS[agent].name, own = nameOf(names, agent, specialist);
+  return own ? `${own} (${role})` : role;
+}
+/** Porque é que este nome não serve, ou null. Dois colegas com o mesmo nome tornariam o "@nome" ambíguo. */
+export function nameProblem(names: Record<string, string>, key: string, name: string): string | null {
+  if (!name) return null;
+  const n = plain(name);
+  if (name.length < 2 || !/\p{L}/u.test(name)) return 'Escreva um nome com pelo menos duas letras.';
+  if (Object.entries(names).some(([k, v]) => k !== key && plain(v) === n)) return 'Já há um colega com esse nome. Escolha outro.';
+  if (MENTIONS.some(([re, k]) => k !== key && re.exec(n)?.[0] === n) || choosable(null).some((s) => s.key !== key && (s.key === n || s.key === `ul-${n}`))) return 'Esse nome já chama outro agente na conversa. Escolha outro.';
+  return null;
+}
+
 export function normalizeConfig(raw: unknown): OfficeConfig {
   const v = obj(raw);
   const b = obj(v.brief);
@@ -177,7 +201,10 @@ export function normalizeConfig(raw: unknown): OfficeConfig {
     .filter((r): r is OfficeRoutine => Boolean(r))
     .slice(0, 12);
   const cap = Number(v.daily_cap_cents);
+  const names: Record<string, string> = {};
+  for (const [k, x] of Object.entries(obj(v.names))) { const n = cleanName(x); if (n && canBeNamed(k) && !nameProblem(names, k, n)) names[k] = n; }
   return {
+    names,
     brief: { company: text(b.company, 200), offer: text(b.offer, 1200), audience: text(b.audience, 800), tone: text(b.tone, 400), avoid: text(b.avoid, 400), rules: text(b.rules, 1200) },
     timezone: validTimeZone(v.timezone),
     language: v.language === 'pt-PT' ? 'pt-PT' : 'pt-BR',
@@ -248,8 +275,17 @@ const MENTIONS: Array<[RegExp, OfficeAgentKey]> = [
   [/^(diretor|director|geral)/, 'ops_director'], [/^mercado/, 'market_intel'], [/^(comercial|vendas)/, 'commercial_analyst'], [/^(marketing|seo|textos)/, 'marketing_seo'],
   [/^(criacao|criativo|design)/, 'creative_director'], [/^(trafego|anuncios)/, 'traffic_manager'], [/^(afiliados|ecommerce)/, 'affiliate_ecom'], [/^(prospeccao|b2b)/, 'b2b_prospector'], [/^(financeiro|financas)/, 'finance_analyst'],
 ];
-/** "@Tráfego faz um plano" → vai direto ao agente; "@iris" ou "@seo-pt" → ao especialista. */
-export function parseMention(t: string): { agent: OfficeAgentKey | null; specialist: string | null; text: string } {
+/** "@Tráfego faz um plano" → vai direto ao agente; "@iris" ou "@seo-pt" → ao especialista; "@Ana Lima" → a quem tem esse nome. */
+export function parseMention(t: string, names: Record<string, string> = {}): { agent: OfficeAgentKey | null; specialist: string | null; text: string } {
+  const at = /^\s*@([\s\S]+)$/.exec(t.normalize('NFC'))?.[1];
+  if (at) {
+    for (const [k, n] of Object.entries(names).sort((a, b) => b[1].length - a[1].length)) {
+      const rest = at.slice(n.length);
+      if (plain(at.slice(0, n.length)) !== plain(n) || !/^[\s,:]+\S/.test(rest)) continue;
+      const said = rest.replace(/^[\s,:]+/, '').trim();
+      return isOfficeAgent(k) ? { agent: k, specialist: null, text: said } : { agent: null, specialist: k, text: said };
+    }
+  }
   const m = /^\s*@([\p{L}\d-]+)[\s,:]+([\s\S]+)$/u.exec(t);
   const word = m ? plain(m[1]) : '';
   const agent = MENTIONS.find(([re]) => word && re.test(word))?.[1];
@@ -388,11 +424,12 @@ export function planSpec(order: string, meta: OfficeMeta, cfg: OfficeConfig, tod
   const notes = relevantNotes(know, order);
   const team = spec ? [spec] : choosable(me);
   const catalog = (Object.keys(OFFICE_AGENTS) as OfficeAgentKey[]).filter((k) => team.some((s) => s.agent === k))
-    .map((k) => `${OFFICE_AGENTS[k].name}:\n${team.filter((s) => s.agent === k).map((s) => `- ${s.key}: ${s.name}. ${s.delivers}`).join('\n')}`).join('\n');
+    .map((k) => `${calledAs(cfg.names, k)}:\n${team.filter((s) => s.agent === k).map((s) => `- ${s.key}: ${s.name}${cfg.names[s.key] ? ` (chama-se ${cfg.names[s.key]})` : ''}. ${s.delivers}`).join('\n')}`).join('\n');
   return {
     agent_key: me || 'ops_director', skill_key: 'office_plan', title: director.title, max_tokens: 1800, temperature: 0.3, timeout_ms: 20_000,
     system_prompt: [
       spec ? `És o especialista "${spec.name}" da UmbuLab. ${spec.delivers} O dono da agência está a falar diretamente contigo.` : me ? `És o agente "${OFFICE_AGENTS[me].name}" da UmbuLab. A tua função: ${OFFICE_AGENTS[me].does}. O dono da agência está a conversar diretamente contigo.` : 'És o Diretor de Operações da UmbuLab. Recebes um pedido do dono da agência e decides como a equipa o resolve.',
+      me || cfg.names.ops_director ? ownName(nameOf(cfg.names, me || 'ops_director', spec?.key)) : '',
       commonRules(meta.language),
       'Especialistas que podes chamar (chave: função e entrega):', catalog,
       me ? '' : 'Cada etapa tem um único responsável, um resultado que se possa verificar e nenhuma dependência circular. Não chames todos por hábito. O Auditor de Qualidade entra sozinho no fim, e o parecer de Finanças entra sozinho antes dele quando há gasto: não os incluas por isso.',
@@ -491,13 +528,16 @@ export function parsePlan(raw: Record<string, unknown>, order: string, meta: Off
   return { kind: 'plan', title, reply: reply || (direct ? 'Vou tratar disso.' : `A equipa vai trabalhar em ${steps.length - 1} etapa(s).`), assumptions, steps };
 }
 
-export function planText(p: ParsedPlan): string {
+/** Como o dono lhe chama. Não muda a função nem as regras. */
+const ownName = (n: string | null) => (n ? `O dono chama-te ${n}. Usa esse nome se te apresentares; não assines cada entrega com ele.` : '');
+
+export function planText(p: ParsedPlan, names: Record<string, string> = {}): string {
   if (p.kind === 'learn' && p.learn) return `${p.reply}\n\n${learnText(p.learn)}`;
   if (p.kind !== 'plan') return p.reply;
   return [
     p.reply,
     '## Etapas',
-    ...p.steps.map((s, i) => `${i + 1}. **${specialistOf(s.specialist)?.name || OFFICE_AGENTS[s.agent].name}**: ${s.title}`),
+    ...p.steps.map((s, i) => `${i + 1}. **${calledAs(names, s.agent, s.specialist)}**: ${s.title}`),
     ...(gatesOf(p.steps).length ? ['## Decisões suas no fim', ...gatesOf(p.steps).map((g) => (g === 'L1' ? '- **L1**: rever o conteúdo antes de usar' : '- **L2**: autorizar, ou não, o gasto'))] : []),
     ...(p.assumptions.length ? ['## Pressupostos', ...p.assumptions.map((a) => `- ${a}`)] : []),
   ].join('\n');
@@ -527,7 +567,7 @@ export function stepSpec(step: OfficeStep, order: string, meta: OfficeMeta, cfg:
   const agent = OFFICE_AGENTS[step.agent];
   return {
     agent_key: step.agent, skill_key: auditor ? 'office_review' : 'office_step', title: step.title, max_tokens: auditor ? 2200 : 5000, temperature: auditor ? 0.2 : 0.6, timeout_ms: 32_000,
-    system_prompt: [`És o agente "${agent.name}" da UmbuLab. A tua função: ${agent.does}.`, commonRules(meta.language), !spec || KEEP_CRAFT.includes(step.agent) ? CRAFT[step.agent] || '' : '', spec ? specialistBlock(spec) : '', taughtBlock(know, step.agent, true)].filter(Boolean).join('\n'),
+    system_prompt: [`És o agente "${agent.name}" da UmbuLab. A tua função: ${agent.does}.`, ownName(nameOf(cfg.names, step.agent, step.specialist)), commonRules(meta.language), !spec || KEEP_CRAFT.includes(step.agent) ? CRAFT[step.agent] || '' : '', spec ? specialistBlock(spec) : '', taughtBlock(know, step.agent, true)].filter(Boolean).join('\n'),
     user_prompt: [
       `Hoje é ${today}.`,
       data('Empresa', briefBlock(cfg)),
@@ -536,7 +576,7 @@ export function stepSpec(step: OfficeStep, order: string, meta: OfficeMeta, cfg:
       data('Pedido original', clip(order, 12_000)),
       `A tua tarefa: ${step.title}. ${step.brief}`,
       facts.length ? data('Dados reais recolhidos pelo sistema', clip(facts.map((f) => `- ${f}`).join('\n'), 6000)) : '',
-      ...prior.map((s) => data(`Entrega de ${specialistOf(s.specialist)?.name || OFFICE_AGENTS[s.agent].name} (${s.title}, versão ${s.version})`, clip(s.output as string, share))),
+      ...prior.map((s) => data(`Entrega de ${calledAs(cfg.names, s.agent, s.specialist)} (${s.title}, versão ${s.version})`, clip(s.output as string, share))),
       before ? data('Passagem do colega anterior', before) : '',
       step.feedback && step.output ? data('A tua versão anterior', clip(step.output, 7000)) : '',
       step.feedback ? data('Ajuste pedido pelo dono (aplica-o e devolve a entrega completa corrigida)', step.feedback) : '',

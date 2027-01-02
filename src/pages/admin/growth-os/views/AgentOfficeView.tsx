@@ -9,10 +9,11 @@ import { ChatPanel } from '../office/ChatPanel';
 import { Field } from '../office/Field';
 import { KnowledgePanel } from '../office/KnowledgePanel';
 import { MiniMarkdown } from '../office/MiniMarkdown';
+import { NameField } from '../office/NameField';
 import { SpendGate } from '../office/SpendGate';
 import { TeamPanel } from '../office/TeamPanel';
 import { ROOM_META, ROOM_ORDER } from '../office/agentsMeta';
-import { approveLabel, money, useOffice, when, type OfficeConfig, type OfficeMode, type OfficeOrder, type OfficeRoutine, type OfficeSpecialist, type OfficeState } from '../office/officeApi';
+import { approveLabel, money, nick, useOffice, when, type OfficeConfig, type OfficeMode, type OfficeOrder, type OfficeRoutine, type OfficeSpecialist, type OfficeState } from '../office/officeApi';
 import type { OfficeScene } from '../office/officeScene';
 import { btn, ghost, input, primary, STATUS_DOT, STATUS_TEXT } from '../office/officeUi';
 import { useMic } from '../office/useMic';
@@ -94,6 +95,7 @@ export default function AgentOfficeView({ onClose }: { onClose: () => void }) {
     scene.current?.setStatus(SERVER, office.worker.online ? 'free' : 'paused');
   }, [office, sceneReady]);
 
+  const names = office?.config.names || {};
   const waiting = useMemo(() => office?.orders.filter((o) => o.status === 'waiting_approval' || o.status === 'failed') || [], [office]);
   const live = useMemo(() => office?.orders.filter((o) => !['completed', 'cancelled'].includes(o.status)) || [], [office]);
   const current = office?.orders.find((o) => o.id === orderId) || live.find((o) => o.status === 'running') || live[0] || null;
@@ -128,7 +130,7 @@ export default function AgentOfficeView({ onClose }: { onClose: () => void }) {
                   <li key={s.n}>
                     <button type="button" onClick={() => openOrder(current.id)} className={`flex items-center gap-2 whitespace-nowrap rounded-xl px-2.5 py-1 text-left ring-1 ${s.status === 'review' ? 'bg-amber-400/15 ring-amber-400/50' : s.status === 'working' ? 'bg-sky-400/15 ring-sky-400/50' : s.status === 'done' ? 'bg-emerald-400/10 ring-emerald-400/30' : 'bg-white/[0.04] ring-white/10'}`}>
                       <span className="text-xs font-extrabold text-white">{s.status === 'done' ? <Check size={14} className="text-emerald-400" /> : s.n}</span>
-                      <span><span className="block text-xs font-bold text-white">{ROOM_META[s.agent]?.short}</span><span className="block text-[10px] text-slate-400">{STEP_TEXT[s.status]}</span></span>
+                      <span><span className="block text-xs font-bold text-white">{nick(names, s.agent, s.specialist_key) || ROOM_META[s.agent]?.short}</span><span className="block text-[10px] text-slate-400">{STEP_TEXT[s.status]}</span></span>
                     </button>
                   </li>
                 ))}
@@ -167,17 +169,18 @@ export default function AgentOfficeView({ onClose }: { onClose: () => void }) {
               <canvas ref={canvas} className="absolute inset-0 h-full w-full touch-none" aria-hidden="true" />
               {!sceneReady && <div className="absolute inset-0 flex items-center justify-center gap-3 text-sm font-semibold text-slate-400"><Loader2 className="animate-spin" /> Abrindo a planta…</div>}
               <div className="pointer-events-none absolute inset-0 overflow-hidden">
-                {[...(office?.agents || []).map((a) => ({ key: a.key, name: a.name, status: a.status as keyof typeof STATUS_TEXT, doing: a.doing })), ...(office ? [{ key: SERVER, name: 'VPS 24 h', status: (office.worker.online ? 'free' : 'paused') as keyof typeof STATUS_TEXT, doing: office.worker.online ? 'Ligada' : office.worker.paired ? 'Sem sinal' : 'Por instalar' }] : [])].map((a) => {
+                {[...(office?.agents || []).map((a) => ({ key: a.key, own: names[a.key] || '', name: a.name, status: a.status as keyof typeof STATUS_TEXT, doing: a.doing })), ...(office ? [{ key: SERVER, own: '', name: 'VPS 24 h', status: (office.worker.online ? 'free' : 'paused') as keyof typeof STATUS_TEXT, doing: office.worker.online ? 'Ligada' : office.worker.paired ? 'Sem sinal' : 'Por instalar' }] : [])].map((a) => {
                   const Icon = ROOM_META[a.key]?.icon || Server;
                   const color = ROOM_META[a.key]?.color || '#7DD3FC';
                   return (
                     <button key={a.key} type="button" ref={(n) => { if (n) labels.current.set(a.key, n); else labels.current.delete(a.key); }} onClick={() => pick(a.key)}
-                      aria-label={`${a.name}: ${a.key === SERVER ? a.doing : STATUS_TEXT[a.status]}`}
+                      aria-label={`${a.own ? `${a.own}, ` : ''}${a.name}: ${a.key === SERVER ? a.doing : STATUS_TEXT[a.status]}`}
                       style={{ visibility: 'hidden' }} className="group pointer-events-auto absolute left-0 top-0 flex flex-col items-center focus:outline-none">
                       <span className="relative flex h-11 w-11 items-center justify-center rounded-full bg-[#081022] shadow-lg ring-2 transition group-hover:scale-110 group-focus-visible:ring-white" style={{ color, '--tw-ring-color': color } as React.CSSProperties}>
                         <Icon size={20} />
                         <span className={`absolute -right-0.5 -top-0.5 h-3.5 w-3.5 rounded-full ring-2 ring-[#081022] ${STATUS_DOT[a.status]}`} />
                       </span>
+                      {a.own && <span className="mt-1 max-w-[150px] truncate rounded-full bg-[#081022]/90 px-2.5 py-0.5 text-xs font-extrabold text-white">{a.own}</span>}
                       {(a.status === 'working' || a.status === 'review') && <span className="mt-1 max-w-[150px] truncate rounded-full bg-[#081022]/90 px-2 py-0.5 text-[10px] font-bold text-white">{a.status === 'review' ? 'Espera por você' : a.doing}</span>}
                     </button>
                   );
@@ -202,8 +205,8 @@ export default function AgentOfficeView({ onClose }: { onClose: () => void }) {
               <button type="button" aria-label="Fechar painel" onClick={() => { setPanel(null); setAgentKey(null); scene.current?.focus(null); }} className="absolute right-3 top-3 z-10 rounded-lg p-2 text-slate-400 hover:bg-white/10 hover:text-white"><X size={18} /></button>
               {panel === 'chat' && <ChatPanel office={office} call={call} agent={chatWith} onAgent={setChatWith} onOrder={openOrder} onKnowledge={() => openTeach(chatWith)} interview={interview} />}
               {panel === 'knowledge' && <KnowledgePanel key={teach || ''} call={call} agent={teach} />}
-              {agent && <AgentPanel agent={agent} orders={office.orders} onOrder={openOrder} onChat={() => openChat(agent.key)} onTeach={() => openTeach(agent.key)} onAsk={() => setComposer({ target: agent.key })} team={<TeamPanel key={agent.key} agents={office.agents} call={call} only={agent.key} onAsk={(s) => setComposer({ target: null, specialist: s })} />} />}
-              {panel === 'team' && <TeamPanel agents={office.agents} call={call} onAgent={pick} onAsk={(x) => setComposer({ target: null, specialist: x })} />}
+              {agent && <AgentPanel names={names} call={call} agent={agent} orders={office.orders} onOrder={openOrder} onChat={() => openChat(agent.key)} onTeach={() => openTeach(agent.key)} onAsk={() => setComposer({ target: agent.key })} team={<TeamPanel names={names} key={agent.key} agents={office.agents} call={call} only={agent.key} onAsk={(s) => setComposer({ target: null, specialist: s })} />} />}
+              {panel === 'team' && <TeamPanel names={names} agents={office.agents} call={call} onAgent={pick} onAsk={(x) => setComposer({ target: null, specialist: x })} />}
               {panel === 'orders' && <OrdersPanel orders={office.orders} onOrder={openOrder} />}
               {panel === 'inbox' && <div className="space-y-3"><Title title="Caixa" sub="O que só anda com a sua decisão." /><OrderList orders={waiting} onOrder={openOrder} empty="Nada à sua espera." /></div>}
               {panel === 'routines' && <RoutinesPanel office={office} call={call} />}
@@ -212,10 +215,10 @@ export default function AgentOfficeView({ onClose }: { onClose: () => void }) {
               {panel === 'vps' && <VpsPanel office={office} call={call} refresh={refresh} />}
             </aside>
           )}
-          {orderId && <OrderDrawer key={orderId} id={orderId} summary={office?.orders.find((o) => o.id === orderId)} call={call} onClose={() => setOrderId(null)} />}
+          {orderId && <OrderDrawer names={names} key={orderId} id={orderId} summary={office?.orders.find((o) => o.id === orderId)} call={call} onClose={() => setOrderId(null)} />}
         </div>
       </div>
-      {composer && <Composer target={composer.target} specialist={composer.specialist} call={call} onClose={() => setComposer(null)} onCreated={(id) => { setComposer(null); setPanel(null); setAgentKey(null); openOrder(id); }} />}
+      {composer && <Composer names={names} target={composer.target} specialist={composer.specialist} call={call} onClose={() => setComposer(null)} onCreated={(id) => { setComposer(null); setPanel(null); setAgentKey(null); openOrder(id); }} />}
     </div>,
     document.body
   );
@@ -287,7 +290,8 @@ function FlatPlan({ office, onPick, start }: { office: OfficeState | null; onPic
             <button key={k} type="button" onClick={() => onPick(k)} className={`rounded-2xl border bg-white/[0.04] p-4 text-left transition hover:bg-white/[0.08] ${k === 'ops_director' ? 'col-span-2 flex items-center gap-4 lg:col-span-3' : ''}`} style={{ borderColor: `${m.color}55` }}>
               {k === 'ops_director' ? <img src="/brand/umbulab-mascote.webp" alt="" className="h-20 w-auto" /> : <m.icon size={22} style={{ color: m.color }} />}
               <span className="block min-w-0">
-                <span className="mt-2 block text-sm font-extrabold text-white">{a.name}</span>
+                <span className="mt-2 block text-sm font-extrabold text-white">{office.config.names[k] || a.name}</span>
+                {office.config.names[k] && <span className="block truncate text-xs text-slate-300">{a.name}</span>}
                 <span className="mt-1 flex items-center gap-1.5 text-xs text-slate-400"><span className={`h-2 w-2 shrink-0 rounded-full ${STATUS_DOT[a.status]}`} /><span className="truncate">{a.doing || STATUS_TEXT[a.status]}</span></span>
               </span>
             </button>
@@ -298,18 +302,19 @@ function FlatPlan({ office, onPick, start }: { office: OfficeState | null; onPic
   );
 }
 
-function AgentPanel({ agent, orders, onOrder, onAsk, onChat, onTeach, team }: { team: React.ReactNode; onChat: () => void; onTeach: () => void; agent: OfficeState['agents'][number]; orders: OfficeOrder[]; onOrder: (id: string) => void; onAsk: () => void }) {
+function AgentPanel({ names, call, agent, orders, onOrder, onAsk, onChat, onTeach, team }: { names: Record<string, string>; call: Call; team: React.ReactNode; onChat: () => void; onTeach: () => void; agent: OfficeState['agents'][number]; orders: OfficeOrder[]; onOrder: (id: string) => void; onAsk: () => void }) {
   const m = ROOM_META[agent.key];
   const mine = orders.filter((o) => o.steps.some((s) => s.agent === agent.key && s.status !== 'waiting'));
   return (
     <div className="space-y-5">
       <span className="flex h-14 w-14 items-center justify-center rounded-full ring-2" style={{ color: m.color, '--tw-ring-color': m.color } as React.CSSProperties}><m.icon size={26} /></span>
-      <Title title={agent.name} sub={`${agent.does[0].toUpperCase()}${agent.does.slice(1)}.`} />
+      <Title title={names[agent.key] || agent.name} sub={`${names[agent.key] ? `${agent.name}. ` : ''}${agent.does[0].toUpperCase()}${agent.does.slice(1)}.`} />
       <p className="flex items-center gap-2 text-sm font-bold text-white"><span className={`h-2.5 w-2.5 rounded-full ${STATUS_DOT[agent.status]}`} /> {STATUS_TEXT[agent.status]}{agent.doing ? `: ${agent.doing}` : ''}</p>
       <div className="space-y-2">
         {agent.key !== 'quality_auditor' && <button type="button" onClick={onChat} className={`${primary} w-full`}><MessageSquare size={16} /> Conversar</button>}
         <div className="flex gap-2">{agent.key !== 'quality_auditor' && <button type="button" onClick={onAsk} className={`${ghost} flex-1`}><Send size={15} /> Novo pedido</button>}<button type="button" onClick={onTeach} className={`${ghost} flex-1`}><Brain size={15} /> Ensinar</button></div>
       </div>
+      <NameField label="Nome do agente" key={agent.key} id={agent.key} names={names} call={call} />
       <div className="space-y-2"><h4 className="text-xs font-bold uppercase tracking-wide !text-slate-400">Especialistas</h4>{team}</div>
       <div className="space-y-2"><h4 className="text-xs font-bold uppercase tracking-wide !text-slate-400">Trabalhos recentes</h4><OrderList orders={mine} onOrder={onOrder} empty="Ainda sem entregas." /></div>
     </div>
@@ -363,7 +368,7 @@ function ModePicker({ mode, onChange }: { mode: OfficeMode; onChange: (m: Office
   );
 }
 
-function Composer({ target, specialist, call, onClose, onCreated }: { target: string | null; specialist?: OfficeSpecialist; call: Call; onClose: () => void; onCreated: (id: string) => void }) {
+function Composer({ names, target, specialist, call, onClose, onCreated }: { names: Record<string, string>; target: string | null; specialist?: OfficeSpecialist; call: Call; onClose: () => void; onCreated: (id: string) => void }) {
   const t = target === 'ops_director' ? null : target;
   const [f, setF] = useState({ what: '', client: '', url: '', refs: '' });
   const [mode, setMode] = useState<OfficeMode>('each_step');
@@ -377,7 +382,7 @@ function Composer({ target, specialist, call, onClose, onCreated }: { target: st
   return (
     <div className="absolute inset-0 z-40 flex items-end justify-center bg-black/60 p-0 sm:items-center sm:p-6" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <form aria-label="Novo pedido" onSubmit={(e) => { e.preventDefault(); void send(); }} className="max-h-full w-full max-w-xl space-y-4 overflow-y-auto rounded-t-3xl bg-[#0b1730] p-6 ring-1 ring-white/15 sm:rounded-3xl">
-        <div className="flex items-start justify-between"><Title title={specialist ? 'Pedido ao especialista' : t ? `Pedido para ${ROOM_META[t].short}` : 'Novo pedido'} sub={specialist ? `${specialist.name}. ${specialist.delivers}` : t ? 'Vai direto para este agente, sem passar pelo Diretor.' : 'O Diretor monta o plano e chama os agentes certos.'} /><button type="button" aria-label="Fechar" onClick={onClose} className="rounded-lg p-2 text-slate-400 hover:bg-white/10"><X size={18} /></button></div>
+        <div className="flex items-start justify-between"><Title title={specialist ? (names[specialist.key] ? `Pedido para ${names[specialist.key]}` : 'Pedido ao especialista') : t ? `Pedido para ${names[t] || ROOM_META[t].short}` : 'Novo pedido'} sub={specialist ? `${specialist.name}. ${specialist.delivers}` : t ? 'Vai direto para este agente, sem passar pelo Diretor.' : 'O Diretor monta o plano e chama os agentes certos.'} /><button type="button" aria-label="Fechar" onClick={onClose} className="rounded-lg p-2 text-slate-400 hover:bg-white/10"><X size={18} /></button></div>
         <Field label="O que precisa?" tip="Diga o resultado que quer receber, para quem é e onde vai usar. Quanto mais concreto, melhor a entrega."><textarea autoFocus required minLength={3} maxLength={4000} rows={4} value={f.what} onChange={set('what')} className={input} placeholder={specialist ? specialist.input : ROOM_META[t || 'ops_director'].example} /></Field>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Cliente ou negócio (opcional)" tip="Nome, ramo e cidade do cliente. Deixe vazio se o pedido é para a própria UmbuLab."><input maxLength={300} value={f.client} onChange={set('client')} className={input} placeholder="Clínica Sorriso, São Paulo" /></Field>
@@ -392,7 +397,7 @@ function Composer({ target, specialist, call, onClose, onCreated }: { target: st
   );
 }
 
-function OrderDrawer({ id, summary, call, onClose }: { id: string; summary?: OfficeOrder; call: Call; onClose: () => void }) {
+function OrderDrawer({ names, id, summary, call, onClose }: { names: Record<string, string>; id: string; summary?: OfficeOrder; call: Call; onClose: () => void }) {
   const [order, setOrder] = useState<OfficeOrder | null>(null);
   const [open, setOpen] = useState<number | null>(null);
   const [feedback, setFeedback] = useState('');
@@ -441,7 +446,7 @@ function OrderDrawer({ id, summary, call, onClose }: { id: string; summary?: Off
                 <section key={s.n} ref={s.status === 'review' ? reviewRef : undefined} className={`rounded-2xl ring-1 ${s.status === 'review' ? 'ring-amber-400/60' : 'ring-white/10'} bg-white/[0.04]`}>
                   <button type="button" aria-expanded={isOpen} disabled={!s.output && !s.error} onClick={() => setOpen(isOpen ? 0 : s.n)} className="flex w-full items-center gap-3 p-3 text-left">
                     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full ring-2" style={{ color: m.color, '--tw-ring-color': m.color } as React.CSSProperties}>{s.status === 'working' ? <Loader2 size={16} className="animate-spin" /> : <m.icon size={16} />}</span>
-                    <span className="min-w-0 flex-1"><span className="block text-sm font-bold text-white">{s.title}</span><span className="block text-xs text-slate-400">{s.specialist || m.short} · {STEP_TEXT[s.status]}{s.version > 1 ? ` · versão ${s.version}` : ''}</span></span>
+                    <span className="min-w-0 flex-1"><span className="block text-sm font-bold text-white">{s.title}</span><span className="block text-xs text-slate-400">{[nick(names, s.agent, s.specialist_key), s.specialist || m.short].filter(Boolean).join(' · ')} · {STEP_TEXT[s.status]}{s.version > 1 ? ` · versão ${s.version}` : ''}</span></span>
                   </button>
                   {isOpen && (s.output || s.error) && (
                     <div className="space-y-3 border-t border-white/10 p-4">
@@ -557,7 +562,7 @@ function NumbersPanel({ office }: { office: OfficeState }) {
     <div className="space-y-5">
       <Title title="Números" sub="Com base nos pedidos recentes desta planta." />
       <div className="grid grid-cols-2 gap-2">{[['Concluídos', String(done)], ['Em andamento', String(office.orders.filter((o) => ['queued', 'running'].includes(o.status)).length)], ['Gasto em 24 h', `${money(office.spent_today_cents, cur)} de ${money(office.config.daily_cap_cents, cur)}`], ['Gasto nestes pedidos', money(total, cur)]].map(([l, v]) => <div key={l} className="rounded-2xl bg-white/[0.05] p-3 ring-1 ring-white/10"><p className="text-xs text-slate-400">{l}</p><p className="mt-1 text-lg font-extrabold text-white">{v}</p></div>)}</div>
-      <div className="space-y-2"><h4 className="text-xs font-bold uppercase tracking-wide !text-slate-400">Entregas por agente</h4>{office.agents.map((a) => <div key={a.key} className="grid grid-cols-[110px_1fr_24px] items-center gap-2 text-xs"><span className="truncate text-slate-300">{ROOM_META[a.key].short}</span><span className="h-2 rounded-full bg-white/10"><span className="block h-full rounded-full bg-umbu-neon" style={{ width: `${(a.delivered / max) * 100}%` }} /></span><span className="text-right font-bold text-white">{a.delivered}</span></div>)}</div>
+      <div className="space-y-2"><h4 className="text-xs font-bold uppercase tracking-wide !text-slate-400">Entregas por agente</h4>{office.agents.map((a) => <div key={a.key} className="grid grid-cols-[110px_1fr_24px] items-center gap-2 text-xs"><span className="truncate text-slate-300">{office.config.names[a.key] || ROOM_META[a.key].short}</span><span className="h-2 rounded-full bg-white/10"><span className="block h-full rounded-full bg-umbu-neon" style={{ width: `${(a.delivered / max) * 100}%` }} /></span><span className="text-right font-bold text-white">{a.delivered}</span></div>)}</div>
     </div>
   );
 }

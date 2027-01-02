@@ -14,7 +14,7 @@ import crypto from 'node:crypto';
 import {
   BRIEF_FIELDS, KNOWLEDGE_KEY, OFFICE_AGENTS, OFFICE_CONFIG_KEY, OFFICE_KIND, OFFICE_ORDER_CAP_CENTS, PAIR_MAX_ATTEMPTS, PAIR_TTL_MS, STEP_LOCK_MS, STEP_MAX_ATTEMPTS,
   WORKER_KEY, WORKER_ONLINE_MS, WORKER_STATUS_KEY, applyLearn, dueRoutines, isClaimable, isOfficeAgent, localClock, newMeta, newPairCode, newWorkerToken,
-  nextStep, normalizeConfig, normalizeKnowledge, parseMention, normalizePairCode, orderStatus, parsePlan, parseStep, planSpec, planText, requestChanges, sameHash, sha256, specialistOf, stepSpec, gatesOf, isDirect,
+  nextStep, normalizeConfig, normalizeKnowledge, parseMention, normalizePairCode, orderStatus, parsePlan, parseStep, planSpec, planText, requestChanges, sameHash, sha256, specialistOf, calledAs, canBeNamed, cleanName, nameProblem, stepSpec, gatesOf, isDirect,
   type ChatTurn, type GateRecord, type OfficeAgentKey, type OfficeConfig, type OfficeKnowledge, type OfficeLearn, type OfficeMeta, type OfficeStep, type StepSpec,
 } from './agentOffice.js';
 import { SPECIALISTS } from './specialists.js';
@@ -93,7 +93,7 @@ async function saveOrder(db: Db, m: Mission, patch: Record<string, unknown> = {}
 }
 
 async function createOrder(deps: OfficeDeps, cfg: OfficeConfig, input: { text: unknown; mode?: unknown; target?: unknown; specialist?: unknown; source: OfficeMeta['source']; userId?: string | null; dedupe?: string; routine_id?: string; title?: string }): Promise<Mission> {
-  const said = parseMention(str(input.text, 16_000));
+  const said = parseMention(str(input.text, 16_000), cfg.names);
   const order = said.text;
   const target = said.agent ?? input.target;
   const specialist = said.specialist ?? (said.agent ? null : input.specialist);
@@ -317,7 +317,7 @@ export async function advanceOffice(deps: OfficeDeps, startMs = Date.now()): Pro
       meta.reply = plan.kind === 'answer' || plan.kind === 'question' ? plan.reply : null;
       meta.learn = plan.learn || null;
       if (plan.learn) cur.title = 'Guardar no conhecimento da equipe';
-      cur.output = planText(plan);
+      cur.output = planText(plan, cfg.names);
       cur.summary = plan.reply.slice(0, 400);
       cur.needs = plan.kind === 'question' ? [plan.reply.slice(0, 1200)] : [];
       // Guardar algo novo muda o trabalho daqui em diante: pede sempre um sim. Numa conversa direta não há plano a aprovar.
@@ -429,7 +429,7 @@ function orderView(m: Mission, full: boolean) {
     currency: m.currency_code, cents: m.spent_amount_cents, cap_cents: m.budget_cap_cents, created_at: m.created_at, updated_at: m.updated_at,
     mode: meta.mode, source: meta.source, target: meta.target_agent, specialist: meta.specialist || null, gates: meta.steps.length > 1 ? gatesOf(meta.steps) : [], decisions: (meta.gates || []).map(({ level, decision, at, details }) => ({ level, decision, at, details })), learn: Boolean(meta.learn), reply: meta.reply, next_try_at: meta.next_try_at, archived: meta.archived,
     steps: meta.steps.map((s) => ({
-      n: s.n, agent: s.agent, specialist: specialistOf(s.specialist)?.name || null, title: s.title, status: CLOSED.includes(m.status) && s.status !== 'done' ? (m.status === 'completed' ? 'done' : 'waiting') : s.status,
+      n: s.n, agent: s.agent, specialist_key: s.specialist || null, specialist: specialistOf(s.specialist)?.name || null, title: s.title, status: CLOSED.includes(m.status) && s.status !== 'done' ? (m.status === 'completed' ? 'done' : 'waiting') : s.status,
       version: s.version, summary: s.summary, needs: s.needs, error: s.error, started_at: s.started_at, finished_at: s.finished_at, cents: s.cents,
       ...(full ? { output: s.output, brief: s.brief, handoff: s.handoff || null } : {}),
     })),
@@ -531,7 +531,7 @@ export async function handleWorkerAction(action: string, req: VercelRequest, res
       const r = await advanceOffice(deps);
       const [orders, c] = await Promise.all([recentOrders(db, 15), cfg()]);
       const note = (m: Mission, s: OfficeStep) => ({
-        id: m.id, title: m.title, source: m.metadata.source, step: s.n, version: s.version, agent: s.agent, agent_name: OFFICE_AGENTS[s.agent].name, step_title: s.title,
+        id: m.id, title: m.title, source: m.metadata.source, step: s.n, version: s.version, agent: s.agent, agent_name: calledAs(c.names, s.agent, s.specialist), step_title: s.title,
         summary: s.summary, needs: s.needs, final: s.n > 1 && s.n === m.metadata.steps.length, question: s.n === 1 && Boolean(m.metadata.reply), error: s.error,
       });
       const pick = (status: string) => orders.filter((m) => !CLOSED.includes(m.status)).flatMap((m) => m.metadata.steps.filter((s) => s.status === status).map((s) => note(m, s)));
@@ -569,7 +569,7 @@ export async function handleWorkerAction(action: string, req: VercelRequest, res
         done: s.orders.filter((o) => o.status === 'completed' && Date.parse(o.updated_at) > since).map((o) => o.title),
         waiting: open.filter((o) => o.status === 'waiting_approval').map((o) => o.title), failed: open.filter((o) => o.status === 'failed').map((o) => o.title),
         working: open.filter((o) => o.status === 'queued' || o.status === 'running').map((o) => o.title),
-        agents: s.agents.map((a) => ({ key: a.key, name: a.name, status: a.status, doing: a.doing })),
+        agents: s.agents.map((a) => ({ key: a.key, name: calledAs(s.config.names, a.key), status: a.status, doing: a.doing })),
       });
     }
     // Parar é sempre seguro, por isso a VPS pode fazê-lo. Voltar a ligar só no painel.
@@ -622,6 +622,18 @@ export async function handleOfficeAction(action: string, req: VercelRequest, res
       const next = normalizeKnowledge({ ...normalizeKnowledge(cur.value), ...(body.patch as Record<string, unknown>) });
       if (!(await writeKey(db, KNOWLEDGE_KEY, next, cur.version))) throw fail(409, 'O conhecimento mudou entretanto. Tente de novo.');
       return res.status(200).json({ ok: true, knowledge: next, version: (await readKey(db, KNOWLEDGE_KEY)).version });
+    }
+    if (action === 'office_name') {
+      if (!canBeNamed(body.key)) throw fail(400, 'Agente desconhecido.');
+      const cur = await readKey(db, OFFICE_CONFIG_KEY);
+      const next = normalizeConfig(cur.value);
+      const name = cleanName(body.name);
+      if (!name && str(body.name, 60)) throw fail(400, 'Escreva um nome com pelo menos duas letras.');
+      const problem = nameProblem(next.names, body.key, name);
+      if (problem) throw fail(400, problem);
+      if (name) next.names[body.key] = name; else delete next.names[body.key];
+      if (!(await writeKey(db, OFFICE_CONFIG_KEY, next, cur.version))) throw fail(409, 'A configuração mudou entretanto. Tente guardar de novo.');
+      return res.status(200).json({ ok: true, office: await state() });
     }
     if (action === 'office_save') {
       const cur = await readKey(db, OFFICE_CONFIG_KEY);

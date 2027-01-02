@@ -18,3 +18,7 @@
 - **L2 (gasto):** só no painel, só com o pedido concluído e com o parecer de Finanças, que entra sozinho no plano. Guarda conta, período, moeda e teto. Não liga anúncios.
 - O Telegram pode aprovar L1. Não pode autorizar L2.
 - Os especialistas não têm pesquisa na internet, terminal nem arquivos neste motor: marcam esses pontos como "não executado".
+
+## Nomes próprios
+
+O dono pode dar um nome a cada agente e especialista (`office_name`, guardado em `agents_office.names`). O nome aparece na planta, na equipe, nas conversas e no Telegram, e serve para chamar: `@Ana uma capa para o blog`. Não muda a função, as chaves canónicas nem as regras. Nomes repetidos, ou iguais ao atalho de outro agente, são recusados. O perfil de Operações usa o nome do Diretor e o de Auditoria usa o do Auditor.

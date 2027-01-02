@@ -5,7 +5,7 @@ import type { RoomStatus } from './officeScene';
 export type OfficeMode = 'each_step' | 'final_only' | 'auto';
 export type StepStatus = 'waiting' | 'working' | 'review' | 'done' | 'failed';
 export interface OfficeStepView {
-  n: number; agent: string; specialist: string | null; title: string; status: StepStatus; version: number; summary: string | null; needs: string[]; error: string | null;
+  n: number; agent: string; specialist_key: string | null; specialist: string | null; title: string; status: StepStatus; version: number; summary: string | null; needs: string[]; error: string | null;
   started_at: string | null; finished_at: string | null; cents: number; output?: string | null; brief?: string; handoff?: string | null;
 }
 export interface OfficeOrder {
@@ -23,6 +23,8 @@ export interface OfficeRoutine { id?: string; title: string; text: string; days:
 export interface OfficeConfig {
   brief: { company: string; offer: string; audience: string; tone: string; avoid: string; rules: string };
   timezone: string; language: 'pt-BR' | 'pt-PT'; daily_cap_cents: number; routines: OfficeRoutine[];
+  /** Nomes próprios, por chave de agente ou de especialista. */
+  names: Record<string, string>;
 }
 export interface OfficeSkill { id: string; title: string; text: string; agents: string[]; enabled: boolean }
 export interface OfficeNote { id: string; title: string; text: string; created_at: string }
@@ -41,6 +43,11 @@ export interface OfficeState {
   worker: { paired: boolean; paired_at: string | null; last_seen_at: string | null; version: string | null; telegram: boolean; online: boolean; code_expires_at: string | null };
   agents: OfficeAgent[]; orders: OfficeOrder[]; can_advance: boolean;
 }
+
+/** O Diretor e o Auditor já entram em todos os pedidos: o nome é o do próprio agente. */
+export const FIXED = ['ul-operacoes', 'ul-auditoria'];
+/** Nome próprio de quem faz a etapa, se o dono lhe deu um. */
+export const nick = (names: Record<string, string>, agent: string, specialist?: string | null): string | undefined => names[specialist && !FIXED.includes(specialist) ? specialist : agent];
 
 /** A última decisão de um pedido com peças é a revisão L1 do conteúdo. */
 export const approveLabel = (o: OfficeOrder) => { const r = o.steps.find((s) => s.status === 'review'); return o.learn ? 'Guardar' : r && r.n > 1 && r.n === o.steps.length && o.gates.includes('L1') ? 'Aprovar conteúdo (L1)' : 'Aprovar'; };

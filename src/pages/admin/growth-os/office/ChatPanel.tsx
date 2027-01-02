@@ -4,7 +4,7 @@ import { showToast } from '../../../../components/ui/Toast';
 import { CoordinatorSpeechController, loadVoicePreferences } from '../utils/coordinatorVoiceEngine';
 import { ROOM_META, ROOM_ORDER } from './agentsMeta';
 import { MiniMarkdown } from './MiniMarkdown';
-import { approveLabel, BRIEF_QUESTIONS, when, type OfficeCall, type OfficeMode, type OfficeOrder, type OfficeState } from './officeApi';
+import { approveLabel, BRIEF_QUESTIONS, nick, when, type OfficeCall, type OfficeMode, type OfficeOrder, type OfficeState } from './officeApi';
 import { btn, ghost, input, primary, STATUS_DOT, STATUS_TEXT } from './officeUi';
 import { useMic } from './useMic';
 
@@ -99,8 +99,10 @@ export function ChatPanel({ office, call, agent, onAgent, onOrder, onKnowledge, 
 
   const a = office.agents.find((x) => x.key === agent);
   const m = ROOM_META[agent];
+  const names = office.config.names;
+  const called = names[agent] || m.short;
   const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  const shown = CHATS.filter((k) => plain(`${ROOM_META[k].short} ${office.agents.find((x) => x.key === k)?.name || ''}`).includes(plain(find)));
+  const shown = CHATS.filter((k) => plain(`${names[k] || ''} ${ROOM_META[k].short} ${office.agents.find((x) => x.key === k)?.name || ''}`).includes(plain(find)));
   const cut = since && list ? list.findIndex((o) => o.created_at >= since) : -1;
 
   return (
@@ -117,7 +119,7 @@ export function ChatPanel({ office, call, agent, onAgent, onOrder, onKnowledge, 
             return (
               <li key={k}><button type="button" aria-current={k === agent} onClick={() => { onAgent(k); setNarrowList(false); }} className={`flex w-full items-center gap-3 rounded-xl p-2.5 text-left transition ${k === agent ? 'bg-white/10' : 'hover:bg-white/[0.06]'}`}>
                 <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full ring-2" style={{ color: r.color, '--tw-ring-color': r.color } as React.CSSProperties}><r.icon size={16} />{x && <span className={`absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-[#081022] ${STATUS_DOT[x.status]}`} />}</span>
-                <span className="min-w-0 flex-1"><span className="block truncate text-sm font-bold text-white">{r.short}</span><span className="block truncate text-xs text-slate-400">{x?.doing || (k === 'ops_director' ? 'Peça aqui' : x ? STATUS_TEXT[x.status] : '')}</span></span>
+                <span className="min-w-0 flex-1"><span className="block truncate text-sm font-bold text-white">{names[k] || r.short}</span><span className="block truncate text-xs text-slate-400">{names[k] ? `${r.short} · ` : ''}{x?.doing || (k === 'ops_director' ? 'Peça aqui' : x ? STATUS_TEXT[x.status] : '')}</span></span>
                 {waiting > 0 ? <span className="min-w-[18px] rounded-full bg-umbu-accent px-1 text-center text-[11px] font-extrabold text-zinc-950">{waiting}</span> : fresh ? <span className="h-2 w-2 rounded-full bg-umbu-neon" title="Resposta nova" /> : null}
               </button></li>
             );
@@ -128,7 +130,7 @@ export function ChatPanel({ office, call, agent, onAgent, onOrder, onKnowledge, 
       <div className={`${narrowList ? 'hidden' : 'flex'} min-w-0 flex-1 flex-col md:flex`}>
         <div className="flex items-center gap-2 border-b border-white/10 p-3 pr-14">
           <button type="button" aria-label="Ver conversas" onClick={() => setNarrowList(true)} className="rounded-lg p-2 text-slate-300 hover:bg-white/10 md:hidden"><ChevronLeft size={18} /></button>
-          <div className="min-w-0 flex-1"><p className="truncate text-sm font-extrabold text-white">{a?.name}</p><p className="truncate text-xs text-slate-400">{a?.doing || a?.does}</p></div>
+          <div className="min-w-0 flex-1"><p className="truncate text-sm font-extrabold text-white">{names[agent] || a?.name}</p><p className="truncate text-xs text-slate-400">{names[agent] ? `${a?.name} · ` : ''}{a?.doing || a?.does}</p></div>
           {([[aloud ? 'Desligar resposta em voz alta' : 'Ouvir respostas em voz alta', aloud ? Volume2 : VolumeX, () => { if (aloud) voice.stopSpeaking(); setAloud(!aloud); }, aloud], ['Conhecimento', Brain, onKnowledge, false], ['Nova conversa', MessageSquarePlus, () => void restart(), false]] as Array<[string, React.ElementType, () => void, boolean]>).map(([label, Icon, fn, on]) => (
             <button key={label} type="button" title={label} aria-label={label} onClick={fn} className={`rounded-lg p-2 ${on ? 'bg-umbu-neon text-zinc-950' : 'text-slate-300 hover:bg-white/10'}`}><Icon size={17} /></button>
           ))}
@@ -144,7 +146,7 @@ export function ChatPanel({ office, call, agent, onAgent, onOrder, onKnowledge, 
                   <button type="button" onClick={() => setText(m.example)} className={`${ghost} h-auto py-2 text-left font-semibold`}>{m.example}</button>
                 </div>
               )}
-              {list.map((o, i) => <div key={o.id} className="space-y-3">{i === cut && cut > 0 && <p className="flex items-center gap-3 text-[11px] font-bold text-slate-500 before:h-px before:flex-1 before:bg-white/10 after:h-px after:flex-1 after:bg-white/10">Nova conversa</p>}<Turn o={o} call={call} onOrder={onOrder} onChanged={(n) => setList((l) => (l || []).map((x) => (x.id === n.id ? n : x)))} /></div>)}
+              {list.map((o, i) => <div key={o.id} className="space-y-3">{i === cut && cut > 0 && <p className="flex items-center gap-3 text-[11px] font-bold text-slate-500 before:h-px before:flex-1 before:bg-white/10 after:h-px after:flex-1 after:bg-white/10">Nova conversa</p>}<Turn o={o} names={names} call={call} onOrder={onOrder} onChanged={(n) => setList((l) => (l || []).map((x) => (x.id === n.id ? n : x)))} /></div>)}
               {agent === 'ops_director' && !question && missing.length > 0 && <button type="button" onClick={() => { setSkipped([]); setAsking(true); }} className={`${ghost} w-full`}>Apresentar a minha empresa ({missing.length} {missing.length === 1 ? 'pergunta' : 'perguntas'})</button>}
               {question && <div className="max-w-[88%] space-y-2 rounded-2xl rounded-tl-sm bg-umbu-neon/10 p-4 ring-1 ring-umbu-neon/40"><p className="text-sm font-bold text-white">{question.ask}</p><p className="text-xs text-slate-300">{question.hint}</p><div className="flex gap-4 text-xs font-bold text-slate-400"><button type="button" onClick={() => setSkipped((s) => [...s, question.field])} className="hover:text-white">Pular</button><button type="button" onClick={() => setAsking(false)} className="hover:text-white">Responder depois</button></div></div>}
             </>
@@ -154,8 +156,8 @@ export function ChatPanel({ office, call, agent, onAgent, onOrder, onKnowledge, 
 
         <form onSubmit={(e) => { e.preventDefault(); void send(); }} className="space-y-2 border-t border-white/10 bg-[#0b1730] p-3">
           {file && <p className="flex items-center gap-2 rounded-lg bg-white/10 px-3 py-1.5 text-xs text-white"><FileText size={14} /><span className="min-w-0 flex-1 truncate">{file.name}</span><button type="button" aria-label="Tirar anexo" onClick={() => setFile(null)}><X size={14} /></button></p>}
-          <textarea aria-label={question ? 'A sua resposta' : `Mensagem para ${m.short}`} rows={2} value={text} disabled={office.paused && !question} maxLength={question ? 1200 : 6000} onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }} placeholder={office.paused && !question ? 'Equipe em pausa' : mic.on ? 'Ouvindo…' : question ? 'Escreva a resposta' : `Mensagem para ${m.short}`} className={`${input} resize-none`} />
+          <textarea aria-label={question ? 'A sua resposta' : `Mensagem para ${called}`} rows={2} value={text} disabled={office.paused && !question} maxLength={question ? 1200 : 6000} onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }} placeholder={office.paused && !question ? 'Equipe em pausa' : mic.on ? 'Ouvindo…' : question ? 'Escreva a resposta' : `Mensagem para ${called}`} className={`${input} resize-none`} />
           <div className="flex items-center gap-2">
             <input ref={picker} type="file" accept=".md,.txt,.csv" className="hidden" aria-hidden="true" tabIndex={-1} onChange={(e) => { void pickFile(e.target.files?.[0]); e.target.value = ''; }} />
             {!question && <button type="button" title="Anexar texto (.md, .txt, .csv)" aria-label="Anexar arquivo de texto" onClick={() => picker.current?.click()} className={`${ghost} !px-3`}><Paperclip size={16} /></button>}
@@ -170,7 +172,7 @@ export function ChatPanel({ office, call, agent, onAgent, onOrder, onKnowledge, 
 }
 
 /** Um pedido visto como conversa: a mensagem do dono e a resposta do agente, com a decisão ali mesmo. */
-function Turn({ o, call, onOrder, onChanged }: { o: OfficeOrder; call: OfficeCall; onOrder: (id: string) => void; onChanged: (o: OfficeOrder) => void }) {
+function Turn({ o, names, call, onOrder, onChanged }: { o: OfficeOrder; names: Record<string, string>; call: OfficeCall; onOrder: (id: string) => void; onChanged: (o: OfficeOrder) => void }) {
   const [feedback, setFeedback] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const mine = splitFile(o.text);
@@ -188,9 +190,9 @@ function Turn({ o, call, onOrder, onChanged }: { o: OfficeOrder; call: OfficeCal
     <>
       <div className="ml-auto max-w-[85%] rounded-2xl rounded-tr-sm bg-[#0b3a94] p-3 text-sm text-white ring-1 ring-white/10"><p className="whitespace-pre-wrap break-words">{mine.text}</p>{mine.file && <p className="mt-2 flex items-center gap-1.5 text-xs text-slate-300"><FileText size={13} /> {mine.file}</p>}<p className="mt-1 text-right text-[10px] text-slate-400">{when(o.created_at)}{o.source === 'telegram' ? ' · Telegram' : ''}</p></div>
       <div className={`max-w-[92%] space-y-3 rounded-2xl rounded-tl-sm bg-white/[0.06] p-4 ring-1 ${review ? 'ring-amber-400/60' : 'ring-white/10'}`}>
-        {o.steps.length > 2 && !o.target && <ul className="space-y-1 text-xs text-slate-300">{o.steps.slice(1).map((s) => <li key={s.n} className="flex items-center gap-2">{s.status === 'done' ? <Check size={13} className="text-emerald-400" /> : s.status === 'working' ? <Loader2 size={13} className="animate-spin text-sky-300" /> : <span className={`mx-[3px] h-1.5 w-1.5 rounded-full ${s.status === 'review' ? 'bg-amber-400' : 'bg-slate-600'}`} />}<span className="shrink-0 font-bold text-white">{ROOM_META[s.agent]?.short}</span> <span className="truncate">{s.title}</span></li>)}</ul>}
+        {o.steps.length > 2 && !o.target && <ul className="space-y-1 text-xs text-slate-300">{o.steps.slice(1).map((s) => <li key={s.n} className="flex items-center gap-2">{s.status === 'done' ? <Check size={13} className="text-emerald-400" /> : s.status === 'working' ? <Loader2 size={13} className="animate-spin text-sky-300" /> : <span className={`mx-[3px] h-1.5 w-1.5 rounded-full ${s.status === 'review' ? 'bg-amber-400' : 'bg-slate-600'}`} />}<span className="shrink-0 font-bold text-white">{nick(names, s.agent, s.specialist_key) || ROOM_META[s.agent]?.short}</span> <span className="truncate">{s.title}</span></li>)}</ul>}
         {body && <MiniMarkdown text={body} />}
-        {active && <p role="status" className="flex items-center gap-2 text-sm text-slate-300"><Loader2 size={15} className="animate-spin" /> {ROOM_META[active.agent]?.short}: {active.title}…</p>}
+        {active && <p role="status" className="flex items-center gap-2 text-sm text-slate-300"><Loader2 size={15} className="animate-spin" /> {nick(names, active.agent, active.specialist_key) || ROOM_META[active.agent]?.short}: {active.title}…</p>}
         {failed && <p className="flex gap-2 text-sm text-amber-200"><AlertTriangle size={16} className="mt-0.5 shrink-0" /> {failed.error}</p>}
         {o.status === 'completed' && o.gates.includes('L2') && !o.decisions.some((d) => d.level === 'L2') && <p className="flex gap-2 text-sm text-amber-200"><AlertTriangle size={16} className="mt-0.5 shrink-0" /> Gasto por autorizar (L2). Abra os detalhes para decidir.</p>}
         {o.status === 'cancelled' && <p className="text-sm text-slate-400">Pedido cancelado.</p>}
