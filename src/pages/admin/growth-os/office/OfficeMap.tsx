@@ -146,8 +146,8 @@ export function OfficeMap({ office, focus, picked, inset, onPick, onSpace, onRes
     for (const k of SECTOR_KEYS) sectorTeam(office, k).forEach((a, i) => { const s = ROOMS[k].seats; m.set(a.key, s[i % s.length]); });
     return m;
   }, [office]);
-  const now = useRef({ office, focus, onAway });
-  now.current = { office, focus, onAway };
+  const now = useRef({ office, focus, picked, onAway });
+  now.current = { office, focus, picked, onAway };
 
   const walk = useCallback((key: string, path: Point[], speed = SPEED) => {
     const el = people.current.get(key), b = bodies.current.get(key);
@@ -157,15 +157,15 @@ export function OfficeMap({ office, focus, picked, inset, onPick, onSpace, onRes
     const lens = path.slice(1).map((p, i) => Math.hypot(p[0] - path[i][0], p[1] - path[i][1])), total = lens.reduce((a, c) => a + c, 0);
     b.at = end;
     el.style.transform = place(end);
-    if (still || total < 2) { b.anim = null; el.classList.remove('is-walking'); el.style.zIndex = String(Math.round(end[1])); return; }
+    if (still || total < 2) { b.anim = null; delete el.dataset.walking; el.style.zIndex = String(Math.round(end[1])); return; }
     let sum = 0;
     const offsets = [0, ...lens.map((l) => (sum += l) / total)];
     const duration = (total / speed) * 1000;
     b.path = path; b.speed = speed; b.started = performance.now();
     el.style.zIndex = String(Math.round(Math.max(...path.map((p) => p[1]))));
-    el.classList.add('is-walking');
+    el.dataset.walking = '';
     b.anim = el.animate(path.map((p, i) => ({ transform: place(p), offset: Math.min(1, offsets[i]) })), { duration, easing: 'linear' });
-    b.anim.onfinish = () => { b.anim = null; el.classList.remove('is-walking'); el.style.zIndex = String(Math.round(end[1])); };
+    b.anim.onfinish = () => { b.anim = null; delete el.dataset.walking; el.style.zIndex = String(Math.round(end[1])); };
   }, [still]);
   /** Onde a pessoa está agora, mesmo a meio do caminho, e o que já percorreu. */
   const whereIs = useCallback((b: Body): Point[] => {
@@ -189,12 +189,13 @@ export function OfficeMap({ office, focus, picked, inset, onPick, onSpace, onRes
     if (!b?.out) return;
     const back = b.anim ? whereIs(b).reverse() : [...b.out].reverse();
     b.out = null; b.space = null; b.visit = null; b.duty = null;
+    delete people.current.get(key)?.dataset.guest;
     walk(key, back, hurry ? SPEED * 5 : SPEED);
   }, [walk, whereIs]);
   /** Só passeia quem não tem trabalho, e nunca quem está na sala que se está a ver. */
   const mayRest = useCallback((key: string) => {
     const a = now.current.office.agents.find((x) => x.key === key);
-    if (a && bodies.current.get(key)?.duty) return a.status === 'free';
+    if (a && bodies.current.get(key)?.duty) return a.status === 'free' && now.current.picked !== key;
     return Boolean(a && a.status === 'free' && a.sector !== 's01' && a.sector !== now.current.focus);
   }, []);
   const rest = useCallback((instant: boolean) => {
@@ -249,7 +250,7 @@ export function OfficeMap({ office, focus, picked, inset, onPick, onSpace, onRes
     const back = [...bodies.current].filter(([k, b]) => b.out && !mayRest(k));
     back.forEach(([k]) => goHome(k, true));
     if (back.length) tell();
-  }, [office, focus, goHome, mayRest, tell]);
+  }, [office, focus, picked, goHome, mayRest, tell]);
 
   // ---------------------------------------------------------------- conversas
   const later = useCallback((ms: number, fn: () => void) => {
@@ -279,7 +280,10 @@ export function OfficeMap({ office, focus, picked, inset, onPick, onSpace, onRes
       for (const [key, b] of all) {
         if (b.anim || !b.out || !b.visit) continue;
         const host = b.visit, duty = b.duty;
-        b.visit = null; b.duty = duty; b.until = Date.now() + (duty ? 3800 : 6500);
+        // Visita na sala aberta: fica iluminada com os da casa.
+        const el = people.current.get(key), sec = now.current.office.agents.find((a) => a.key === host)?.sector;
+        if (el && sec === now.current.focus) el.dataset.guest = '';
+        b.visit = null; b.until = Date.now() + (duty ? 3800 : 6500);
         if (duty) { say(key, `Entrega: ${short(duty)}`, 3000); later(1500, () => say(host, 'Recebido, obrigado!', 2400)); } else converse(key, host, visitTalk());
       }
       // Quem foi entregar trabalho não fica à espera do passeio seguinte para voltar.
@@ -304,7 +308,7 @@ export function OfficeMap({ office, focus, picked, inset, onPick, onSpace, onRes
     for (const h of list) {
       const b = bodies.current.get(h.from), to = bodies.current.get(h.to);
       if (!b || !to) continue;
-      if (still || b.out || b.anim || office.agents.find((a) => a.key === h.from)?.status !== 'free') { say(h.from, `Entrega: ${short(h.title)}`, 3400); continue; }
+      if (still || b.out || b.anim || office.agents.find((a) => a.key === h.from)?.status !== 'free' || now.current.picked === h.from) { say(h.from, `Entrega: ${short(h.title)}`, 3400); continue; }
       b.out = visitRoute(b.home, to.home); b.visit = h.to; b.duty = h.title; b.until = Date.now() + 60_000;
       walk(h.from, b.out, SPEED * 3);
     }
