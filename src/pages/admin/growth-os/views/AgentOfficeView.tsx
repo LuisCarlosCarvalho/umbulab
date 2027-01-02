@@ -569,6 +569,10 @@ function VpsPanel({ office, call, refresh }: { office: OfficeState; call: Call; 
         <p className="mt-1 text-xs text-slate-400">{w.paired ? `Último sinal: ${when(w.last_seen_at) || 'nenhum'} · Telegram ${w.telegram ? 'ligado' : 'por ligar'}${w.version ? ` · versão ${w.version}` : ''}` : 'Até lá, a equipe trabalha enquanto esta tela estiver aberta.'}</p>
         {w.paired && !w.online && <p className="mt-2 text-xs text-amber-200">No terminal da VPS, escreva <code>umbulab reparar</code>.</p>}
       </div>
+      <figure>
+        <video controls playsInline preload="none" poster="/agentes/vps-passo-a-passo.webp" src="/agentes/vps-passo-a-passo.mp4" aria-label="Vídeo: como ligar a VPS e como ela conversa com o painel" className="aspect-video w-full rounded-2xl bg-black ring-1 ring-white/10" />
+        <figcaption className="mt-2 text-xs text-slate-400">Veja em 2 minutos como ligar a VPS e como ela conversa com o painel. Abra em tela cheia para ler melhor.</figcaption>
+      </figure>
       <ol className="space-y-4 text-sm text-slate-300">
         <li><p className="font-bold text-white">1. Abra o terminal da VPS</p><p className="mt-1">No painel da sua hospedagem, procure "Terminal" ou "Console". Funciona em Ubuntu e Debian, mesmo que a VPS já tenha outros programas.</p></li>
         <li><p className="mb-2 font-bold text-white">2. Cole esta linha no terminal</p>
@@ -576,7 +580,7 @@ function VpsPanel({ office, call, refresh }: { office: OfficeState; call: Call; 
             : <button type="button" disabled={busy} onClick={() => void act('office_pair_code')} className={`${primary} w-full`}>{busy && <Loader2 size={16} className="animate-spin" />} {w.paired ? 'Criar linha para reinstalar' : 'Criar a minha linha de instalação'}</button>}</li>
         <li><p className="font-bold text-white">3. Espere o "Pronto"</p><p className="mt-1">O instalador não faz perguntas. Demora entre 1 e 5 minutos e esta tela muda sozinha para "Ligada".</p>{code && !w.online && <p role="status" className="mt-2 flex items-center gap-2 text-xs font-bold text-sky-300"><Loader2 size={14} className="animate-spin" /> À espera da VPS…</p>}{w.online && <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs">{SECTOR_KEYS.map((k) => <li key={k} className="flex items-center gap-1.5"><span className={`h-2 w-2 rounded-full ${STATUS_DOT[whoIs(office, k).status]}`} />{SECTOR_META[k].short}</li>)}</ul>}</li>
         <li><p className="font-bold text-white">4. Opcional: falar pelo Telegram</p><p className="mt-1">No <a href="https://t.me/BotFather" target="_blank" rel="noreferrer" className="font-bold text-umbu-neon underline">@BotFather</a>, envie <code>/newbot</code> e guarde a chave. No terminal da VPS, escreva <code>umbulab telegram</code>, cole a chave e abra o link no celular.</p></li>
-        <li><p className="font-bold text-white">5. Opcional: um tópico para cada agente</p><p className="mt-1">Crie um grupo no Telegram, ative os Tópicos, adicione o bot como administrador com "Gerenciar tópicos" e envie <code>/grupo</code>.</p></li>
+        <li><p className="font-bold text-white">5. Opcional: um tópico para cada setor</p><p className="mt-1">Crie um grupo no Telegram, ative os Tópicos, adicione o bot como administrador com "Gerenciar tópicos" e envie <code>/grupo</code>.</p></li>
       </ol>
       <a href="/agentes/manual.html" target="_blank" rel="noreferrer" className={`${ghost} w-full`}>Abrir o manual completo</a>
       <p className="text-xs text-slate-500">A VPS não recebe a chave da IA nem do banco de dados. Só guarda a sua própria chave, que pode cancelar aqui.</p>

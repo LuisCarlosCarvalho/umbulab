@@ -284,7 +284,7 @@ async function workLoop() {
 }
 async function chatLoop() {
   if (!TG) return log('Telegram por ligar: escreva "umbulab telegram" no terminal.');
-  tg('setMyCommands', { commands: [['resumo', 'O que está feito e à sua espera'], ['equipe', 'O que cada setor está fazendo'], ['empresa', 'Apresentar a empresa'], ['nova', 'Começar uma conversa nova'], ['modo', 'Etapa a etapa, só o final ou automático'], ['grupo', 'Um tópico para cada agente'], ['ajuda', 'Como funciona'], ['parar', 'Pausar toda a IA']].map(([command, description]) => ({ command, description })) }).catch(() => {});
+  tg('setMyCommands', { commands: [['resumo', 'O que está feito e à sua espera'], ['equipe', 'O que cada setor está fazendo'], ['empresa', 'Apresentar a empresa'], ['nova', 'Começar uma conversa nova'], ['modo', 'Etapa a etapa, só o final ou automático'], ['grupo', 'Um tópico para cada setor'], ['ajuda', 'Como funciona'], ['parar', 'Pausar toda a IA']].map(([command, description]) => ({ command, description })) }).catch(() => {});
   let errors = 0;
   for (;;) {
     try {
