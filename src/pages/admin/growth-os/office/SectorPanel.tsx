@@ -1,6 +1,7 @@
 import { ArrowLeft, Brain, ChevronRight, FlaskConical, MessageSquare, Send } from 'lucide-react';
 import { whoIs } from './agentsMeta';
 import { OrderList, Part, Title } from './bits';
+import { AgentCard, drawing } from './Portrait';
 import { NameField } from './NameField';
 import type { OfficeCall, OfficeOrder, OfficeState, OfficeTeam } from './officeApi';
 import { ghost, primary, STATUS_DOT, STATUS_TEXT } from './officeUi';
@@ -19,7 +20,12 @@ export function SectorPanel({ office, team, who, call, onPick, onChat, onTeach, 
   return (
     <div className="space-y-5">
       {isAgent && w.sector !== 's01' && <button type="button" onClick={() => onPick(w.sector)} className="flex items-center gap-1.5 text-xs font-bold text-slate-400 hover:text-white"><ArrowLeft size={14} /> Setor {w.meta.name}</button>}
-      <span className="flex h-14 w-14 items-center justify-center rounded-full ring-2" style={{ color: w.meta.color, '--tw-ring-color': w.meta.color } as React.CSSProperties}><Icon size={26} /></span>
+      {isAgent ? (
+        <div className="relative flex h-72 items-end justify-center overflow-hidden rounded-3xl bg-[#11203c] pt-4 ring-1 ring-white/10" style={{ backgroundImage: `radial-gradient(60% 55% at 50% 45%, ${w.meta.color}44, transparent)` }}>
+          <span className="absolute left-4 top-3 text-sm font-bold" style={{ color: w.meta.color }}>{w.agent?.number ? `#${String(w.agent.number).padStart(2, '0')}` : w.meta.short}</span>
+          <img src={drawing(who)} alt={`Desenho de ${w.called}`} className={`h-full w-auto object-contain pb-3 ${w.status === 'paused' ? 'opacity-60 grayscale' : ''}`} />
+        </div>
+      ) : <span className="flex h-14 w-14 items-center justify-center rounded-full ring-2" style={{ color: w.meta.color, '--tw-ring-color': w.meta.color } as React.CSSProperties}><Icon size={26} /></span>}
       <Title title={w.called} sub={isAgent ? [w.own && w.role, person?.delivers].filter(Boolean).join('. ') : sector?.purpose || ''} />
       <p className="flex items-center gap-2 text-sm font-bold text-white"><span className={`h-2.5 w-2.5 shrink-0 rounded-full ${STATUS_DOT[w.status]}`} /> {STATUS_TEXT[w.status]}{w.doing ? `: ${w.doing}` : ''}</p>
       <div className="space-y-2">
@@ -29,12 +35,7 @@ export function SectorPanel({ office, team, who, call, onPick, onChat, onTeach, 
 
       {!isAgent && (
         <section className="space-y-2"><h4 className="text-xs font-bold !text-slate-400">{w.team.length} agentes neste setor</h4>
-          <ul className="overflow-hidden rounded-2xl bg-white/[0.05] ring-1 ring-white/10">{w.team.map((a) => (
-            <li key={a.key} className="border-b border-white/10 last:border-0"><button type="button" onClick={() => onPick(a.key)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-white/[0.06]">
-              <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${STATUS_DOT[a.status]}`} title={STATUS_TEXT[a.status]} />
-              <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-white">{names[a.key] || a.name}</span><span className="block truncate text-xs text-slate-400">{names[a.key] ? `${a.name} · ` : ''}{a.doing || STATUS_TEXT[a.status]}</span></span>
-              <ChevronRight size={16} className="shrink-0 text-slate-500" /></button></li>
-          ))}</ul></section>
+          <ul className="grid grid-cols-2 gap-2">{w.team.map((a) => <li key={a.key}><AgentCard office={office} who={a.key} onPick={onPick} /></li>)}</ul></section>
       )}
       {isAgent && <NameField label="Nome do agente" key={who} id={who} names={names} call={call} />}
 

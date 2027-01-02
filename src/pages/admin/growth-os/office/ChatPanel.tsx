@@ -5,7 +5,8 @@ import { CoordinatorSpeechController, loadVoicePreferences } from '../utils/coor
 import { DIRECTOR, SECTOR_KEYS, SECTOR_META, whoIs } from './agentsMeta';
 import { MiniMarkdown } from './MiniMarkdown';
 import { approveLabel, BRIEF_QUESTIONS, nick, when, type OfficeCall, type OfficeMode, type OfficeOrder, type OfficeState, type OfficeTeam } from './officeApi';
-import { btn, ghost, input, plain, primary, STATUS_DOT, STATUS_TEXT } from './officeUi';
+import { btn, ghost, input, plain, primary, STATUS_TEXT } from './officeUi';
+import { drawing, Face } from './Portrait';
 import { useMic } from './useMic';
 
 const SECTORS = SECTOR_KEYS.filter((k) => k !== 's01');
@@ -113,7 +114,7 @@ export function ChatPanel({ office, team, call, agent, onAgent, onOrder, onKnowl
     const fresh = k !== agent && mine.some((o) => o.status === 'completed' && o.updated_at > (pref.get(`seen_${k}`) || ''));
     return (
       <button type="button" aria-current={k === agent} onClick={() => { onAgent(k); setNarrowList(false); }} className={`flex min-w-0 flex-1 items-center gap-3 rounded-xl text-left transition ${inner ? 'py-2 pl-4 pr-2' : 'p-2.5'} ${k === agent ? 'bg-white/10' : 'hover:bg-white/[0.06]'}`}>
-        {inner ? <span className={`h-2 w-2 shrink-0 rounded-full ${STATUS_DOT[x.status]}`} /> : <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full ring-2" style={{ color: x.meta.color, '--tw-ring-color': x.meta.color } as React.CSSProperties}><x.meta.icon size={16} /><span className={`absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-[#081022] ${STATUS_DOT[x.status]}`} /></span>}
+        <Face office={office} who={k} size={inner ? 30 : 36} />
         <span className="min-w-0 flex-1"><span className={`block truncate font-bold text-white ${inner ? 'text-[13px]' : 'text-sm'}`}>{x.own || (x.agent && k !== DIRECTOR ? x.role : x.meta.short)}</span><span className="block truncate text-xs text-slate-400">{x.own ? `${x.role} · ` : ''}{x.doing || (k === DIRECTOR ? 'Peça aqui' : inner ? STATUS_TEXT[x.status] : `${x.team.length} agentes`)}</span></span>
         {waiting > 0 ? <span className="min-w-[18px] rounded-full bg-umbu-accent px-1 text-center text-[11px] font-extrabold text-zinc-950">{waiting}</span> : fresh ? <span className="h-2 w-2 rounded-full bg-umbu-neon" title="Resposta nova" /> : null}
       </button>
@@ -145,6 +146,7 @@ export function ChatPanel({ office, team, call, agent, onAgent, onOrder, onKnowl
       <div className={`${narrowList ? 'hidden' : 'flex'} min-w-0 flex-1 flex-col md:flex`}>
         <div className="flex items-center gap-2 border-b border-white/10 p-3 pr-14">
           <button type="button" aria-label="Ver conversas" onClick={() => setNarrowList(true)} className="rounded-lg p-2 text-slate-300 hover:bg-white/10 md:hidden"><ChevronLeft size={18} /></button>
+          <Face office={office} who={agent} />
           <div className="min-w-0 flex-1"><p className="truncate text-sm font-extrabold text-white">{w.called}</p><p className="truncate text-xs text-slate-400">{sub}</p></div>
           {([[aloud ? 'Desligar resposta em voz alta' : 'Ouvir respostas em voz alta', aloud ? Volume2 : VolumeX, () => { if (aloud) voice.stopSpeaking(); setAloud(!aloud); }, aloud], ['Conhecimento', Brain, onKnowledge, false], ['Nova conversa', MessageSquarePlus, () => void restart(), false]] as Array<[string, React.ElementType, () => void, boolean]>).map(([label, Icon, fn, on]) => (
             <button key={label} type="button" title={label} aria-label={label} onClick={fn} className={`rounded-lg p-2 ${on ? 'bg-umbu-neon text-zinc-950' : 'text-slate-300 hover:bg-white/10'}`}><Icon size={17} /></button>
@@ -156,7 +158,7 @@ export function ChatPanel({ office, team, call, agent, onAgent, onOrder, onKnowl
             <>
               {!list.length && !question && (
                 <div className="mx-auto max-w-sm space-y-3 py-8 text-center">
-                  {agent === DIRECTOR ? <img src="/brand/umbulab-mascote.webp" alt="" className="mx-auto h-24 w-auto" /> : <m.icon size={34} className="mx-auto" style={{ color: m.color }} />}
+                  {w.agent ? <img src={drawing(agent, 'small')} alt="" className="mx-auto h-44 w-auto" /> : <m.icon size={34} className="mx-auto" style={{ color: m.color }} />}
                   <p className="text-sm text-slate-300">{agent === DIRECTOR ? 'Peça como numa conversa. O Diretor responde ou divide o trabalho pelos setores.' : w.agent ? team?.specialists.find((s) => s.key === agent)?.delivers || 'Fale direto com este agente.' : 'O pedido fica neste setor: os agentes dele dividem o trabalho e a revisão vem no fim.'}</p>
                   {example && <button type="button" onClick={() => setText(example)} className={`${ghost} h-auto py-2 text-left font-semibold`}>{example}</button>}
                 </div>

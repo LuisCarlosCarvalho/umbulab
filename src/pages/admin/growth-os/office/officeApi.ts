@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { callGrowthOsApi } from '../services/growthOsRuntime';
-import type { RoomStatus } from './officeScene';
+import type { RoomStatus } from './officePlan';
 
 export type OfficeMode = 'each_step' | 'final_only' | 'auto';
 export type StepStatus = 'waiting' | 'working' | 'review' | 'done' | 'failed';
@@ -97,11 +97,13 @@ export function useOffice() {
   useEffect(() => {
     if (!office?.can_advance || office.worker.online || advancing.current) return;
     advancing.current = true;
+    // Mostra logo quem começou a trabalhar, sem esperar pela atualização de 5 em 5 segundos.
+    setTimeout(() => { if (alive.current && advancing.current) void refresh(); }, 1200);
     call<{ office: OfficeState; result: { did: string; message?: string } }>('office_advance')
       .then((r) => { if (alive.current) setNotice(r.result.did === 'daily_cap' ? r.result.message || 'Limite diário atingido.' : null); })
       .catch((e: Error) => { if (alive.current) setNotice(e.message); })
       .finally(() => { advancing.current = false; });
-  }, [office, call]);
+  }, [office, call, refresh]);
 
   return { office, error, notice, call, refresh };
 }

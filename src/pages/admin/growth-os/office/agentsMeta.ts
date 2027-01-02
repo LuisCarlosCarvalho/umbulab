@@ -1,10 +1,10 @@
 import { Clapperboard, Code2, Compass, Languages, LineChart, Megaphone, Palette, PenLine, Search, Server, ShieldCheck, Smartphone, Wand2 } from 'lucide-react';
 import type { ElementType } from 'react';
 import type { OfficeAgent, OfficeState } from './officeApi';
-import type { RoomStatus } from './officeScene';
+import type { RoomStatus } from './officePlan';
 
 export const DIRECTOR = 'ul-operacoes';
-/** Cada setor do plano de operações é uma sala. O 01, Orquestração, é o palco do Diretor. */
+/** Cada setor do plano de operações é uma sala da planta. O 01, Orquestração, é a sala de reuniões do Diretor. */
 export const SECTOR_META: Record<string, { name: string; short: string; color: string; icon: ElementType; example: string }> = {
   s01: { name: 'Orquestração', short: 'Diretor', color: '#FFDF00', icon: Compass, example: 'Quero uma campanha completa para vender sites a clínicas.' },
   s02: { name: 'Inteligência e Comercial', short: 'Inteligência', color: '#38BDF8', icon: Search, example: 'Compare a procura por sites para clínicas em Portugal e no Brasil.' },
@@ -22,8 +22,6 @@ export const SECTOR_META: Record<string, { name: string; short: string; color: s
   s13: { name: 'Servidores e infraestrutura', short: 'Servidores', color: '#7DD3FC', icon: Server, example: 'Compare a capacidade e o custo do servidor para o próximo ano.' },
 };
 export const SECTOR_KEYS = Object.keys(SECTOR_META);
-/** Lugar de cada sala: criação e mercado atrás, canais e contas ao lado do palco, engenharia à frente. */
-export const ROOM_ORDER = ['s02', 's03', 's04', 's05', 'sala', 's06', 's12', 's07', 's08', 's09', 's10', 's11', 's13'];
 
 export const sectorTeam = (office: OfficeState, sector: string): OfficeAgent[] => office.agents.filter((a) => a.sector === sector);
 export function sectorStatus(team: OfficeAgent[]): RoomStatus {

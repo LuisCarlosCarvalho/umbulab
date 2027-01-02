@@ -3,7 +3,8 @@ import { ChevronDown, Loader2, Search } from 'lucide-react';
 import { SECTOR_KEYS, SECTOR_META, whoIs } from './agentsMeta';
 import { Title } from './bits';
 import type { OfficeState, OfficeTeam } from './officeApi';
-import { ghost, input, plain, STATUS_DOT, STATUS_TEXT } from './officeUi';
+import { ghost, input, plain } from './officeUi';
+import { Face } from './Portrait';
 
 /** A equipe por setores, cada um com os seus agentes. */
 export function TeamPanel({ office, team, onPick }: { office: OfficeState; team: OfficeTeam | null; onPick: (key: string) => void }) {
@@ -24,12 +25,12 @@ export function TeamPanel({ office, team, onPick }: { office: OfficeState; team:
           <section key={k} className="rounded-2xl bg-white/[0.05] ring-1 ring-white/10">
             <div className="flex items-center gap-3 p-3">
               <button type="button" onClick={() => onPick(k)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-                <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full ring-2" style={{ color: w.meta.color, '--tw-ring-color': w.meta.color } as React.CSSProperties}><w.meta.icon size={18} /><span className={`absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full ring-2 ring-[#081022] ${STATUS_DOT[w.status]}`} title={STATUS_TEXT[w.status]} /></span>
+                <Face office={office} who={k} />
                 <span className="min-w-0"><span className="block text-sm font-bold text-white">{w.meta.name}</span><span className="block truncate text-xs text-slate-400">{w.doing || `${w.team.length} ${w.team.length === 1 ? 'agente' : 'agentes'}`}</span></span>
               </button>
               <button type="button" aria-expanded={on} aria-label={`Agentes de ${w.meta.name}`} onClick={() => setOpen(open === k ? null : k)} className={`${ghost} !px-3`}><ChevronDown size={16} className={`transition ${on ? 'rotate-180' : ''}`} /></button>
             </div>
-            {on && <ul className="border-t border-white/10">{mine.map((a) => <li key={a.key}><button type="button" onClick={() => onPick(a.key)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-white/[0.06]"><span className={`h-2 w-2 shrink-0 rounded-full ${STATUS_DOT[a.status]}`} /><span className="min-w-0"><span className="block text-sm font-semibold text-white">{names[a.key] || a.name}</span><span className="block truncate text-xs text-slate-400">{names[a.key] ? `${a.name} · ` : ''}{team?.specialists.find((s) => s.key === a.key)?.delivers}</span></span></button></li>)}</ul>}
+            {on && <ul className="border-t border-white/10">{mine.map((a) => <li key={a.key}><button type="button" onClick={() => onPick(a.key)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-white/[0.06]"><Face office={office} who={a.key} /><span className="min-w-0"><span className="block text-sm font-semibold text-white">{names[a.key] || a.name}</span><span className="block truncate text-xs text-slate-400">{names[a.key] ? `${a.name} · ` : ''}{team?.specialists.find((s) => s.key === a.key)?.delivers}</span></span></button></li>)}</ul>}
           </section>
         );
       })}
