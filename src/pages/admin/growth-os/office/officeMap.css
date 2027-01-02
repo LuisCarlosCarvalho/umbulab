@@ -55,3 +55,12 @@
 @keyframes office-glow { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .office-map *, .office-map *::before { animation: none !important; } }
 [data-testid="planta"]:not([data-focus]) :is(.office-person.is-working, .office-person.is-review) { z-index: 1200 !important; }
+
+/* Falas dos agentes */
+.office-say { position: absolute; left: 50%; top: -8px; z-index: 2; width: max-content; max-width: 168px; padding: 5px 10px; transform: translate(-50%, -100%) scale(var(--inv)); transform-origin: 50% 100%; border-radius: 12px; background: #fff; color: #081022; font-size: 12px; font-weight: 600; line-height: 1.25; text-align: center; text-wrap: balance; box-shadow: 0 4px 14px rgba(0, 0, 0, .5); animation: office-in .18s ease-out; pointer-events: none; }
+.office-say::after { content: ''; position: absolute; left: 50%; bottom: -4px; width: 9px; height: 9px; margin-left: -4.5px; background: #fff; transform: rotate(45deg); }
+[data-testid="planta"]:not([data-focus]) .office-person.is-talking { z-index: 1300 !important; }
+.office-person.is-talking:not(.is-walking) .office-body { animation: office-talk .7s ease-in-out infinite; }
+.office-person.is-talking .office-name { display: none !important; }
+@keyframes office-talk { 0%, 100% { transform: rotate(-.9deg); } 50% { transform: translateY(-2.5px) rotate(.9deg); } }
+[data-calm] *, [data-calm] *::before { animation: none !important; }

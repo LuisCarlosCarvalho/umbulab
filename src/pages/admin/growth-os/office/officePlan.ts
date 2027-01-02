@@ -40,8 +40,16 @@ export const MASCOT: Point = [936, 842];
 /** Altura de uma pessoa: cresce para a frente, como na perspectiva da ilustração. */
 export const heightAt = (y: number) => 98 + Math.max(0, y - 230) * 0.052;
 
+const hallOf = (p: Point) => (p[0] < PLAN_W / 2 ? 618 : 1054);
+/** Caminho de uma mesa até ao lado da mesa de um colega. Entre alas, passa pela frente da praça. */
+export function visitRoute(home: Point, desk: Point): Point[] {
+  const a = hallOf(home), b = hallOf(desk), side: Point = [desk[0] + (b > desk[0] ? 38 : -38), desk[1] + 5];
+  if (a === b && Math.abs(home[1] - desk[1]) < 12) return [home, side];
+  return [home, [a, home[1] + 6], ...(a === b ? [] : [[a, 540], [b, 540]] as Point[]), [b, desk[1] + 6], side];
+}
+
 /** Caminho entre a mesa e uma área comum: sai da sala, desce o corredor da sua ala e entra. */
 export function route(home: Point, space: SpaceKey, spot: Point): Point[] {
-  const hall = home[0] < PLAN_W / 2 ? 618 : 1054;
+  const hall = hallOf(home);
   return [home, [hall, home[1] + 6], [hall, 540], ...SPACES[space].door, spot];
 }
