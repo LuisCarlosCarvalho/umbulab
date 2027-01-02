@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { callGrowthOsApi } from '../services/growthOsRuntime';
 import type { RoomStatus } from './officeScene';
 
-export type OfficeMode = 'each_step' | 'final_only';
+export type OfficeMode = 'each_step' | 'final_only' | 'auto';
 export type StepStatus = 'waiting' | 'working' | 'review' | 'done' | 'failed';
 export interface OfficeStepView {
   n: number; agent: string; title: string; status: StepStatus; version: number; summary: string | null; needs: string[]; error: string | null;
@@ -11,7 +11,7 @@ export interface OfficeStepView {
 export interface OfficeOrder {
   id: string; code: string; title: string; text: string; status: 'queued' | 'running' | 'waiting_approval' | 'completed' | 'failed' | 'cancelled'; progress: number;
   currency: string; cents: number; cap_cents: number; created_at: string; updated_at: string; mode: OfficeMode; source: 'panel' | 'telegram' | 'routine';
-  reply: string | null; next_try_at: string | null; archived: boolean; steps: OfficeStepView[];
+  target: string | null; learn: boolean; reply: string | null; next_try_at: string | null; archived: boolean; steps: OfficeStepView[];
 }
 export interface OfficeAgent { key: string; name: string; does: string; role: string; status: RoomStatus; order_id: string | null; doing: string | null; delivered: number }
 export interface OfficeRoutine { id?: string; title: string; text: string; days: number[]; time: string; mode: OfficeMode; enabled: boolean }
@@ -19,8 +19,20 @@ export interface OfficeConfig {
   brief: { company: string; offer: string; audience: string; tone: string; avoid: string; rules: string };
   timezone: string; language: 'pt-BR' | 'pt-PT'; daily_cap_cents: number; routines: OfficeRoutine[];
 }
+export interface OfficeSkill { id: string; title: string; text: string; agents: string[]; enabled: boolean }
+export interface OfficeNote { id: string; title: string; text: string; created_at: string }
+export interface OfficeKnowledge { agents: Record<string, { style: string; brain: 'fast' | 'strong'; chat_since: string | null }>; skills: OfficeSkill[]; notes: OfficeNote[] }
+/** Apresentação da empresa: uma pergunta de cada vez, sem gastar IA. As mesmas perguntas estão em public/agentes/worker.mjs. */
+export const BRIEF_QUESTIONS: Array<{ field: keyof OfficeConfig['brief']; ask: string; hint: string }> = [
+  { field: 'company', ask: 'Como se chama a empresa e o que ela é, numa frase?', hint: 'Exemplo: UmbuLab, agência digital que cria sites e marcas.' },
+  { field: 'offer', ask: 'O que vende, e a partir de que preço?', hint: 'Só o que é verdade: os agentes usam isto como facto.' },
+  { field: 'audience', ask: 'Quem são os clientes que quer atrair?', hint: 'Ramo, tamanho e cidades.' },
+  { field: 'tone', ask: 'Como a marca deve falar com o cliente?', hint: 'Exemplo: próximo, claro e confiante.' },
+  { field: 'avoid', ask: 'Que palavras ou promessas a equipe nunca deve usar?', hint: 'Exemplo: garantido, barato, primeiro lugar no Google.' },
+  { field: 'rules', ask: 'Que regras valem sempre?', hint: 'Descontos, prazos, o que precisa passar por você.' },
+];
 export interface OfficeState {
-  server_now: string; paused: boolean; config: OfficeConfig; spent_today_cents: number;
+  server_now: string; paused: boolean; brain: boolean; config: OfficeConfig; spent_today_cents: number;
   worker: { paired: boolean; paired_at: string | null; last_seen_at: string | null; version: string | null; telegram: boolean; online: boolean; code_expires_at: string | null };
   agents: OfficeAgent[]; orders: OfficeOrder[]; can_advance: boolean;
 }
@@ -73,6 +85,8 @@ export function useOffice() {
 
   return { office, error, notice, call, refresh };
 }
+
+export type OfficeCall = ReturnType<typeof useOffice>['call'];
 
 export const money = (cents: number, currency: string) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: currency || 'EUR' }).format(cents / 100);
 export const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');

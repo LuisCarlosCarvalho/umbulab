@@ -4,7 +4,7 @@
 set -euo pipefail
 
 main() {
-  local SITE="${UMBULAB_SITE:-https://www.umbulab.com}" DIR=/opt/umbulab-agentes CODE="${1:-}" N=0 TOTAL=7
+  local SITE="${UMBULAB_SITE:-https://www.umbulab.com}" DIR=/opt/umbulab-agentes CODE="${1:-}" N=0 TOTAL=5
   passo() { N=$((N + 1)); printf '\n\033[1;32m[%s/%s]\033[0m %s\n' "$N" "$TOTAL" "$1"; }
   ok() { printf '      ok: %s\n' "$1"; }
   parou() { printf '\n\033[1;33mParou:\033[0m %s\n' "$1" >&2; exit 1; }
@@ -42,26 +42,10 @@ main() {
   ln -sf "$DIR/umbulab" /usr/local/bin/umbulab
   ok 'programa no lugar'
 
-  passo 'Ligar o seu bot do Telegram'
+  passo 'Ligar ao seu painel'
   local TG; TG="$(valor TELEGRAM_TOKEN)"
   local LINK; LINK="$(valor LINK_CODE)"
-  local BOT=''
-  [ -n "$TG" ] && BOT="$("$DIR/umbulab" _bot "$TG" || true)"
-  if [ -n "$BOT" ]; then ok "bot @$BOT já ligado"; else
-    { : </dev/tty; } 2>/dev/null || parou 'abra o terminal da VPS e cole a linha lá: é preciso escrever a chave do bot.'
-    for _ in 1 2 3; do
-      printf '      Cole a chave que o @BotFather lhe deu e carregue em Enter (não aparece no ecrã): '
-      IFS= read -rs TG </dev/tty; echo; TG="$(printf '%s' "$TG" | tr -d '[:space:]')"
-      BOT="$("$DIR/umbulab" _bot "$TG" || true)"
-      [ -n "$BOT" ] && break
-      echo '      O Telegram não reconheceu essa chave. Confira e tente de novo.'
-    done
-    [ -n "$BOT" ] || parou 'a chave do bot não foi aceite. Corra a mesma linha de novo.'
-    ok "bot @$BOT"
-  fi
   [ -n "$LINK" ] || LINK="$(head -c 18 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 16)"
-
-  passo 'Ligar ao seu painel'
   local KEY; KEY="$(valor WORKER_TOKEN)"
   if [ -n "$CODE" ]; then
     case "$CODE" in *[!A-Za-z0-9-]*) parou 'o código tem caracteres inválidos.' ;; esac
@@ -79,13 +63,12 @@ main() {
   "$DIR/umbulab" _vivo || parou 'o programa arrancou e parou. Escreva: umbulab registo'
   ok 'a trabalhar, e volta sozinho se a VPS reiniciar'
 
-  passo 'Falar com o Diretor'
-  if "$DIR/umbulab" _dono; then ok 'o seu Telegram já está ligado'; else
-    printf '\n      Abra este link no celular e carregue em "Iniciar":\n\n      \033[1mhttps://t.me/%s?start=%s\033[0m\n\n      Só o primeiro a abrir este link fica dono do bot. Não o partilhe.\n' "$BOT" "$LINK"
-    printf '      À espera'
-    for _ in $(seq 1 60); do "$DIR/umbulab" _dono && break; printf '.'; sleep 3; done; echo
-    if "$DIR/umbulab" _dono; then ok 'Telegram ligado'; else echo '      aviso: ainda não abriu o link. Pode abri-lo mais tarde, continua a valer.'; fi
+  # Atualização de madrugada: só troca o programa, que corre isolado e sem root. Para desligar: umbulab automatico desligar
+  if [ ! -f "$DIR/sem-automatico" ]; then
+    command -v cron >/dev/null || { apt-get update -qq && apt-get install -y -qq cron >/dev/null; } 2>/dev/null || true
+    "$DIR/umbulab" automatico ligar >/dev/null 2>&1 && ok 'atualiza-se sozinho de madrugada' || echo '      aviso: sem atualização automática. Use: umbulab atualizar'
   fi
-  printf '\n\033[1;32mPronto.\033[0m A sua equipe trabalha 24 horas. Para ver o estado, escreva: umbulab\n\n'
+  printf '\n\033[1;32mPronto.\033[0m A sua equipe trabalha 24 horas. Volte ao painel: a VPS aparece ligada.\n'
+  if [ -z "$TG" ]; then printf 'Opcional, para falar com a equipe no Telegram, escreva: umbulab telegram\n\n'; else printf 'Para ver o estado, escreva: umbulab\n\n'; fi
 }
 main "$@"

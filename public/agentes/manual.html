@@ -17,29 +17,26 @@ code{background:#e7edf6;border-radius:5px;padding:2px 6px;font:15px/1.5 Consolas
 </style>
 </head>
 <body>
-<header><div><img src="/brand/umbulab-logo-dark.png" alt="UmbuLab"><h1>Ligar a equipe de agentes à sua VPS</h1><p>No fim, os dez agentes trabalham 24 horas, mesmo com o seu computador desligado, e falam com você pelo Telegram.</p></div></header>
+<header><div><img src="/brand/umbulab-logo-dark.png" alt="UmbuLab"><h1>Ligar a equipe de agentes à sua VPS</h1><p>No fim, os dez agentes trabalham 24 horas, mesmo com o seu computador desligado, e falam com você no painel ou no Telegram.</p></div></header>
 <main>
-<p>Você vai precisar de uma VPS com Ubuntu ou Debian, do Telegram no celular e de acesso ao painel da UmbuLab. O programa é leve: usa até 256 MB de memória e convive com o que já existe na VPS.</p>
+<p>Você vai precisar de uma VPS com Ubuntu ou Debian, e de acesso ao painel da UmbuLab. O Telegram é opcional. O programa é leve: usa até 256 MB de memória e convive com o que já existe na VPS.</p>
 
-<h2><span>1</span>Crie o bot no Telegram</h2>
-<ol><li>No Telegram, abra <a href="https://t.me/BotFather">@BotFather</a> e toque em Iniciar.</li><li>Envie <code>/newbot</code>.</li><li>Escolha o nome que vai aparecer, por exemplo <code>Equipe UmbuLab</code>.</li><li>Escolha o nome de usuário. Tem de ser único e terminar em <code>bot</code>.</li><li>Guarde a chave que ele devolve. Parece-se com <code>123456789:AAE…</code>.</li></ol>
-<p class="note"><strong>A chave é uma senha.</strong> Quem a tiver controla o bot. Cole-a só no terminal da VPS, nunca em conversas ou e-mails. Use um bot só para isto.</p>
+<h2><span>1</span>Crie a sua linha de instalação</h2>
+<p>No painel, abra <strong>AI Growth OS</strong>, <strong>Planta dos agentes</strong> e depois <strong>VPS 24 h</strong>. Toque em <strong>Criar a minha linha de instalação</strong> e copie. A linha vale 30 minutos e funciona uma vez.</p>
 
-<h2><span>2</span>Crie a sua linha de instalação</h2>
-<p>No painel, abra <strong>AI Growth OS</strong>, <strong>Planta dos agentes</strong> e depois <strong>VPS 24 h</strong>. Toque em <strong>Criar a minha linha de instalação</strong> e copie. A linha vale 15 minutos e funciona uma vez.</p>
-
-<h2><span>3</span>Cole no terminal da VPS</h2>
+<h2><span>2</span>Cole no terminal da VPS</h2>
 <p>No site da sua hospedagem, abra a VPS e procure <strong>Terminal</strong>, <strong>Console</strong> ou <strong>Web console</strong>. Cole a linha e carregue em Enter. Ela tem este aspecto:</p>
 <pre><code>curl -fsSL https://www.umbulab.com/agentes/instalar.sh | sudo bash -s -- ABCDE-FGHJK</code></pre>
-<p>O instalador mostra sete passos. Quando pedir a chave do bot, cole-a e carregue em Enter. Ela não aparece na tela, e é mesmo assim. Se algo falhar, ele escreve <strong>Parou</strong> e o motivo. Pode correr a linha de novo sem perder nada.</p>
+<p>O instalador mostra cinco passos e não faz perguntas. Demora entre 1 e 5 minutos. No painel, a VPS passa a <strong>Ligada</strong> e os dez agentes aparecem. Se algo falhar, ele escreve <strong>Parou</strong> e o motivo. Pode correr a linha de novo sem perder nada.</p>
 
-<h2><span>4</span>Abra o link no celular</h2>
-<p>No último passo aparece um link <code>https://t.me/…</code>. Abra-o no celular e toque em <strong>Iniciar</strong>. O Diretor responde e você fica registrado como dono. Mais ninguém consegue dar ordens ao bot.</p>
+<h2><span>3</span>Conte quem é a sua empresa</h2>
+<p>Na planta dos agentes, abra <strong>Conversas</strong> e toque em <strong>Apresentar a minha empresa</strong>. O Diretor faz seis perguntas, uma de cada vez. Todos os agentes leem as respostas antes de trabalhar. Sem estes dados, o trabalho sai genérico.</p>
 
-<h2><span>5</span>Conte quem é a sua empresa</h2>
-<p>Na planta dos agentes, abra <strong>Empresa</strong> e preencha o que vende, para quem, o tom de voz e as regras. Todos os agentes leem isto antes de trabalhar. Sem estes dados, as respostas saem genéricas.</p>
+<h2><span>4</span>Fale com a equipe no Telegram (opcional)</h2>
+<ol><li>No Telegram, abra <a href="https://t.me/BotFather">@BotFather</a> e toque em Iniciar.</li><li>Envie <code>/newbot</code>.</li><li>Escolha o nome que vai aparecer, por exemplo <code>Equipe UmbuLab</code>.</li><li>Escolha o nome de usuário. Tem de ser único e terminar em <code>bot</code>.</li><li>Guarde a chave que ele devolve. Parece-se com <code>123456789:AAE…</code>.</li><li>No terminal da VPS, escreva <code>umbulab telegram</code>, cole a chave e carregue em Enter. Ela não aparece na tela, e é mesmo assim.</li><li>Abra no celular o link <code>https://t.me/…</code> que aparece e toque em <strong>Iniciar</strong>. Você fica registrado como dono e mais ninguém consegue dar ordens ao bot.</li></ol>
+<p class="note"><strong>A chave é uma senha.</strong> Quem a tiver controla o bot. Cole-a só no terminal da VPS, nunca em conversas ou e-mails. Use um bot só para isto.</p>
 
-<h2><span>6</span>Um tópico para cada agente (opcional)</h2>
+<h2><span>5</span>Um tópico para cada agente (opcional)</h2>
 <ol><li>Crie um grupo no Telegram e adicione o seu bot.</li><li>Em Editar grupo, ative os <strong>Tópicos</strong>.</li><li>Em Administradores, adicione o bot e ligue a permissão <strong>Gerenciar tópicos</strong>.</li><li>No grupo, envie <code>/grupo</code>.</li></ol>
 
 <h2>No dia a dia</h2>
@@ -47,7 +44,11 @@ code{background:#e7edf6;border-radius:5px;padding:2px 6px;font:15px/1.5 Consolas
 <tr><td>Texto normal</td><td>Cria um pedido. O Diretor monta o plano e chama os agentes.</td></tr>
 <tr><td><code>/resumo</code></td><td>O que está feito, em andamento e à espera da sua decisão. Chega também todas as manhãs às 8:00.</td></tr>
 <tr><td><code>/equipe</code></td><td>O que cada agente está fazendo.</td></tr>
-<tr><td><code>/modo</code></td><td>Troca entre aprovar cada etapa e aprovar só o final.</td></tr>
+<tr><td><code>@trafego</code> e o pedido</td><td>Vai direto a um agente. Também: mercado, comercial, marketing, criacao, afiliados, prospeccao e financeiro.</td></tr>
+<tr><td>"Crie uma skill para…", "Lembre que…"</td><td>Ensina a equipe. Pode anexar um .md ou .txt. Só fica guardado depois do seu sim.</td></tr>
+<tr><td><code>/empresa</code></td><td>Seis perguntas sobre o seu negócio, uma de cada vez.</td></tr>
+<tr><td><code>/nova</code></td><td>Começa uma conversa nova. O que a equipe aprendeu continua guardado.</td></tr>
+<tr><td><code>/modo</code></td><td>Troca entre aprovar cada etapa, aprovar só o final e automático.</td></tr>
 <tr><td><code>/manha 07:30</code></td><td>Muda a hora do resumo. <code>/manha desligar</code> acaba com ele.</td></tr>
 <tr><td><code>/parar</code></td><td>Pausa toda a IA. Volta a ligar no painel.</td></tr></table></div>
 <p></p>
@@ -56,19 +57,21 @@ code{background:#e7edf6;border-radius:5px;padding:2px 6px;font:15px/1.5 Consolas
 <tr><td><code>umbulab atualizar</code></td><td>Instala a versão mais recente.</td></tr>
 <tr><td><code>umbulab reparar</code></td><td>Volta a montar tudo, sem perder a ligação.</td></tr>
 <tr><td><code>umbulab registo</code></td><td>Mostra as últimas mensagens do programa.</td></tr>
+<tr><td><code>umbulab automatico desligar</code></td><td>Para a atualização da madrugada. <code>ligar</code> volta a ativá-la.</td></tr>
+<tr><td><code>umbulab telegram</code></td><td>Liga o Telegram.</td></tr>
 <tr><td><code>umbulab telegram trocar</code></td><td>Muda de bot ou de dono.</td></tr>
 <tr><td><code>umbulab remover</code></td><td>Tira o programa da VPS.</td></tr></table></div>
 
 <h2>Se algo não funcionar</h2>
 <div class="wrap"><table><tr><th>O que vê</th><th>O que fazer</th></tr>
-<tr><td>Código inválido ou expirado</td><td>Crie uma linha nova no painel. Cada uma vale 15 minutos.</td></tr>
+<tr><td>Código inválido ou expirado</td><td>Crie uma linha nova no painel. Cada uma vale 30 minutos.</td></tr>
 <tr><td>O Telegram não reconheceu essa chave</td><td>Copie a chave completa no @BotFather, incluindo os números e os dois pontos.</td></tr>
 <tr><td>Instalada, mas sem sinal</td><td>No terminal, escreva <code>umbulab reparar</code>.</td></tr>
 <tr><td>Outro programa está a usar este bot</td><td>O bot está ligado a outro sistema. Crie um novo e escreva <code>umbulab telegram trocar</code>.</td></tr>
 <tr><td>Limite diário atingido</td><td>A equipe volta a trabalhar quando o gasto das últimas 24 horas descer. Pode mudar o limite em Empresa.</td></tr></table></div>
 
 <h2>Segurança</h2>
-<ul><li>A VPS não recebe a chave da IA nem a do banco de dados. Guarda só a sua própria chave, que pode cancelar no painel.</li><li>O programa não abre portas e corre isolado dos seus outros programas.</li><li>Nada é publicado, enviado a clientes ou gasto em anúncios. Os agentes preparam e você decide.</li><li>Use uma senha forte na VPS e mantenha o sistema atualizado.</li></ul>
+<ul><li>A VPS não recebe a chave da IA nem a do banco de dados. Guarda só a sua própria chave, que pode cancelar no painel.</li><li>O programa não abre portas e corre isolado dos seus outros programas.</li><li>Nada é publicado, enviado a clientes ou gasto em anúncios. Os agentes preparam e você decide.</li><li>De madrugada, a VPS procura uma versão nova do programa no site da UmbuLab. Se ela não arrancar, volta à anterior.</li><li>Use uma senha forte na VPS e mantenha o sistema atualizado.</li></ul>
 <footer>UmbuLab Digital Growth Agency</footer>
 </main>
 </body>

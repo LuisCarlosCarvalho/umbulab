@@ -239,6 +239,8 @@ async function runProjectJsonStep(
     cap_cents: number | null;
     spent_before_cents: () => number;
     shared_api_key: string | null;
+    /** Modelo inicial; por defeito, o económico. */
+    model?: string;
     /** Hora limite (ms) para terminar: o pedido inteiro tem de caber nos 60 s da Vercel. */
     deadline_ms?: number;
   }
@@ -269,7 +271,7 @@ async function runProjectJsonStep(
   // crescente, alternando entre gemini-3.6-flash e 3.5-flash-lite. JSON inválido tem 1 nova tentativa (essa custa).
   const OVERLOAD_MODELS = ['gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.6-flash'];
   const OVERLOAD_WAIT_MS = [1500, 4000, 7000];
-  let modelChoice = 'gemini-3.5-flash-lite';
+  let modelChoice = opts.model || 'gemini-3.5-flash-lite';
   let lastFailure: 'none' | 'json' | 'overload' | 'timeout' = 'none';
   let overloadRetries = 0;
   let paidAttempts = 0;
