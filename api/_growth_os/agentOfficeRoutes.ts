@@ -12,11 +12,12 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import crypto from 'node:crypto';
 import {
-  BRIEF_FIELDS, KNOWLEDGE_KEY, OFFICE_AGENTS, OFFICE_CONFIG_KEY, OFFICE_KIND, OFFICE_ORDER_CAP_CENTS, PAIR_MAX_ATTEMPTS, PAIR_TTL_MS, STEP_LOCK_MS, STEP_MAX_ATTEMPTS,
-  WORKER_KEY, WORKER_ONLINE_MS, WORKER_STATUS_KEY, applyLearn, dueRoutines, isClaimable, isOfficeAgent, localClock, newMeta, newPairCode, newWorkerToken,
-  nextStep, normalizeConfig, normalizeKnowledge, parseMention, normalizePairCode, orderStatus, parsePlan, parseStep, planSpec, planText, requestChanges, sameHash, sha256, specialistOf, calledAs, canBeNamed, cleanName, nameProblem, stepSpec, gatesOf, isDirect,
-  type ChatTurn, type GateRecord, type OfficeAgentKey, type OfficeConfig, type OfficeKnowledge, type OfficeLearn, type OfficeMeta, type OfficeStep, type StepSpec,
+  BRIEF_FIELDS, KNOWLEDGE_KEY, OFFICE_CONFIG_KEY, OFFICE_KIND, OFFICE_ORDER_CAP_CENTS, PAIR_MAX_ATTEMPTS, PAIR_TTL_MS, STEP_LOCK_MS, STEP_MAX_ATTEMPTS,
+  WORKER_KEY, WORKER_ONLINE_MS, WORKER_STATUS_KEY, applyLearn, dueRoutines, isClaimable, localClock, newMeta, newPairCode, newWorkerToken,
+  nextStep, normalizeConfig, normalizeKnowledge, parseMention, normalizePairCode, orderStatus, parsePlan, parseStep, planSpec, planText, requestChanges, sameHash, sha256, specialistOf, calledAs, cleanName, DIRECTOR, isWho, roomOf, sectorOf, targetOf, nameProblem, stepSpec, gatesOf, isDirect,
+  type ChatTurn, type GateRecord, type OfficeConfig, type OfficeKnowledge, type OfficeLearn, type OfficeMeta, type OfficeStep, type StepSpec,
 } from './agentOffice.js';
+import { SECTORS, TEMPLATES } from './sectors.js';
 import { SPECIALISTS } from './specialists.js';
 import { collectTechnicalDiagnosticEvidence } from './technicalDiagnosticCollector.js';
 
@@ -92,11 +93,10 @@ async function saveOrder(db: Db, m: Mission, patch: Record<string, unknown> = {}
   return (data as Mission) || null;
 }
 
-async function createOrder(deps: OfficeDeps, cfg: OfficeConfig, input: { text: unknown; mode?: unknown; target?: unknown; specialist?: unknown; source: OfficeMeta['source']; userId?: string | null; dedupe?: string; routine_id?: string; title?: string }): Promise<Mission> {
+async function createOrder(deps: OfficeDeps, cfg: OfficeConfig, input: { text: unknown; mode?: unknown; target?: unknown; source: OfficeMeta['source']; userId?: string | null; dedupe?: string; routine_id?: string; title?: string }): Promise<Mission> {
   const said = parseMention(str(input.text, 16_000), cfg.names);
   const order = said.text;
-  const target = said.agent ?? input.target;
-  const specialist = said.specialist ?? (said.agent ? null : input.specialist);
+  const target = said.who ?? input.target;
   if (order.length < 3) throw fail(400, 'Escreva o que precisa da equipa.');
   if ((await controls(deps.supabase)).paused) throw fail(423, 'A IA está em pausa geral (botão de emergência). Nenhum pedido foi criado.');
   let currency = 'EUR';
@@ -113,7 +113,7 @@ async function createOrder(deps: OfficeDeps, cfg: OfficeConfig, input: { text: u
       code, title: (input.title || order.replace(/\s+/g, ' ')).slice(0, 90), objective: order, status: 'queued', mission_type: 'custom_request',
       assigned_agents: ['ops_director'], budget_cap_cents: OFFICE_ORDER_CAP_CENTS, currency_code: currency, created_by: input.userId || null,
       started_at: now.toISOString(), updated_at: now.toISOString(),
-      metadata: newMeta({ text: order, mode: input.mode, source: input.source, target, specialist, language: cfg.language, routine_id: input.routine_id }),
+      metadata: newMeta({ text: order, mode: input.mode, source: input.source, target, language: cfg.language, routine_id: input.routine_id }),
     })
     .select(COLS)
     .single();
@@ -155,7 +155,8 @@ async function gatherFacts(deps: OfficeDeps, step: OfficeStep, meta: OfficeMeta)
   const db = deps.supabase;
   const facts: string[] = [];
   const jobs: Array<Promise<void>> = [];
-  if (meta.url && ['market_intel', 'marketing_seo', 'commercial_analyst', 'creative_director'].includes(step.agent)) {
+  const room = roomOf(step.specialist);
+  if (meta.url && ['s02', 's03', 's04', 's05', 'sala', 's09', 's10', 's13'].includes(room)) {
     jobs.push((async () => {
       const e = await (deps.collectSite || collectTechnicalDiagnosticEvidence)(meta.url as string);
       if (e.collection_status === 'unavailable') { facts.push(`O site ${meta.url} não pôde ser lido: ${e.unavailability_reason || 'sem resposta'}.`); return; }
@@ -237,10 +238,10 @@ async function saveLearn(db: Db, learn: OfficeLearn): Promise<void> {
   if (learn.type === 'company') await changeKey(db, OFFICE_CONFIG_KEY, normalizeConfig, (c) => normalizeConfig({ ...c, brief: { ...c.brief, ...learn.fields } }));
   else await changeKey(db, KNOWLEDGE_KEY, normalizeKnowledge, (k) => applyLearn(k, learn));
 }
-/** Uma conversa é a lista de pedidos feitos a esse agente; a do Diretor são os pedidos sem agente escolhido. */
-async function threadOrders(db: Db, agent: OfficeAgentKey, since: string | null, limit: number, before?: string): Promise<Mission[]> {
+/** Uma conversa é a lista de pedidos feitos a esse setor ou agente; a do Diretor são os pedidos sem destino escolhido. */
+async function threadOrders(db: Db, target: string | null, since: string | null, limit: number, before?: string): Promise<Mission[]> {
   let q = db.from('ai_missions').select(COLS).eq('metadata->>kind', OFFICE_KIND).neq('metadata->>source', 'routine');
-  q = agent === 'ops_director' ? q.is('metadata->>target_agent', null) : q.eq('metadata->>target_agent', agent);
+  q = target ? q.eq('metadata->>target', target) : q.is('metadata->>target', null);
   if (since) q = q.gte('created_at', since);
   if (before) q = q.lt('created_at', before);
   const { data, error } = await q.order('created_at', { ascending: false }).limit(limit);
@@ -249,11 +250,11 @@ async function threadOrders(db: Db, agent: OfficeAgentKey, since: string | null,
 }
 async function chatHistory(db: Db, m: Mission, know: OfficeKnowledge): Promise<ChatTurn[]> {
   if (m.metadata.source === 'routine') return [];
-  const agent = m.metadata.target_agent || 'ops_director';
-  const past = await threadOrders(db, agent, know.agents[agent]?.chat_since || null, 5, m.created_at);
+  const target = m.metadata.target;
+  const past = await threadOrders(db, target, know.agents[target || DIRECTOR]?.chat_since || null, 5, m.created_at);
   return past.filter((o) => o.status !== 'cancelled').map((o) => {
     const last = [...o.metadata.steps].reverse().find((s) => s.output);
-    return { owner: o.objective.slice(0, 500), agent: (o.metadata.reply || (o.metadata.target_agent && last?.output) || last?.summary || 'sem resposta').slice(0, 1200) };
+    return { owner: o.objective.slice(0, 500), agent: (o.metadata.reply || (isDirect(o.metadata) && last?.output) || last?.summary || 'sem resposta').slice(0, 1200) };
   });
 }
 
@@ -306,7 +307,7 @@ export async function advanceOffice(deps: OfficeDeps, startMs = Date.now()): Pro
     const spec = cur.n === 1 ? planSpec(m.objective, meta, cfg, today, know, chat) : stepSpec(cur, m.objective, meta, cfg, facts, today, know, chat);
     const r = await deps.runStep({
       mission_id: m.id, order: cur.n, spec, currency: m.currency_code, cap_cents: m.budget_cap_cents,
-      spent_before_cents: () => before, shared_api_key: await deps.geminiKey(), deadline_ms: startMs + 52_000, model: know.agents[cur.agent]?.brain === 'strong' ? STRONG_MODEL : undefined,
+      spent_before_cents: () => before, shared_api_key: await deps.geminiKey(), deadline_ms: startMs + 52_000, model: [cur.specialist, roomOf(cur.specialist)].some((k) => know.agents[k]?.brain === 'strong') ? STRONG_MODEL : undefined,
     });
     cur.cents += r.cents;
     let holds = meta.mode === 'each_step';
@@ -427,9 +428,9 @@ function orderView(m: Mission, full: boolean) {
   return {
     id: m.id, code: m.code, title: m.title, text: full ? m.objective : m.objective.slice(0, 240), status: m.status, progress: m.progress_percent,
     currency: m.currency_code, cents: m.spent_amount_cents, cap_cents: m.budget_cap_cents, created_at: m.created_at, updated_at: m.updated_at,
-    mode: meta.mode, source: meta.source, target: meta.target_agent, specialist: meta.specialist || null, gates: meta.steps.length > 1 ? gatesOf(meta.steps) : [], decisions: (meta.gates || []).map(({ level, decision, at, details }) => ({ level, decision, at, details })), learn: Boolean(meta.learn), reply: meta.reply, next_try_at: meta.next_try_at, archived: meta.archived,
+    mode: meta.mode, source: meta.source, target: meta.target, direct: isDirect(meta), target_name: meta.target ? specialistOf(meta.target)?.name || sectorOf(meta.target)?.name || null : null, gates: meta.steps.length > 1 ? gatesOf(meta.steps) : [], decisions: (meta.gates || []).map(({ level, decision, at, details }) => ({ level, decision, at, details })), learn: Boolean(meta.learn), reply: meta.reply, next_try_at: meta.next_try_at, archived: meta.archived,
     steps: meta.steps.map((s) => ({
-      n: s.n, agent: s.agent, specialist_key: s.specialist || null, specialist: specialistOf(s.specialist)?.name || null, title: s.title, status: CLOSED.includes(m.status) && s.status !== 'done' ? (m.status === 'completed' ? 'done' : 'waiting') : s.status,
+      n: s.n, agent: s.agent, who: s.specialist, role: specialistOf(s.specialist)?.name || '', sector: roomOf(s.specialist), title: s.title, status: CLOSED.includes(m.status) && s.status !== 'done' ? (m.status === 'completed' ? 'done' : 'waiting') : s.status,
       version: s.version, summary: s.summary, needs: s.needs, error: s.error, started_at: s.started_at, finished_at: s.finished_at, cents: s.cents,
       ...(full ? { output: s.output, brief: s.brief, handoff: s.handoff || null } : {}),
     })),
@@ -461,23 +462,23 @@ async function officeState(deps: OfficeDeps, nowMs: number) {
   const db = deps.supabase;
   const [orders, ctl, cfg, w, st, { data: agents }, today, brain] = await Promise.all([
     recentOrders(db, 20), controls(db), readKey(db, OFFICE_CONFIG_KEY), readKey(db, WORKER_KEY), readKey(db, WORKER_STATUS_KEY),
-    db.from('ai_agents').select('agent_key, display_name, role_title, status'), spentToday(db, nowMs), brainOn(deps, nowMs),
+    db.from('ai_agents').select('agent_key, status'), spentToday(db, nowMs), brainOn(deps, nowMs),
   ]);
-  const rows = (agents || []) as Array<{ agent_key: string; display_name: string; role_title: string; status: string }>;
+  const rows = (agents || []) as Array<{ agent_key: string; status: string }>;
   const active = orders.filter((m) => !CLOSED.includes(m.status) && m.status !== 'failed');
   const config = normalizeConfig(cfg.value);
   return {
     server_now: new Date(nowMs).toISOString(), paused: ctl.paused, brain, config, spent_today_cents: today, worker: workerView(w.value, st.value, nowMs),
-    agents: (Object.keys(OFFICE_AGENTS) as Array<keyof typeof OFFICE_AGENTS>).map((key) => {
-      const row = rows.find((r) => r.agent_key === key);
-      const mine = active.flatMap((m) => m.metadata.steps.filter((s) => s.agent === key).map((s) => ({ s, m })));
+    agents: SPECIALISTS.map(({ key, name, number, sector, agent }) => {
+      const row = rows.find((r) => r.agent_key === agent);
+      const mine = active.flatMap((m) => m.metadata.steps.filter((s) => s.specialist === key).map((s) => ({ s, m })));
       const working = mine.find((x) => x.s.status === 'working');
       const review = mine.find((x) => x.s.status === 'review');
       return {
-        key, name: OFFICE_AGENTS[key].name, does: OFFICE_AGENTS[key].does, role: row?.role_title || '',
-        status: ctl.paused || ctl.pausedAgents.includes(key) || row?.status === 'paused' ? 'paused' : working ? 'working' : review ? 'review' : 'free',
+        key, name, number, sector,
+        status: ctl.paused || ctl.pausedAgents.includes(agent) || row?.status === 'paused' ? 'paused' : working ? 'working' : review ? 'review' : 'free',
         order_id: (working || review)?.m.id || null, doing: (working || review)?.s.title || null,
-        delivered: orders.reduce((n, m) => n + m.metadata.steps.filter((s) => s.agent === key && s.status === 'done').length, 0),
+        delivered: orders.reduce((n, m) => n + m.metadata.steps.filter((s) => s.specialist === key && s.status === 'done').length, 0),
       };
     }),
     orders: orders.map((m) => orderView(m, false)),
@@ -488,6 +489,8 @@ async function officeState(deps: OfficeDeps, nowMs: number) {
 // ---------------------------------------------------------------------------
 // Programa da VPS
 // ---------------------------------------------------------------------------
+/** Sala onde a VPS entrega o aviso: a de quem recebeu o pedido; num pedido geral, a do setor da etapa, e a revisão final na do Diretor. */
+const placeOf = (m: Mission, s: OfficeStep | null): string => (m.metadata.target ? sectorOf(m.metadata.target)?.key || roomOf(m.metadata.target) : s && s.n > 1 && s.n < m.metadata.steps.length ? roomOf(s.specialist) : 's01');
 const WORKER_ACTIONS = ['worker_tick', 'worker_message', 'worker_decide', 'worker_order', 'worker_digest', 'worker_pause', 'worker_brief', 'worker_new_chat'];
 export const isWorkerAction = (a: string) => a === 'worker_pair' || WORKER_ACTIONS.includes(a);
 
@@ -508,7 +511,7 @@ async function pairWorker(db: Db, code: unknown): Promise<string> {
 
 /** Recomeça a conversa: o que ficou para trás continua guardado, mas o agente deixa de o ter em conta. */
 async function newChat(db: Db, agent: unknown): Promise<OfficeKnowledge> {
-  const key = isOfficeAgent(agent) ? agent : 'ops_director';
+  const key = isWho(agent) ? agent : DIRECTOR;
   return changeKey(db, KNOWLEDGE_KEY, normalizeKnowledge, (k) => normalizeKnowledge({ ...k, agents: { ...k.agents, [key]: { ...k.agents[key], chat_since: new Date().toISOString() } } }));
 }
 
@@ -531,7 +534,7 @@ export async function handleWorkerAction(action: string, req: VercelRequest, res
       const r = await advanceOffice(deps);
       const [orders, c] = await Promise.all([recentOrders(db, 15), cfg()]);
       const note = (m: Mission, s: OfficeStep) => ({
-        id: m.id, title: m.title, source: m.metadata.source, step: s.n, version: s.version, agent: s.agent, agent_name: calledAs(c.names, s.agent, s.specialist), step_title: s.title,
+        id: m.id, title: m.title, source: m.metadata.source, step: s.n, version: s.version, place: placeOf(m, s), agent_name: calledAs(c.names, s.specialist), step_title: s.title,
         summary: s.summary, needs: s.needs, final: s.n > 1 && s.n === m.metadata.steps.length, question: s.n === 1 && Boolean(m.metadata.reply), error: s.error,
       });
       const pick = (status: string) => orders.filter((m) => !CLOSED.includes(m.status)).flatMap((m) => m.metadata.steps.filter((s) => s.status === status).map((s) => note(m, s)));
@@ -540,7 +543,7 @@ export async function handleWorkerAction(action: string, req: VercelRequest, res
         review: pick('review'), failed: pick('failed'),
         // Trabalho concluído em automático: a VPS leva a entrega ao dono, sem pedir decisão.
         finished: orders.filter((m) => m.status === 'completed' && !m.metadata.reply && m.metadata.mode === 'auto' && m.metadata.source !== 'panel' && Date.parse(m.updated_at) > Date.now() - 86_400_000)
-          .map((m) => ({ id: m.id, title: m.title, agent: m.metadata.target_agent || 'ops_director' })),
+          .map((m) => ({ id: m.id, title: m.title, place: placeOf(m, null) })),
         answers: orders.filter((m) => m.status === 'completed' && m.metadata.reply).map((m) => ({ id: m.id, source: m.metadata.source, reply: m.metadata.reply })),
       });
     }
@@ -569,7 +572,10 @@ export async function handleWorkerAction(action: string, req: VercelRequest, res
         done: s.orders.filter((o) => o.status === 'completed' && Date.parse(o.updated_at) > since).map((o) => o.title),
         waiting: open.filter((o) => o.status === 'waiting_approval').map((o) => o.title), failed: open.filter((o) => o.status === 'failed').map((o) => o.title),
         working: open.filter((o) => o.status === 'queued' || o.status === 'running').map((o) => o.title),
-        agents: s.agents.map((a) => ({ key: a.key, name: calledAs(s.config.names, a.key), status: a.status, doing: a.doing })),
+        sectors: SECTORS.map((x) => {
+          const team = s.agents.filter((a) => a.sector === x.key), busy = team.filter((a) => a.doing);
+          return { name: x.short, paused: team.every((a) => a.status === 'paused'), agents: team.length, busy: busy.map((a) => `${calledAs(s.config.names, a.key)}: ${a.doing}`) };
+        }),
       });
     }
     // Parar é sempre seguro, por isso a VPS pode fazê-lo. Voltar a ligar só no painel.
@@ -595,7 +601,7 @@ export async function handleOfficeAction(action: string, req: VercelRequest, res
     if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'Método não permitido.' });
     if (action === 'office_create') {
       const cfg = normalizeConfig((await readKey(db, OFFICE_CONFIG_KEY)).value);
-      const m = await createOrder(deps, cfg, { text: body.text, mode: body.mode, target: isOfficeAgent(body.target) ? body.target : null, specialist: body.specialist, source: 'panel', userId });
+      const m = await createOrder(deps, cfg, { text: body.text, mode: body.mode, target: body.target, source: 'panel', userId });
       return res.status(200).json({ ok: true, order: orderView(m, true), office: await state() });
     }
     // Enquanto a VPS não está ligada, o painel aberto faz avançar a equipa.
@@ -604,14 +610,14 @@ export async function handleOfficeAction(action: string, req: VercelRequest, res
       const m = await decideOrder(deps, body, userId);
       return res.status(200).json({ ok: true, order: orderView(m, true), office: await state() });
     }
-    if (action === 'office_team') return res.status(200).json({ ok: true, specialists: SPECIALISTS });
+    if (action === 'office_team') return res.status(200).json({ ok: true, sectors: SECTORS, specialists: SPECIALISTS, templates: TEMPLATES });
     if (action === 'office_spend') {
       const m = await decideSpend(db, body, userId);
       return res.status(200).json({ ok: true, order: orderView(m, true), office: await state() });
     }
     if (action === 'office_chat') {
-      if (!isOfficeAgent(body.agent)) throw fail(400, 'Agente desconhecido.');
-      const [know, list] = await Promise.all([readKnowledge(db), threadOrders(db, body.agent, null, 20)]);
+      if (!isWho(body.agent)) throw fail(400, 'Agente desconhecido.');
+      const [know, list] = await Promise.all([readKnowledge(db), threadOrders(db, targetOf(body.agent), null, 20)]);
       return res.status(200).json({ ok: true, since: know.agents[body.agent]?.chat_since || null, orders: list.map((m) => orderView(m, true)) });
     }
     if (action === 'office_new_chat') { await newChat(db, body.agent); return res.status(200).json({ ok: true }); }
@@ -624,14 +630,15 @@ export async function handleOfficeAction(action: string, req: VercelRequest, res
       return res.status(200).json({ ok: true, knowledge: next, version: (await readKey(db, KNOWLEDGE_KEY)).version });
     }
     if (action === 'office_name') {
-      if (!canBeNamed(body.key)) throw fail(400, 'Agente desconhecido.');
+      const who = specialistOf(body.key)?.key;
+      if (!who) throw fail(400, 'Agente desconhecido.');
       const cur = await readKey(db, OFFICE_CONFIG_KEY);
       const next = normalizeConfig(cur.value);
       const name = cleanName(body.name);
       if (!name && str(body.name, 60)) throw fail(400, 'Escreva um nome com pelo menos duas letras.');
-      const problem = nameProblem(next.names, body.key, name);
+      const problem = nameProblem(next.names, who, name);
       if (problem) throw fail(400, problem);
-      if (name) next.names[body.key] = name; else delete next.names[body.key];
+      if (name) next.names[who] = name; else delete next.names[who];
       if (!(await writeKey(db, OFFICE_CONFIG_KEY, next, cur.version))) throw fail(409, 'A configuração mudou entretanto. Tente guardar de novo.');
       return res.status(200).json({ ok: true, office: await state() });
     }

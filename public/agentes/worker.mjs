@@ -102,7 +102,7 @@ async function notify(t) {
   if (!TG || !S.owner) return;
   for (const n of t.review || []) {
     await once(`v:${n.id}:${n.step}:${n.version}`, async () => {
-      const to = place(n.agent);
+      const to = place(n.place);
       const id = `${n.id}:${n.step}:${n.version}`;
       if (n.question) { await say(to, `**${n.title}**\n\n${n.needs[0] || n.summary}`, [[{ text: 'Responder', callback_data: `c:${id}` }, { text: 'Cancelar pedido', callback_data: `x:${id}` }]]); return; }
       const { order } = await site('worker_order', { id: n.id });
@@ -114,14 +114,14 @@ async function notify(t) {
       else await say(to, `${head}\n\n${out}${needs}`, keys);
     });
   }
-  for (const n of t.failed || []) await once(`f:${n.id}:${n.step}:${n.version}:${n.error}`, () => say(place(n.agent), `**${n.title}**\nA etapa "${n.step_title}" parou: ${n.error || 'motivo desconhecido'}`, [[{ text: 'Tentar de novo', callback_data: `r:${n.id}:${n.step}:${n.version}` }, { text: 'Cancelar pedido', callback_data: `x:${n.id}:${n.step}:${n.version}` }]]));
+  for (const n of t.failed || []) await once(`f:${n.id}:${n.step}:${n.version}:${n.error}`, () => say(place(n.place), `**${n.title}**\nA etapa "${n.step_title}" parou: ${n.error || 'motivo desconhecido'}`, [[{ text: 'Tentar de novo', callback_data: `r:${n.id}:${n.step}:${n.version}` }, { text: 'Cancelar pedido', callback_data: `x:${n.id}:${n.step}:${n.version}` }]]));
   for (const n of t.finished || []) await once(`d:${n.id}`, async () => {
     const { order } = await site('worker_order', { id: n.id });
-    const out = [...order.steps].reverse().find((s) => s.output && s.agent !== 'quality_auditor')?.output || '';
-    const to = place(n.agent);
+    const out = [...order.steps].reverse().find((s) => s.output && s.who !== 'ul-auditoria')?.output || '';
+    const to = place(n.place);
     if (out.length > 9000) { await file(to, `${n.title.replace(/[^\p{L}\p{N} -]/gu, '').slice(0, 60) || 'entrega'}.md`, out); await say(to, `**${n.title}**\nConcluído em automático.`); } else await say(to, `**${n.title}**\nConcluído em automático.\n\n${out}`);
   });
-  for (const n of t.answers || []) if (n.source !== 'panel') await once(`r:${n.id}`, () => say(place('ops_director'), n.reply));
+  for (const n of t.answers || []) if (n.source !== 'panel') await once(`r:${n.id}`, () => say(place('s01'), n.reply));
 }
 
 const money = (c, cur) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: cur }).format(c / 100);
@@ -135,14 +135,15 @@ async function morning(timeZone) {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(Date.now()).map((x) => [x.type, x.value]));
   const day = `${p.year}-${p.month}-${p.day}`, m = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3)), late = m(`${p.hour}:${p.minute}`) - m(S.morning);
   if (S.digest_day === day || late < 0 || late > 180) return;
-  await digest(place('ops_director'), 'Bom dia! Resumo da equipe');
+  await digest(place('s01'), 'Bom dia! Resumo da equipe');
   S.digest_day = day;
   save();
 }
 
 // ---------------------------------------------------------------- conversa
-const HELP = ['**Como falar com a equipe**', 'Escreva o que precisa, como numa conversa. O Diretor responde ou chama os agentes.', 'Para ir direto a um agente, comece por @: "@trafego monta uma campanha".', 'Para ensinar: "cria uma skill para…" ou "lembra que…". Pode anexar um .md ou .txt.', '', '/empresa: apresentar a empresa, uma pergunta de cada vez', '/nova: começar uma conversa nova', '/resumo: o que está feito, em andamento e à sua espera', '/equipe: o que cada agente está fazendo', '/modo: aprovar cada etapa, só o final ou automático', '/manha 08:00: hora do resumo diário (ou /manha desligar)', '/grupo: criar um tópico para cada agente (dentro de um grupo com Tópicos)', '/esquecer: sair de uma resposta que começou', '/parar: pausar toda a IA'].join('\n');
-const AGENT_TOPICS = [['ops_director', 'Diretor'], ['market_intel', 'Mercado'], ['commercial_analyst', 'Comercial'], ['marketing_seo', 'Marketing e SEO'], ['creative_director', 'Criação'], ['traffic_manager', 'Tráfego'], ['affiliate_ecom', 'Afiliados'], ['b2b_prospector', 'Prospecção'], ['finance_analyst', 'Financeiro'], ['quality_auditor', 'Qualidade']];
+const HELP = ['**Como falar com a equipe**', 'Escreva o que precisa, como numa conversa. O Diretor responde ou chama os agentes.', 'Para ir direto a um setor ou agente, comece por @: "@back-end desenha a API" ou "@iris cria a cena".', 'Para ensinar: "cria uma skill para…" ou "lembra que…". Pode anexar um .md ou .txt.', '', '/empresa: apresentar a empresa, uma pergunta de cada vez', '/nova: começar uma conversa nova', '/resumo: o que está feito, em andamento e à sua espera', '/equipe: o que cada setor está fazendo', '/modo: aprovar cada etapa, só o final ou automático', '/manha 08:00: hora do resumo diário (ou /manha desligar)', '/grupo: criar um tópico para cada setor (dentro de um grupo com Tópicos)', '/esquecer: sair de uma resposta que começou', '/parar: pausar toda a IA'].join('\n');
+// Um tópico por setor. Os nomes são os de src/pages/admin/growth-os/office/agentsMeta.ts.
+const TOPICS = [['s01', 'Diretor'], ['s02', 'Inteligência e Comercial'], ['s03', 'Marketing e SEO'], ['s04', 'Redação multilíngue'], ['s05', 'Direção criativa'], ['sala', 'Designer de Criação'], ['s06', 'Canais B2C e B2B'], ['s07', 'Finanças e governança'], ['s08', 'Back-end'], ['s09', 'Front-end'], ['s10', 'Segurança'], ['s11', 'Aplicativos móveis'], ['s12', 'Vídeo e redes sociais'], ['s13', 'Servidores']];
 
 // As mesmas perguntas estão em src/pages/admin/growth-os/office/officeApi.ts.
 const QUESTIONS = [['company', 'Como se chama a empresa e o que ela é, numa frase?'], ['offer', 'O que vende, e a partir de que preço?'], ['audience', 'Quem são os clientes que quer atrair? Ramo, tamanho e cidades.'], ['tone', 'Como a marca deve falar com o cliente?'], ['avoid', 'Que palavras ou promessas a equipe nunca deve usar?'], ['rules', 'Que regras valem sempre? Descontos, prazos, o que precisa passar por você.']];
@@ -160,13 +161,13 @@ async function makeGroup(msg, here) {
   const m = await tg('getChatMember', { chat_id: msg.chat.id, user_id: me.id });
   if (!m.can_manage_topics) return say(here, 'Preciso de ser administrador com a permissão "Gerenciar tópicos". Ajuste e envie /grupo de novo.');
   if (S.group?.id !== msg.chat.id) S.group = { id: msg.chat.id, topics: {} };
-  for (const [key, name] of AGENT_TOPICS) {
+  for (const [key, name] of TOPICS) {
     if (S.group.topics[key]) continue;
     S.group.topics[key] = (await tg('createForumTopic', { chat_id: msg.chat.id, name })).message_thread_id;
     save();
-    await say(place(key), key === 'ops_director' ? 'Aqui fala com o Diretor. Peça qualquer coisa e ele divide o trabalho.' : key === 'quality_auditor' ? 'Aqui chegam as revisões finais, para a sua decisão.' : 'Neste tópico fala direto com este agente. Nada sai sem a sua aprovação.');
+    await say(place(key), key === 's01' ? 'Aqui fala com o Diretor. Peça qualquer coisa e ele divide o trabalho pelos setores.' : 'Neste tópico fala direto com este setor: os agentes dele dividem o trabalho. Nada sai sem a sua aprovação.');
   }
-  return say(here, 'Pronto. Cada agente tem o seu tópico.');
+  return say(here, 'Pronto. Cada setor tem o seu tópico.');
 }
 
 async function onMessage(msg) {
@@ -187,13 +188,13 @@ async function onMessage(msg) {
   if (msg.voice || msg.audio) return say(here, 'Ainda não ouço áudios. Use o microfone do teclado para ditar o texto.');
   if (!text && !msg.document) return;
   const key = `${here.chat}:${here.topic || 0}`;
-  const agentHere = () => { const a = S.group?.id === here.chat ? Object.entries(S.group.topics).find(([, t]) => t === here.topic)?.[0] : null; return a && !['quality_auditor', 'ops_director'].includes(a) ? a : undefined; };
+  const sectorHere = () => { const a = S.group?.id === here.chat ? Object.entries(S.group.topics).find(([, t]) => t === here.topic)?.[0] : null; return a && a !== 's01' ? a : undefined; };
   if (c === '/start' || c === '/ajuda' || c === '/help') return say(here, HELP);
   if (c === '/grupo') return makeGroup(msg, here);
   if (c === '/resumo') return digest(here, 'Resumo da equipe');
-  if (c === '/equipe') { const d = await site('worker_digest'); return say(here, `**Equipe**\n${d.agents.map((a) => `- ${a.name}: ${a.doing || (a.status === 'paused' ? 'em pausa' : 'disponível')}`).join('\n')}`); }
+  if (c === '/equipe') { const d = await site('worker_digest'); return say(here, `**Equipe**\n${d.sectors.map((x) => `- **${x.name}**: ${x.busy.length ? x.busy.join('; ') : x.paused ? 'em pausa' : `${x.agents} ${x.agents === 1 ? 'disponível' : 'disponíveis'}`}`).join('\n')}`); }
   if (c === '/empresa') return nextQuestion(here, 0);
-  if (c === '/nova') { await site('worker_new_chat', { agent: agentHere() }); return say(here, 'Conversa nova. O que a equipe aprendeu continua guardado.'); }
+  if (c === '/nova') { await site('worker_new_chat', { agent: sectorHere() }); return say(here, 'Conversa nova. O que a equipe aprendeu continua guardado.'); }
   if (c === '/modo') { const names = Object.keys(MODES); S.mode = names[(names.indexOf(S.mode) + 1) % names.length]; save(); return say(here, MODES[S.mode]); }
   if (c === '/manha') {
     if (/^([01]\d|2[0-3]):[0-5]\d$/.test(args[0] || '')) S.morning = args[0]; else if (/^(desligar|off)$/i.test(args[0] || '')) S.morning = null; else return say(here, 'Escreva, por exemplo, /manha 08:00 ou /manha desligar.');
@@ -218,7 +219,7 @@ async function onMessage(msg) {
     return say(here, 'Recebido. Já estou a tratar disso.');
   }
   const body = msg.document ? `${text || 'Leia o anexo e diga-me o que fazer com ele.'}${await readDoc(msg.document)}` : text;
-  await site('worker_message', { text: body, mode: S.mode, target: agentHere(), dedupe: `${here.chat}:${msg.message_id}` });
+  await site('worker_message', { text: body, mode: S.mode, target: sectorHere(), dedupe: `${here.chat}:${msg.message_id}` });
   wake();
   return say(here, S.mode === 'auto' ? 'Pedido recebido. Volto quando estiver pronto.' : 'Pedido recebido. Volto com o resultado para você aprovar.');
 }
@@ -265,10 +266,10 @@ async function workLoop() {
       const t = await site('worker_tick', { version: VERSION, telegram: Boolean(TG && S.owner) });
       if (errors) log('ligação ao site recuperada');
       errors = 0; warned = false; wait = t.next_ms;
-      if (S.version !== VERSION) { const old = S.version; S.version = VERSION; save(); if (old && S.owner) await say(place('ops_director'), `Atualizei-me para a versão ${VERSION}. Está tudo como deixou.`).catch(() => {}); }
+      if (S.version !== VERSION) { const old = S.version; S.version = VERSION; save(); if (old && S.owner) await say(place('s01'), `Atualizei-me para a versão ${VERSION}. Está tudo como deixou.`).catch(() => {}); }
       if (t.did === 'step') log('etapa concluída por', t.agent);
       if (t.did === 'failed') log('etapa falhou:', t.message);
-      if (t.did === 'daily_cap') await once(`cap:${new Date().toISOString().slice(0, 10)}`, async () => { if (S.owner) await say(place('ops_director'), t.message); });
+      if (t.did === 'daily_cap') await once(`cap:${new Date().toISOString().slice(0, 10)}`, async () => { if (S.owner) await say(place('s01'), t.message); });
       await notify(t);
       await morning(t.timezone);
       alive();
@@ -283,7 +284,7 @@ async function workLoop() {
 }
 async function chatLoop() {
   if (!TG) return log('Telegram por ligar: escreva "umbulab telegram" no terminal.');
-  tg('setMyCommands', { commands: [['resumo', 'O que está feito e à sua espera'], ['equipe', 'O que cada agente está fazendo'], ['empresa', 'Apresentar a empresa'], ['nova', 'Começar uma conversa nova'], ['modo', 'Etapa a etapa, só o final ou automático'], ['grupo', 'Um tópico para cada agente'], ['ajuda', 'Como funciona'], ['parar', 'Pausar toda a IA']].map(([command, description]) => ({ command, description })) }).catch(() => {});
+  tg('setMyCommands', { commands: [['resumo', 'O que está feito e à sua espera'], ['equipe', 'O que cada setor está fazendo'], ['empresa', 'Apresentar a empresa'], ['nova', 'Começar uma conversa nova'], ['modo', 'Etapa a etapa, só o final ou automático'], ['grupo', 'Um tópico para cada agente'], ['ajuda', 'Como funciona'], ['parar', 'Pausar toda a IA']].map(([command, description]) => ({ command, description })) }).catch(() => {});
   let errors = 0;
   for (;;) {
     try {

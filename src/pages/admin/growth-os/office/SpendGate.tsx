@@ -12,7 +12,7 @@ export function SpendGate({ order, call, onChanged }: { order: OfficeOrder; call
   const [f, setF] = useState({ account: '', period: '', currency: order.currency || 'EUR', cap: '' });
   const [busy, setBusy] = useState(false);
   if (order.status !== 'completed' || !order.gates.includes('L2')) return null;
-  const opinion = order.steps.some((s) => s.agent === 'finance_analyst' && s.status === 'done');
+  const opinion = order.steps.some((s) => s.who === 'ul-financas' && s.status === 'done');
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((v) => ({ ...v, [k]: e.target.value }));
   const send = async (decision: 'approved' | 'refused') => {
     setBusy(true);

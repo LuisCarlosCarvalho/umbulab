@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Brain, Check, ChevronLeft, FileText, Loader2, MessageSquarePlus, Mic, MicOff, Paperclip, Search, Send, Volume2, VolumeX, X } from 'lucide-react';
+import { AlertTriangle, Brain, Check, ChevronDown, ChevronLeft, FileText, Loader2, MessageSquarePlus, Mic, MicOff, Paperclip, Search, Send, Volume2, VolumeX, X } from 'lucide-react';
 import { showToast } from '../../../../components/ui/Toast';
 import { CoordinatorSpeechController, loadVoicePreferences } from '../utils/coordinatorVoiceEngine';
-import { ROOM_META, ROOM_ORDER } from './agentsMeta';
+import { DIRECTOR, SECTOR_KEYS, SECTOR_META, whoIs } from './agentsMeta';
 import { MiniMarkdown } from './MiniMarkdown';
-import { approveLabel, BRIEF_QUESTIONS, nick, when, type OfficeCall, type OfficeMode, type OfficeOrder, type OfficeState } from './officeApi';
-import { btn, ghost, input, primary, STATUS_DOT, STATUS_TEXT } from './officeUi';
+import { approveLabel, BRIEF_QUESTIONS, nick, when, type OfficeCall, type OfficeMode, type OfficeOrder, type OfficeState, type OfficeTeam } from './officeApi';
+import { btn, ghost, input, plain, primary, STATUS_DOT, STATUS_TEXT } from './officeUi';
 import { useMic } from './useMic';
 
-const CHATS = ['ops_director', ...ROOM_ORDER.filter((k) => k !== 'quality_auditor')];
+const SECTORS = SECTOR_KEYS.filter((k) => k !== 's01');
 const MAX_FILE = 8000;
-const threadOf = (o: OfficeOrder) => (o.source === 'routine' ? null : o.target || 'ops_director');
+const threadOf = (o: OfficeOrder) => (o.source === 'routine' ? null : o.target || DIRECTOR);
 const splitFile = (t: string) => { const m = /\n\n\[Anexo: ([^\]\n]{1,120})\]\n[\s\S]+$/.exec(t); return m ? { text: t.slice(0, m.index), file: m[1] } : { text: t, file: null }; };
 /** Só preferências deste navegador (o que já vi, modo escolhido). Os dados ficam no Supabase. */
 const pref = { get: (k: string) => { try { return localStorage.getItem(`umbulab_office_${k}`); } catch { return null; } }, set: (k: string, v: string) => { try { localStorage.setItem(`umbulab_office_${k}`, v); } catch { /* sem armazenamento */ } } };
@@ -19,12 +19,12 @@ const pref = { get: (k: string) => { try { return localStorage.getItem(`umbulab_
 function spoken(o: OfficeOrder): string | null {
   const review = o.steps.find((s) => s.status === 'review');
   if (o.reply) return o.reply;
-  if (review) return o.target ? review.summary : `${review.title}: ${review.summary || 'pronto para a sua decisão.'}`;
+  if (review) return o.direct ? review.summary : `${review.title}: ${review.summary || 'pronto para a sua decisão.'}`;
   return o.status === 'completed' ? [...o.steps].reverse().find((s) => s.summary)?.summary || 'Concluído.' : null;
 }
 
-export function ChatPanel({ office, call, agent, onAgent, onOrder, onKnowledge, interview }: {
-  office: OfficeState; call: OfficeCall; agent: string; onAgent: (k: string) => void; onOrder: (id: string) => void; onKnowledge: () => void; interview: boolean;
+export function ChatPanel({ office, team, call, agent, onAgent, onOrder, onKnowledge, interview }: {
+  office: OfficeState; team: OfficeTeam | null; call: OfficeCall; /** Diretor, setor ou agente. */ agent: string; onAgent: (k: string) => void; onOrder: (id: string) => void; onKnowledge: () => void; interview: boolean;
 }) {
   const [list, setList] = useState<OfficeOrder[] | null>(null);
   const [since, setSince] = useState<string | null>(null);
@@ -38,7 +38,7 @@ export function ChatPanel({ office, call, agent, onAgent, onOrder, onKnowledge, 
   const missing = BRIEF_QUESTIONS.filter((q) => !office.config.brief[q.field]);
   const [skipped, setSkipped] = useState<string[]>([]);
   const [asking, setAsking] = useState(interview);
-  const question = asking && agent === 'ops_director' ? missing.find((q) => !skipped.includes(q.field)) : undefined;
+  const question = asking && agent === DIRECTOR ? missing.find((q) => !skipped.includes(q.field)) : undefined;
   const mic = useMic((t) => setText((v) => `${v} ${t}`.trim()));
   const end = useRef<HTMLDivElement>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -81,8 +81,8 @@ export function ChatPanel({ office, call, agent, onAgent, onOrder, onKnowledge, 
         if (missing.filter((q) => !skipped.includes(q.field)).length === 1) { setAsking(false); showToast('Empresa guardada. A equipe já trabalha com estes dados.', 'success'); }
       } else {
         const body = file ? `${t || 'Leia o anexo e diga-me o que fazer com ele.'}\n\n[Anexo: ${file.name.replace(/[[\]\n]/g, ' ').slice(0, 100)}]\n${file.text}` : t;
-        const r = await call<{ order: OfficeOrder }>('office_create', { text: body, mode, target: agent === 'ops_director' ? null : agent });
-        const to = r.order.target || 'ops_director';
+        const r = await call<{ order: OfficeOrder }>('office_create', { text: body, mode, target: agent === DIRECTOR ? null : agent });
+        const to = r.order.target || DIRECTOR;
         if (to !== agent) onAgent(to); else setList((l) => [...(l || []), r.order]);
       }
       setText(''); setFile(null);
@@ -97,31 +97,46 @@ export function ChatPanel({ office, call, agent, onAgent, onOrder, onKnowledge, 
   };
   const restart = async () => { try { await call('office_new_chat', { agent }); const r = await load(); setList(r.orders); setSince(r.since); showToast('Conversa nova. O que aprendeu continua guardado.', 'success'); } catch (e) { showToast((e as Error).message, 'error'); } };
 
-  const a = office.agents.find((x) => x.key === agent);
-  const m = ROOM_META[agent];
+  const w = whoIs(office, agent), m = w.meta;
   const names = office.config.names;
-  const called = names[agent] || m.short;
-  const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  const shown = CHATS.filter((k) => plain(`${names[k] || ''} ${ROOM_META[k].short} ${office.agents.find((x) => x.key === k)?.name || ''}`).includes(plain(find)));
+  const called = w.own || (agent === DIRECTOR ? 'o Diretor' : w.agent ? w.role : `o setor ${m.short}`);
+  const [openSector, setOpenSector] = useState<string | null>(w.sector);
+  useEffect(() => { setOpenSector(w.sector); }, [w.sector]);
+  const q = plain(find.trim());
+  const match = (k: string) => { const x = whoIs(office, k); return plain(`${x.own} ${x.role} ${x.meta.name} ${x.meta.short}`).includes(q); };
+  const sub = w.doing || (w.agent ? [w.own && w.role, agent === DIRECTOR ? 'Divide o trabalho pelos setores' : `Setor ${m.name}`].filter(Boolean).join(' · ') : `${w.team.length} agentes`);
+  const example = w.agent && agent !== DIRECTOR ? null : m.example;
+  const row = (k: string, inner = false) => {
+    const x = whoIs(office, k);
+    const mine = office.orders.filter((o) => threadOf(o) === k);
+    const waiting = mine.filter((o) => o.status === 'waiting_approval' || o.status === 'failed').length;
+    const fresh = k !== agent && mine.some((o) => o.status === 'completed' && o.updated_at > (pref.get(`seen_${k}`) || ''));
+    return (
+      <button type="button" aria-current={k === agent} onClick={() => { onAgent(k); setNarrowList(false); }} className={`flex min-w-0 flex-1 items-center gap-3 rounded-xl text-left transition ${inner ? 'py-2 pl-4 pr-2' : 'p-2.5'} ${k === agent ? 'bg-white/10' : 'hover:bg-white/[0.06]'}`}>
+        {inner ? <span className={`h-2 w-2 shrink-0 rounded-full ${STATUS_DOT[x.status]}`} /> : <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full ring-2" style={{ color: x.meta.color, '--tw-ring-color': x.meta.color } as React.CSSProperties}><x.meta.icon size={16} /><span className={`absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-[#081022] ${STATUS_DOT[x.status]}`} /></span>}
+        <span className="min-w-0 flex-1"><span className={`block truncate font-bold text-white ${inner ? 'text-[13px]' : 'text-sm'}`}>{x.own || (x.agent && k !== DIRECTOR ? x.role : x.meta.short)}</span><span className="block truncate text-xs text-slate-400">{x.own ? `${x.role} · ` : ''}{x.doing || (k === DIRECTOR ? 'Peça aqui' : inner ? STATUS_TEXT[x.status] : `${x.team.length} agentes`)}</span></span>
+        {waiting > 0 ? <span className="min-w-[18px] rounded-full bg-umbu-accent px-1 text-center text-[11px] font-extrabold text-zinc-950">{waiting}</span> : fresh ? <span className="h-2 w-2 rounded-full bg-umbu-neon" title="Resposta nova" /> : null}
+      </button>
+    );
+  };
   const cut = since && list ? list.findIndex((o) => o.created_at >= since) : -1;
 
   return (
     <div className="flex h-full min-h-0">
-      <div className={`${narrowList ? 'flex' : 'hidden'} w-full shrink-0 flex-col border-r border-white/10 md:flex md:w-[250px]`}>
+      <div className={`${narrowList ? 'flex' : 'hidden'} w-full shrink-0 flex-col border-r border-white/10 md:flex md:w-[280px]`}>
         <div className="space-y-3 p-4 pb-2"><h3 className="text-xl font-extrabold !text-white">Conversas</h3>
-          <div className="relative"><Search size={15} className="pointer-events-none absolute left-3 top-3 text-slate-500" /><input aria-label="Buscar agente" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Buscar agente" className={`${input} !py-2 !pl-9`} /></div></div>
+          <div className="relative"><Search size={15} className="pointer-events-none absolute left-3 top-3 text-slate-500" /><input aria-label="Buscar agente ou setor" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Buscar agente" className={`${input} !py-2 !pl-9`} /></div></div>
         <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2">
-          {shown.map((k) => {
-            const x = office.agents.find((y) => y.key === k); const r = ROOM_META[k];
-            const mine = office.orders.filter((o) => threadOf(o) === k);
-            const waiting = mine.filter((o) => o.status === 'waiting_approval' || o.status === 'failed').length;
-            const fresh = k !== agent && mine.some((o) => o.status === 'completed' && o.updated_at > (pref.get(`seen_${k}`) || ''));
+          {match(DIRECTOR) && <li className="flex">{row(DIRECTOR)}</li>}
+          {SECTORS.map((k) => {
+            const people = office.agents.filter((a) => a.sector === k && match(a.key));
+            if (!people.length) return null;
+            const on = Boolean(q) || openSector === k;
             return (
-              <li key={k}><button type="button" aria-current={k === agent} onClick={() => { onAgent(k); setNarrowList(false); }} className={`flex w-full items-center gap-3 rounded-xl p-2.5 text-left transition ${k === agent ? 'bg-white/10' : 'hover:bg-white/[0.06]'}`}>
-                <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full ring-2" style={{ color: r.color, '--tw-ring-color': r.color } as React.CSSProperties}><r.icon size={16} />{x && <span className={`absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-[#081022] ${STATUS_DOT[x.status]}`} />}</span>
-                <span className="min-w-0 flex-1"><span className="block truncate text-sm font-bold text-white">{names[k] || r.short}</span><span className="block truncate text-xs text-slate-400">{names[k] ? `${r.short} · ` : ''}{x?.doing || (k === 'ops_director' ? 'Peça aqui' : x ? STATUS_TEXT[x.status] : '')}</span></span>
-                {waiting > 0 ? <span className="min-w-[18px] rounded-full bg-umbu-accent px-1 text-center text-[11px] font-extrabold text-zinc-950">{waiting}</span> : fresh ? <span className="h-2 w-2 rounded-full bg-umbu-neon" title="Resposta nova" /> : null}
-              </button></li>
+              <li key={k}>
+                <div className="flex items-center">{row(k)}<button type="button" aria-expanded={on} aria-label={`Agentes de ${SECTOR_META[k].short}`} onClick={() => setOpenSector(openSector === k ? null : k)} className="shrink-0 rounded-lg p-2.5 text-slate-400 hover:bg-white/10 hover:text-white"><ChevronDown size={15} className={`transition ${on ? 'rotate-180' : ''}`} /></button></div>
+                {on && <ul className="ml-4 border-l border-white/10">{people.map((a) => <li key={a.key} className="flex">{row(a.key, true)}</li>)}</ul>}
+              </li>
             );
           })}
         </ul>
@@ -130,7 +145,7 @@ export function ChatPanel({ office, call, agent, onAgent, onOrder, onKnowledge, 
       <div className={`${narrowList ? 'hidden' : 'flex'} min-w-0 flex-1 flex-col md:flex`}>
         <div className="flex items-center gap-2 border-b border-white/10 p-3 pr-14">
           <button type="button" aria-label="Ver conversas" onClick={() => setNarrowList(true)} className="rounded-lg p-2 text-slate-300 hover:bg-white/10 md:hidden"><ChevronLeft size={18} /></button>
-          <div className="min-w-0 flex-1"><p className="truncate text-sm font-extrabold text-white">{names[agent] || a?.name}</p><p className="truncate text-xs text-slate-400">{names[agent] ? `${a?.name} · ` : ''}{a?.doing || a?.does}</p></div>
+          <div className="min-w-0 flex-1"><p className="truncate text-sm font-extrabold text-white">{w.called}</p><p className="truncate text-xs text-slate-400">{sub}</p></div>
           {([[aloud ? 'Desligar resposta em voz alta' : 'Ouvir respostas em voz alta', aloud ? Volume2 : VolumeX, () => { if (aloud) voice.stopSpeaking(); setAloud(!aloud); }, aloud], ['Conhecimento', Brain, onKnowledge, false], ['Nova conversa', MessageSquarePlus, () => void restart(), false]] as Array<[string, React.ElementType, () => void, boolean]>).map(([label, Icon, fn, on]) => (
             <button key={label} type="button" title={label} aria-label={label} onClick={fn} className={`rounded-lg p-2 ${on ? 'bg-umbu-neon text-zinc-950' : 'text-slate-300 hover:bg-white/10'}`}><Icon size={17} /></button>
           ))}
@@ -141,13 +156,13 @@ export function ChatPanel({ office, call, agent, onAgent, onOrder, onKnowledge, 
             <>
               {!list.length && !question && (
                 <div className="mx-auto max-w-sm space-y-3 py-8 text-center">
-                  {agent === 'ops_director' ? <img src="/brand/umbulab-mascote.webp" alt="" className="mx-auto h-24 w-auto" /> : <m.icon size={34} className="mx-auto" style={{ color: m.color }} />}
-                  <p className="text-sm text-slate-300">{agent === 'ops_director' ? 'Peça como numa conversa. O Diretor responde ou divide o trabalho pela equipe.' : 'Fale direto com este agente. Ele guarda o fio da conversa.'}</p>
-                  <button type="button" onClick={() => setText(m.example)} className={`${ghost} h-auto py-2 text-left font-semibold`}>{m.example}</button>
+                  {agent === DIRECTOR ? <img src="/brand/umbulab-mascote.webp" alt="" className="mx-auto h-24 w-auto" /> : <m.icon size={34} className="mx-auto" style={{ color: m.color }} />}
+                  <p className="text-sm text-slate-300">{agent === DIRECTOR ? 'Peça como numa conversa. O Diretor responde ou divide o trabalho pelos setores.' : w.agent ? team?.specialists.find((s) => s.key === agent)?.delivers || 'Fale direto com este agente.' : 'O pedido fica neste setor: os agentes dele dividem o trabalho e a revisão vem no fim.'}</p>
+                  {example && <button type="button" onClick={() => setText(example)} className={`${ghost} h-auto py-2 text-left font-semibold`}>{example}</button>}
                 </div>
               )}
               {list.map((o, i) => <div key={o.id} className="space-y-3">{i === cut && cut > 0 && <p className="flex items-center gap-3 text-[11px] font-bold text-slate-500 before:h-px before:flex-1 before:bg-white/10 after:h-px after:flex-1 after:bg-white/10">Nova conversa</p>}<Turn o={o} names={names} call={call} onOrder={onOrder} onChanged={(n) => setList((l) => (l || []).map((x) => (x.id === n.id ? n : x)))} /></div>)}
-              {agent === 'ops_director' && !question && missing.length > 0 && <button type="button" onClick={() => { setSkipped([]); setAsking(true); }} className={`${ghost} w-full`}>Apresentar a minha empresa ({missing.length} {missing.length === 1 ? 'pergunta' : 'perguntas'})</button>}
+              {agent === DIRECTOR && !question && missing.length > 0 && <button type="button" onClick={() => { setSkipped([]); setAsking(true); }} className={`${ghost} w-full`}>Apresentar a minha empresa ({missing.length} {missing.length === 1 ? 'pergunta' : 'perguntas'})</button>}
               {question && <div className="max-w-[88%] space-y-2 rounded-2xl rounded-tl-sm bg-umbu-neon/10 p-4 ring-1 ring-umbu-neon/40"><p className="text-sm font-bold text-white">{question.ask}</p><p className="text-xs text-slate-300">{question.hint}</p><div className="flex gap-4 text-xs font-bold text-slate-400"><button type="button" onClick={() => setSkipped((s) => [...s, question.field])} className="hover:text-white">Pular</button><button type="button" onClick={() => setAsking(false)} className="hover:text-white">Responder depois</button></div></div>}
             </>
           )}
@@ -180,7 +195,7 @@ function Turn({ o, names, call, onOrder, onChanged }: { o: OfficeOrder; names: R
   const failed = o.steps.find((s) => s.status === 'failed');
   const active = o.steps.find((s) => s.status === 'working') || (['queued', 'running'].includes(o.status) ? o.steps.find((s) => s.status === 'waiting') : undefined);
   const last = [...o.steps].reverse().find((s) => s.output);
-  const body = o.reply || (review?.output ?? (o.status === 'completed' ? (o.steps.length > 2 && !o.target ? last?.summary : last?.output) : null));
+  const body = o.reply || (review?.output ?? (o.status === 'completed' ? (o.steps.length > 2 && !o.direct ? last?.summary : last?.output) : null));
   const asks = Boolean(o.reply && review?.n === 1);
   const decide = async (decision: string) => {
     setBusy(true);
@@ -190,9 +205,9 @@ function Turn({ o, names, call, onOrder, onChanged }: { o: OfficeOrder; names: R
     <>
       <div className="ml-auto max-w-[85%] rounded-2xl rounded-tr-sm bg-[#0b3a94] p-3 text-sm text-white ring-1 ring-white/10"><p className="whitespace-pre-wrap break-words">{mine.text}</p>{mine.file && <p className="mt-2 flex items-center gap-1.5 text-xs text-slate-300"><FileText size={13} /> {mine.file}</p>}<p className="mt-1 text-right text-[10px] text-slate-400">{when(o.created_at)}{o.source === 'telegram' ? ' · Telegram' : ''}</p></div>
       <div className={`max-w-[92%] space-y-3 rounded-2xl rounded-tl-sm bg-white/[0.06] p-4 ring-1 ${review ? 'ring-amber-400/60' : 'ring-white/10'}`}>
-        {o.steps.length > 2 && !o.target && <ul className="space-y-1 text-xs text-slate-300">{o.steps.slice(1).map((s) => <li key={s.n} className="flex items-center gap-2">{s.status === 'done' ? <Check size={13} className="text-emerald-400" /> : s.status === 'working' ? <Loader2 size={13} className="animate-spin text-sky-300" /> : <span className={`mx-[3px] h-1.5 w-1.5 rounded-full ${s.status === 'review' ? 'bg-amber-400' : 'bg-slate-600'}`} />}<span className="shrink-0 font-bold text-white">{nick(names, s.agent, s.specialist_key) || ROOM_META[s.agent]?.short}</span> <span className="truncate">{s.title}</span></li>)}</ul>}
+        {o.steps.length > 2 && !o.direct && <ul className="space-y-1 text-xs text-slate-300">{o.steps.slice(1).map((s) => <li key={s.n} className="flex items-center gap-2">{s.status === 'done' ? <Check size={13} className="text-emerald-400" /> : s.status === 'working' ? <Loader2 size={13} className="animate-spin text-sky-300" /> : <span className={`mx-[3px] h-1.5 w-1.5 rounded-full ${s.status === 'review' ? 'bg-amber-400' : 'bg-slate-600'}`} />}<span className="max-w-[45%] shrink-0 truncate font-bold text-white">{nick(names, s)}</span> <span className="truncate">{s.title}</span></li>)}</ul>}
         {body && <MiniMarkdown text={body} />}
-        {active && <p role="status" className="flex items-center gap-2 text-sm text-slate-300"><Loader2 size={15} className="animate-spin" /> {nick(names, active.agent, active.specialist_key) || ROOM_META[active.agent]?.short}: {active.title}…</p>}
+        {active && <p role="status" className="flex items-center gap-2 text-sm text-slate-300"><Loader2 size={15} className="animate-spin" /> {nick(names, active)}: {active.title}…</p>}
         {failed && <p className="flex gap-2 text-sm text-amber-200"><AlertTriangle size={16} className="mt-0.5 shrink-0" /> {failed.error}</p>}
         {o.status === 'completed' && o.gates.includes('L2') && !o.decisions.some((d) => d.level === 'L2') && <p className="flex gap-2 text-sm text-amber-200"><AlertTriangle size={16} className="mt-0.5 shrink-0" /> Gasto por autorizar (L2). Abra os detalhes para decidir.</p>}
         {o.status === 'cancelled' && <p className="text-sm text-slate-400">Pedido cancelado.</p>}

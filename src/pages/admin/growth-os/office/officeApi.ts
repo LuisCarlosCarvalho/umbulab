@@ -5,25 +5,31 @@ import type { RoomStatus } from './officeScene';
 export type OfficeMode = 'each_step' | 'final_only' | 'auto';
 export type StepStatus = 'waiting' | 'working' | 'review' | 'done' | 'failed';
 export interface OfficeStepView {
-  n: number; agent: string; specialist_key: string | null; specialist: string | null; title: string; status: StepStatus; version: number; summary: string | null; needs: string[]; error: string | null;
+  n: number; /** Agente, a função dele e o setor onde trabalha. */ who: string; role: string; sector: string; title: string; status: StepStatus; version: number; summary: string | null; needs: string[]; error: string | null;
   started_at: string | null; finished_at: string | null; cents: number; output?: string | null; brief?: string; handoff?: string | null;
 }
 export interface OfficeOrder {
   id: string; code: string; title: string; text: string; status: 'queued' | 'running' | 'waiting_approval' | 'completed' | 'failed' | 'cancelled'; progress: number;
   currency: string; cents: number; cap_cents: number; created_at: string; updated_at: string; mode: OfficeMode; source: 'panel' | 'telegram' | 'routine';
-  target: string | null; specialist: string | null; learn: boolean;
+  /** Setor ou agente a quem foi pedido; null = Diretor. */
+  target: string | null; target_name: string | null; direct: boolean; learn: boolean;
   /** Decisões humanas exigidas (L1 conteúdo, L2 gasto) e as que já foram tomadas. */
   gates: Array<'L1' | 'L2'>; decisions: Array<{ level: 'L1' | 'L2'; decision: 'approved' | 'refused'; at: string; details: string }>; reply: string | null; next_try_at: string | null; archived: boolean; steps: OfficeStepView[];
 }
 export interface OfficeSpecialist {
-  key: string; number: number | null; sector: string; name: string; agent: string; gates: Array<'L1' | 'L2'>; input: string; steps: string[]; delivers: string; accept: string;
+  key: string; number: number | null; sector: string; name: string; gates: Array<'L1' | 'L2'>; input: string; steps: string[]; delivers: string; accept: string; next: string;
 }
-export interface OfficeAgent { key: string; name: string; does: string; role: string; status: RoomStatus; order_id: string | null; doing: string | null; delivered: number }
+/** O plano de operações: setores, agentes e modelos de gestão. */
+export interface OfficeTeam {
+  sectors: Array<{ key: string; number: string | null; name: string; short: string; purpose: string; flow: string[]; rule: string; trial: { ask: string; expect: string } }>;
+  specialists: OfficeSpecialist[]; templates: Array<{ key: string; title: string; text: string }>;
+}
+export interface OfficeAgent { key: string; name: string; number: number | null; sector: string; status: RoomStatus; order_id: string | null; doing: string | null; delivered: number }
 export interface OfficeRoutine { id?: string; title: string; text: string; days: number[]; time: string; mode: OfficeMode; enabled: boolean }
 export interface OfficeConfig {
   brief: { company: string; offer: string; audience: string; tone: string; avoid: string; rules: string };
   timezone: string; language: 'pt-BR' | 'pt-PT'; daily_cap_cents: number; routines: OfficeRoutine[];
-  /** Nomes próprios, por chave de agente ou de especialista. */
+  /** Nomes próprios, por chave de agente. */
   names: Record<string, string>;
 }
 export interface OfficeSkill { id: string; title: string; text: string; agents: string[]; enabled: boolean }
@@ -44,10 +50,9 @@ export interface OfficeState {
   agents: OfficeAgent[]; orders: OfficeOrder[]; can_advance: boolean;
 }
 
-/** O Diretor e o Auditor já entram em todos os pedidos: o nome é o do próprio agente. */
-export const FIXED = ['ul-operacoes', 'ul-auditoria'];
-/** Nome próprio de quem faz a etapa, se o dono lhe deu um. */
-export const nick = (names: Record<string, string>, agent: string, specialist?: string | null): string | undefined => names[specialist && !FIXED.includes(specialist) ? specialist : agent];
+export const ORDER_TEXT: Record<OfficeOrder['status'], string> = { queued: 'Na fila', running: 'Em andamento', waiting_approval: 'Espera por você', completed: 'Concluído', failed: 'Precisa de atenção', cancelled: 'Cancelado' };
+/** Como se chama quem faz a etapa: o nome que o dono deu, ou a função. */
+export const nick = (names: Record<string, string>, s: Pick<OfficeStepView, 'who' | 'role'>): string => names[s.who] || s.role;
 
 /** A última decisão de um pedido com peças é a revisão L1 do conteúdo. */
 export const approveLabel = (o: OfficeOrder) => { const r = o.steps.find((s) => s.status === 'review'); return o.learn ? 'Guardar' : r && r.n > 1 && r.n === o.steps.length && o.gates.includes('L1') ? 'Aprovar conteúdo (L1)' : 'Aprovar'; };
@@ -105,3 +110,9 @@ export type OfficeCall = ReturnType<typeof useOffice>['call'];
 
 export const money = (cents: number, currency: string) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: currency || 'EUR' }).format(cents / 100);
 export const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');
+/** Guarda um texto como ficheiro .md no computador de quem está a ver. */
+export function saveText(title: string, text: string): void {
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/markdown;charset=utf-8' }));
+  Object.assign(document.createElement('a'), { href: url, download: `${title.replace(/[^\p{L}\p{N} -]/gu, '').trim().slice(0, 60) || 'entrega'}.md` }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

@@ -9,18 +9,18 @@ import { ChatPanel } from '../office/ChatPanel';
 import { Field } from '../office/Field';
 import { KnowledgePanel } from '../office/KnowledgePanel';
 import { MiniMarkdown } from '../office/MiniMarkdown';
-import { NameField } from '../office/NameField';
+import { SectorPanel } from '../office/SectorPanel';
 import { SpendGate } from '../office/SpendGate';
 import { TeamPanel } from '../office/TeamPanel';
-import { ROOM_META, ROOM_ORDER } from '../office/agentsMeta';
-import { approveLabel, money, nick, useOffice, when, type OfficeConfig, type OfficeMode, type OfficeOrder, type OfficeRoutine, type OfficeSpecialist, type OfficeState } from '../office/officeApi';
+import { DIRECTOR, ROOM_ORDER, SECTOR_KEYS, SECTOR_META, sectorTeam, whoIs } from '../office/agentsMeta';
+import { OrderList, Title } from '../office/bits';
+import { approveLabel, money, nick, ORDER_TEXT, saveText, useOffice, when, type OfficeConfig, type OfficeMode, type OfficeOrder, type OfficeRoutine, type OfficeState, type OfficeTeam } from '../office/officeApi';
 import type { OfficeScene } from '../office/officeScene';
 import { btn, ghost, input, primary, STATUS_DOT, STATUS_TEXT } from '../office/officeUi';
 import { useMic } from '../office/useMic';
 
 type Panel = 'chat' | 'knowledge' | 'team' | 'orders' | 'inbox' | 'routines' | 'company' | 'numbers' | 'vps';
 const SERVER = 'server_room';
-const ORDER_TEXT: Record<OfficeOrder['status'], string> = { queued: 'Na fila', running: 'Em andamento', waiting_approval: 'Espera por você', completed: 'Concluído', failed: 'Precisa de atenção', cancelled: 'Cancelado' };
 const STEP_TEXT = { waiting: 'Aguardando a vez', working: 'Trabalhando', review: 'Para aprovar', done: 'Aprovada', failed: 'Falhou' } as const;
 function hasWebGL(): boolean {
   try { return Boolean(document.createElement('canvas').getContext('webgl2')); } catch { return false; }
@@ -29,12 +29,13 @@ function hasWebGL(): boolean {
 export default function AgentOfficeView({ onClose }: { onClose: () => void }) {
   const { office, error, notice, call, refresh } = useOffice();
   const [panel, setPanel] = useState<Panel | null>(null);
-  const [chatWith, setChatWith] = useState('ops_director');
+  const [chatWith, setChatWith] = useState(DIRECTOR);
   const [interview, setInterview] = useState(false);
   const [teach, setTeach] = useState<string | null>(null);
   const [agentKey, setAgentKey] = useState<string | null>(null);
   const [orderId, setOrderId] = useState<string | null>(null);
-  const [composer, setComposer] = useState<{ target: string | null; specialist?: OfficeSpecialist } | null>(null);
+  const [composer, setComposer] = useState<{ target: string | null; text?: string } | null>(null);
+  const [team, setTeam] = useState<OfficeTeam | null>(null);
   const [flat, setFlat] = useState(() => window.innerWidth < 768 || !hasWebGL());
   const [sceneReady, setSceneReady] = useState(false);
   const host = useRef<HTMLDivElement>(null);
@@ -46,11 +47,14 @@ export default function AgentOfficeView({ onClose }: { onClose: () => void }) {
   const pick = useCallback((key: string | null) => {
     setOrderId(null);
     setComposer(null);
-    if (key === SERVER) { setAgentKey(null); setPanel('vps'); } else { setPanel(null); setAgentKey(key); }
-    scene.current?.focus(key);
+    // O setor do Diretor só tem o Diretor: abre logo a página dele.
+    const k = key === 's01' ? DIRECTOR : key;
+    if (k === SERVER) { setAgentKey(null); setPanel('vps'); } else { setPanel(null); setAgentKey(k); }
   }, []);
-  const openPanel = (p: Panel) => { setAgentKey(null); setOrderId(null); setComposer(null); setPanel(panel === p ? null : p); scene.current?.focus(p === 'vps' && panel !== p ? SERVER : null); };
+  const openPanel = (p: Panel) => { setAgentKey(null); setOrderId(null); setComposer(null); setPanel(panel === p ? null : p); };
   const openChat = (key: string, ask = false) => { setAgentKey(null); setOrderId(null); setComposer(null); setChatWith(key); setInterview(ask); setPanel('chat'); };
+  /** Quem trabalha em cada sala. Texto, para a cena só ser refeita se a equipe mudar. */
+  const roster = office ? JSON.stringify(Object.fromEntries(ROOM_ORDER.map((k) => [k, sectorTeam(office, k).map((a) => a.key)]))) : '';
   const openTeach = (key: string | null) => { setAgentKey(null); setTeach(key); setPanel('knowledge'); };
   const openOrder = useCallback((id: string) => { setComposer(null); setOrderId(id); }, []);
 
@@ -63,17 +67,24 @@ export default function AgentOfficeView({ onClose }: { onClose: () => void }) {
     return () => { [document.body.style.overflow, html.style.overflow] = prev; before?.focus?.(); };
   }, []);
 
+  useEffect(() => { call<OfficeTeam>('office_team').then(setTeam).catch((e: Error) => showToast(e.message, 'error')); }, [call]);
+
+  // A câmara acompanha a sala do setor ou do agente escolhido.
+  const roomKey = panel === 'vps' ? SERVER : agentKey && office ? whoIs(office, agentKey).sector : null;
+  useEffect(() => { if (sceneReady) scene.current?.focus(roomKey); }, [roomKey, sceneReady]);
+
   // A cena 3D só é carregada quando é mesmo usada.
   useEffect(() => {
-    if (flat || !canvas.current || !host.current) return;
+    if (flat || !canvas.current || !host.current || !roster) return;
+    const seats = JSON.parse(roster) as Record<string, string[]>;
     let gone = false;
     const el = canvas.current, box = host.current;
     Promise.all([import('../office/officeScene'), document.fonts?.ready])
       .then(([m]) => {
         if (gone) return;
         scene.current = m.createOfficeScene(el, box, {
-          rooms: ROOM_ORDER.map((key) => ({ key, label: ROOM_META[key].short, color: ROOM_META[key].color })),
-          centerKey: 'ops_director', serverKey: SERVER, mascotUrl: '/brand/umbulab-mascote.webp', logoUrl: '/brand/umbulab-logo-dark.png',
+          rooms: ROOM_ORDER.map((key) => ({ key, label: SECTOR_META[key].short, color: SECTOR_META[key].color, people: seats[key] || [] })),
+          centerKey: 's01', serverKey: SERVER, mascotUrl: '/brand/umbulab-mascote.webp', logoUrl: '/brand/umbulab-logo-dark.png',
           reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
           onPick: pick,
           onLayout: (key, x, y, s, visible) => {
@@ -87,11 +98,12 @@ export default function AgentOfficeView({ onClose }: { onClose: () => void }) {
       })
       .catch((e) => { console.warn('[planta] 3D indisponível:', e); if (!gone) setFlat(true); });
     return () => { gone = true; scene.current?.dispose(); scene.current = null; setSceneReady(false); };
-  }, [flat, pick]);
+  }, [flat, pick, roster]);
 
   useEffect(() => {
     if (!office || !sceneReady) return;
-    for (const a of office.agents) scene.current?.setStatus(a.key, a.status);
+    for (const k of SECTOR_KEYS) scene.current?.setStatus(k, whoIs(office, k).status);
+    for (const a of office.agents) scene.current?.setPerson(a.key, a.status);
     scene.current?.setStatus(SERVER, office.worker.online ? 'free' : 'paused');
   }, [office, sceneReady]);
 
@@ -99,14 +111,13 @@ export default function AgentOfficeView({ onClose }: { onClose: () => void }) {
   const waiting = useMemo(() => office?.orders.filter((o) => o.status === 'waiting_approval' || o.status === 'failed') || [], [office]);
   const live = useMemo(() => office?.orders.filter((o) => !['completed', 'cancelled'].includes(o.status)) || [], [office]);
   const current = office?.orders.find((o) => o.id === orderId) || live.find((o) => o.status === 'running') || live[0] || null;
-  const agent = office?.agents.find((a) => a.key === agentKey) || null;
 
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key !== 'Escape') return;
     e.stopPropagation();
     if (composer) setComposer(null);
     else if (orderId) setOrderId(null);
-    else if (panel || agentKey) { setPanel(null); setAgentKey(null); scene.current?.focus(null); }
+    else if (panel || agentKey) { setPanel(null); setAgentKey(null); }
     else onClose();
   };
 
@@ -130,7 +141,7 @@ export default function AgentOfficeView({ onClose }: { onClose: () => void }) {
                   <li key={s.n}>
                     <button type="button" onClick={() => openOrder(current.id)} className={`flex items-center gap-2 whitespace-nowrap rounded-xl px-2.5 py-1 text-left ring-1 ${s.status === 'review' ? 'bg-amber-400/15 ring-amber-400/50' : s.status === 'working' ? 'bg-sky-400/15 ring-sky-400/50' : s.status === 'done' ? 'bg-emerald-400/10 ring-emerald-400/30' : 'bg-white/[0.04] ring-white/10'}`}>
                       <span className="text-xs font-extrabold text-white">{s.status === 'done' ? <Check size={14} className="text-emerald-400" /> : s.n}</span>
-                      <span><span className="block text-xs font-bold text-white">{nick(names, s.agent, s.specialist_key) || ROOM_META[s.agent]?.short}</span><span className="block text-[10px] text-slate-400">{STEP_TEXT[s.status]}</span></span>
+                      <span><span className="block max-w-[150px] truncate text-xs font-bold text-white">{nick(names, s)}</span><span className="block text-[10px] text-slate-400">{STEP_TEXT[s.status]}</span></span>
                     </button>
                   </li>
                 ))}
@@ -163,15 +174,15 @@ export default function AgentOfficeView({ onClose }: { onClose: () => void }) {
 
         <div ref={host} className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
           {flat ? (
-            <FlatPlan office={office} onPick={pick} start={office && <StartCard office={office} onVps={() => openPanel('vps')} onChat={(ask) => openChat('ops_director', ask)} />} />
+            <FlatPlan office={office} onPick={pick} start={office && <StartCard office={office} onVps={() => openPanel('vps')} onChat={(ask) => openChat(DIRECTOR, ask)} />} />
           ) : (
             <>
               <canvas ref={canvas} className="absolute inset-0 h-full w-full touch-none" aria-hidden="true" />
               {!sceneReady && <div className="absolute inset-0 flex items-center justify-center gap-3 text-sm font-semibold text-slate-400"><Loader2 className="animate-spin" /> Abrindo a planta…</div>}
               <div className="pointer-events-none absolute inset-0 overflow-hidden">
-                {[...(office?.agents || []).map((a) => ({ key: a.key, own: names[a.key] || '', name: a.name, status: a.status as keyof typeof STATUS_TEXT, doing: a.doing })), ...(office ? [{ key: SERVER, own: '', name: 'VPS 24 h', status: (office.worker.online ? 'free' : 'paused') as keyof typeof STATUS_TEXT, doing: office.worker.online ? 'Ligada' : office.worker.paired ? 'Sem sinal' : 'Por instalar' }] : [])].map((a) => {
-                  const Icon = ROOM_META[a.key]?.icon || Server;
-                  const color = ROOM_META[a.key]?.color || '#7DD3FC';
+                {[...(office ? SECTOR_KEYS : []).map((k) => { const w = whoIs(office as OfficeState, k); return { key: k, own: k === 's01' ? names[DIRECTOR] || '' : '', name: w.role, status: w.status as keyof typeof STATUS_TEXT, doing: w.doing }; }), ...(office ? [{ key: SERVER, own: '', name: 'VPS 24 h', status: (office.worker.online ? 'free' : 'paused') as keyof typeof STATUS_TEXT, doing: office.worker.online ? 'Ligada' : office.worker.paired ? 'Sem sinal' : 'Por instalar' }] : [])].map((a) => {
+                  const Icon = SECTOR_META[a.key]?.icon || Server;
+                  const color = SECTOR_META[a.key]?.color || '#7DD3FC';
                   return (
                     <button key={a.key} type="button" ref={(n) => { if (n) labels.current.set(a.key, n); else labels.current.delete(a.key); }} onClick={() => pick(a.key)}
                       aria-label={`${a.own ? `${a.own}, ` : ''}${a.name}: ${a.key === SERVER ? a.doing : STATUS_TEXT[a.status]}`}
@@ -185,9 +196,15 @@ export default function AgentOfficeView({ onClose }: { onClose: () => void }) {
                     </button>
                   );
                 })}
+                {/* Dentro da sala escolhida, cada pessoa tem o seu nome. */}
+                {office && agentKey && roomKey !== 's01' && roomKey !== SERVER && sectorTeam(office, roomKey || '').map((a) => (
+                  <button key={a.key} type="button" ref={(n) => { if (n) labels.current.set(a.key, n); else labels.current.delete(a.key); }} onClick={() => pick(a.key)} style={{ visibility: 'hidden' }}
+                    className={`pointer-events-auto absolute left-0 top-0 flex max-w-[170px] items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold shadow-lg ring-1 ${a.key === agentKey ? 'bg-white text-zinc-950 ring-white' : 'bg-[#081022]/95 text-white ring-white/25 hover:bg-[#15233f]'}`}>
+                    <span className={`h-2 w-2 shrink-0 rounded-full ${STATUS_DOT[a.status]}`} /><span className="truncate">{names[a.key] || a.name}</span></button>
+                ))}
               </div>
               <div className="absolute bottom-24 right-3 z-10 flex flex-col gap-1.5 lg:bottom-4" role="group" aria-label="Câmera">
-                {([['Aproximar', Plus, () => scene.current?.zoom(1)], ['Afastar', Minus, () => scene.current?.zoom(-1)], ['Girar à esquerda', RotateCcw, () => scene.current?.rotate(-1)], ['Girar à direita', RotateCw, () => scene.current?.rotate(1)], ['Ver tudo', Camera, () => scene.current?.focus(null)]] as Array<[string, React.ElementType, () => void]>).map(([label, Icon, fn]) => (
+                {([['Aproximar', Plus, () => scene.current?.zoom(1)], ['Afastar', Minus, () => scene.current?.zoom(-1)], ['Girar à esquerda', RotateCcw, () => scene.current?.rotate(-1)], ['Girar à direita', RotateCw, () => scene.current?.rotate(1)], ['Ver tudo', Camera, () => { setAgentKey(null); scene.current?.focus(null); }]] as Array<[string, React.ElementType, () => void]>).map(([label, Icon, fn]) => (
                   <button key={label} type="button" title={label} aria-label={label} onClick={fn} className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#081022]/90 text-slate-300 ring-1 ring-white/10 hover:bg-white/15 hover:text-white"><Icon size={17} /></button>
                 ))}
               </div>
@@ -195,18 +212,18 @@ export default function AgentOfficeView({ onClose }: { onClose: () => void }) {
           )}
           <button type="button" onClick={() => setFlat((v) => !v)} className="absolute right-3 top-3 z-10 flex items-center gap-1.5 rounded-xl bg-[#081022]/90 px-3 py-2 text-xs font-bold text-slate-300 ring-1 ring-white/10 hover:text-white"><LayoutGrid size={14} /> {flat ? 'Ver em 3D' : 'Ver em lista'}</button>
 
-          {!flat && office && !panel && !agent && !orderId && <div className="absolute left-3 top-3 z-10 hidden w-[300px] md:block"><StartCard office={office} onVps={() => openPanel('vps')} onChat={(ask) => openChat('ops_director', ask)} /></div>}
+          {!flat && office && !panel && !agentKey && !orderId && <div className="absolute left-3 top-3 z-10 hidden w-[300px] md:block"><StartCard office={office} onVps={() => openPanel('vps')} onChat={(ask) => openChat(DIRECTOR, ask)} /></div>}
 
-          {panel !== 'chat' && <DirectorBar call={call} paused={Boolean(office?.paused)} onCreated={(o) => openChat(o.target || 'ops_director')} />}
+          {panel !== 'chat' && <DirectorBar call={call} paused={Boolean(office?.paused)} onCreated={(o) => openChat(o.target || DIRECTOR)} />}
 
           {/* Painel da esquerda */}
-          {(panel || agent) && office && (
-            <aside className={`absolute inset-0 z-20 border-r border-white/10 bg-[#081022] md:right-auto ${panel === 'chat' ? 'overflow-hidden md:w-[min(820px,100%)]' : 'overflow-y-auto p-5 md:w-[380px]'}`}>
-              <button type="button" aria-label="Fechar painel" onClick={() => { setPanel(null); setAgentKey(null); scene.current?.focus(null); }} className="absolute right-3 top-3 z-10 rounded-lg p-2 text-slate-400 hover:bg-white/10 hover:text-white"><X size={18} /></button>
-              {panel === 'chat' && <ChatPanel office={office} call={call} agent={chatWith} onAgent={setChatWith} onOrder={openOrder} onKnowledge={() => openTeach(chatWith)} interview={interview} />}
-              {panel === 'knowledge' && <KnowledgePanel key={teach || ''} call={call} agent={teach} />}
-              {agent && <AgentPanel names={names} call={call} agent={agent} orders={office.orders} onOrder={openOrder} onChat={() => openChat(agent.key)} onTeach={() => openTeach(agent.key)} onAsk={() => setComposer({ target: agent.key })} team={<TeamPanel names={names} key={agent.key} agents={office.agents} call={call} only={agent.key} onAsk={(s) => setComposer({ target: null, specialist: s })} />} />}
-              {panel === 'team' && <TeamPanel names={names} agents={office.agents} call={call} onAgent={pick} onAsk={(x) => setComposer({ target: null, specialist: x })} />}
+          {(panel || agentKey) && office && (
+            <aside key={agentKey || panel || ''} className={`absolute inset-0 z-20 border-r border-white/10 bg-[#081022] md:right-auto ${panel === 'chat' ? 'overflow-hidden md:w-[min(820px,100%)]' : 'overflow-y-auto p-5 md:w-[380px]'}`}>
+              <button type="button" aria-label="Fechar painel" onClick={() => { setPanel(null); setAgentKey(null); }} className="absolute right-3 top-3 z-10 rounded-lg p-2 text-slate-400 hover:bg-white/10 hover:text-white"><X size={18} /></button>
+              {panel === 'chat' && <ChatPanel office={office} team={team} call={call} agent={chatWith} onAgent={setChatWith} onOrder={openOrder} onKnowledge={() => openTeach(chatWith)} interview={interview} />}
+              {panel === 'knowledge' && <KnowledgePanel key={teach || ''} office={office} team={team} call={call} agent={teach} onUse={(text) => setComposer({ target: null, text })} />}
+              {agentKey && <SectorPanel office={office} team={team} who={agentKey} call={call} onPick={pick} onChat={(k) => openChat(k)} onTeach={openTeach} onAsk={(k, text) => setComposer({ target: k === DIRECTOR ? null : k, text })} onOrder={openOrder} />}
+              {panel === 'team' && <TeamPanel office={office} team={team} onPick={pick} />}
               {panel === 'orders' && <OrdersPanel orders={office.orders} onOrder={openOrder} />}
               {panel === 'inbox' && <div className="space-y-3"><Title title="Caixa" sub="O que só anda com a sua decisão." /><OrderList orders={waiting} onOrder={openOrder} empty="Nada à sua espera." /></div>}
               {panel === 'routines' && <RoutinesPanel office={office} call={call} />}
@@ -218,7 +235,7 @@ export default function AgentOfficeView({ onClose }: { onClose: () => void }) {
           {orderId && <OrderDrawer names={names} key={orderId} id={orderId} summary={office?.orders.find((o) => o.id === orderId)} call={call} onClose={() => setOrderId(null)} />}
         </div>
       </div>
-      {composer && <Composer names={names} target={composer.target} specialist={composer.specialist} call={call} onClose={() => setComposer(null)} onCreated={(id) => { setComposer(null); setPanel(null); setAgentKey(null); openOrder(id); }} />}
+      {composer && office && <Composer office={office} team={team} target={composer.target} text={composer.text} call={call} onClose={() => setComposer(null)} onCreated={(id) => { setComposer(null); setPanel(null); setAgentKey(null); openOrder(id); }} />}
     </div>,
     document.body
   );
@@ -262,18 +279,8 @@ function OrdersPanel({ orders, onOrder }: { orders: OfficeOrder[]; onOrder: (id:
     </div>
   );
 }
-function download(o: OfficeOrder) {
-  const text = [`# ${o.title}`, ...o.steps.filter((s) => s.output).map((s) => `## ${s.title} (${ROOM_META[s.agent]?.short})\n\n${s.output}`)].join('\n\n');
-  const url = URL.createObjectURL(new Blob([text], { type: 'text/markdown;charset=utf-8' }));
-  const a = Object.assign(document.createElement('a'), { href: url, download: `${o.title.replace(/[^\p{L}\p{N} -]/gu, '').trim().slice(0, 60) || 'entrega'}.md` });
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
+const download = (o: OfficeOrder) => saveText(o.title, [`# ${o.title}`, ...o.steps.filter((s) => s.output).map((s) => `## ${s.title} (${s.role})\n\n${s.output}`)].join('\n\n'));
 const fail = (e: unknown) => showToast((e as Error).message, 'error');
-
-function Title({ title, sub }: { title: string; sub: string }) {
-  return <div className="pr-10"><h3 className="text-xl font-extrabold !text-white">{title}</h3><p className="mt-1 text-sm text-slate-400">{sub}</p></div>;
-}
 
 /** Versão em lista: celular, sem WebGL ou por escolha. */
 function FlatPlan({ office, onPick, start }: { office: OfficeState | null; onPick: (k: string) => void; start: React.ReactNode }) {
@@ -281,20 +288,18 @@ function FlatPlan({ office, onPick, start }: { office: OfficeState | null; onPic
   return (
     <div className="h-full overflow-y-auto p-3 pb-32 pt-14 sm:p-6 sm:pb-32 sm:pt-16">
       <div className="mx-auto mb-3 max-w-5xl">{start}</div>
-      <div className="mx-auto grid max-w-5xl grid-cols-2 gap-3 lg:grid-cols-3">
-        {['ops_director', ...ROOM_ORDER].map((k) => {
-          const a = office.agents.find((x) => x.key === k);
-          const m = ROOM_META[k];
-          if (!a) return null;
+      <div className="mx-auto grid max-w-5xl grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {SECTOR_KEYS.map((k) => {
+          const w = whoIs(office, k), lead = k === 's01', names = office.config.names;
           return (
-            <button key={k} type="button" onClick={() => onPick(k)} className={`rounded-2xl border bg-white/[0.04] p-4 text-left transition hover:bg-white/[0.08] ${k === 'ops_director' ? 'col-span-2 flex items-center gap-4 lg:col-span-3' : ''}`} style={{ borderColor: `${m.color}55` }}>
-              {k === 'ops_director' ? <img src="/brand/umbulab-mascote.webp" alt="" className="h-20 w-auto" /> : <m.icon size={22} style={{ color: m.color }} />}
-              <span className="block min-w-0">
-                <span className="mt-2 block text-sm font-extrabold text-white">{office.config.names[k] || a.name}</span>
-                {office.config.names[k] && <span className="block truncate text-xs text-slate-300">{a.name}</span>}
-                <span className="mt-1 flex items-center gap-1.5 text-xs text-slate-400"><span className={`h-2 w-2 shrink-0 rounded-full ${STATUS_DOT[a.status]}`} /><span className="truncate">{a.doing || STATUS_TEXT[a.status]}</span></span>
-              </span>
-            </button>
+            <section key={k} className={`rounded-2xl border bg-white/[0.04] p-4 ${lead ? 'sm:col-span-2 lg:col-span-3' : ''}`} style={{ borderColor: `${w.meta.color}55` }}>
+              <button type="button" onClick={() => onPick(k)} className="flex w-full items-center gap-3 text-left">
+                {lead ? <img src="/brand/umbulab-mascote.webp" alt="" className="h-20 w-auto" /> : <w.meta.icon size={22} className="shrink-0" style={{ color: w.meta.color }} />}
+                <span className="min-w-0"><span className="block text-sm font-extrabold text-white">{lead ? names[DIRECTOR] || 'Diretor de Operações' : w.meta.name}</span>
+                  <span className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-400"><span className={`h-2 w-2 shrink-0 rounded-full ${STATUS_DOT[w.status]}`} /><span className="truncate">{w.doing || STATUS_TEXT[w.status]}</span></span></span>
+              </button>
+              {!lead && <ul className="mt-3 border-t border-white/10 pt-1">{w.team.map((a) => <li key={a.key}><button type="button" onClick={() => onPick(a.key)} className="flex min-h-[36px] w-full items-center gap-2 rounded-lg px-1 text-left text-[13px] text-slate-200 hover:bg-white/10"><span className={`h-1.5 w-1.5 shrink-0 rounded-full ${STATUS_DOT[a.status]}`} /><span className="truncate">{names[a.key] || a.name}</span></button></li>)}</ul>}
+            </section>
           );
         })}
       </div>
@@ -302,41 +307,6 @@ function FlatPlan({ office, onPick, start }: { office: OfficeState | null; onPic
   );
 }
 
-function AgentPanel({ names, call, agent, orders, onOrder, onAsk, onChat, onTeach, team }: { names: Record<string, string>; call: Call; team: React.ReactNode; onChat: () => void; onTeach: () => void; agent: OfficeState['agents'][number]; orders: OfficeOrder[]; onOrder: (id: string) => void; onAsk: () => void }) {
-  const m = ROOM_META[agent.key];
-  const mine = orders.filter((o) => o.steps.some((s) => s.agent === agent.key && s.status !== 'waiting'));
-  return (
-    <div className="space-y-5">
-      <span className="flex h-14 w-14 items-center justify-center rounded-full ring-2" style={{ color: m.color, '--tw-ring-color': m.color } as React.CSSProperties}><m.icon size={26} /></span>
-      <Title title={names[agent.key] || agent.name} sub={`${names[agent.key] ? `${agent.name}. ` : ''}${agent.does[0].toUpperCase()}${agent.does.slice(1)}.`} />
-      <p className="flex items-center gap-2 text-sm font-bold text-white"><span className={`h-2.5 w-2.5 rounded-full ${STATUS_DOT[agent.status]}`} /> {STATUS_TEXT[agent.status]}{agent.doing ? `: ${agent.doing}` : ''}</p>
-      <div className="space-y-2">
-        {agent.key !== 'quality_auditor' && <button type="button" onClick={onChat} className={`${primary} w-full`}><MessageSquare size={16} /> Conversar</button>}
-        <div className="flex gap-2">{agent.key !== 'quality_auditor' && <button type="button" onClick={onAsk} className={`${ghost} flex-1`}><Send size={15} /> Novo pedido</button>}<button type="button" onClick={onTeach} className={`${ghost} flex-1`}><Brain size={15} /> Ensinar</button></div>
-      </div>
-      <NameField label="Nome do agente" key={agent.key} id={agent.key} names={names} call={call} />
-      <div className="space-y-2"><h4 className="text-xs font-bold uppercase tracking-wide !text-slate-400">Especialistas</h4>{team}</div>
-      <div className="space-y-2"><h4 className="text-xs font-bold uppercase tracking-wide !text-slate-400">Trabalhos recentes</h4><OrderList orders={mine} onOrder={onOrder} empty="Ainda sem entregas." /></div>
-    </div>
-  );
-}
-
-function OrderList({ orders, onOrder, empty }: { orders: OfficeOrder[]; onOrder: (id: string) => void; empty: string }) {
-  if (!orders.length) return <p className="rounded-2xl bg-white/[0.04] p-4 text-sm text-slate-400">{empty}</p>;
-  return (
-    <ul className="space-y-2">
-      {orders.map((o) => (
-        <li key={o.id}>
-          <button type="button" onClick={() => onOrder(o.id)} className="w-full rounded-2xl bg-white/[0.05] p-3 text-left ring-1 ring-white/10 hover:bg-white/10">
-            <span className="flex items-start justify-between gap-2"><span className="text-sm font-bold text-white">{o.title}</span><span className={`shrink-0 text-[11px] font-bold ${o.status === 'waiting_approval' || o.status === 'failed' ? 'text-amber-300' : o.status === 'completed' ? 'text-emerald-300' : 'text-slate-400'}`}>{ORDER_TEXT[o.status]}</span></span>
-            <span className="mt-2 block h-1 overflow-hidden rounded-full bg-white/10"><span className="block h-full bg-umbu-neon" style={{ width: `${o.progress}%` }} /></span>
-            <span className="mt-1.5 block text-[11px] text-slate-500">{when(o.created_at)}{o.source === 'telegram' ? ' · pelo Telegram' : o.source === 'routine' ? ' · rotina' : ''}</span>
-          </button>
-        </li>
-      ))}
-    </ul>
-  );
-}
 
 /** Conversa com o Diretor, sempre à mão. */
 function DirectorBar({ call, paused, onCreated }: { call: Call; paused: boolean; onCreated: (o: OfficeOrder) => void }) {
@@ -368,25 +338,25 @@ function ModePicker({ mode, onChange }: { mode: OfficeMode; onChange: (m: Office
   );
 }
 
-function Composer({ names, target, specialist, call, onClose, onCreated }: { names: Record<string, string>; target: string | null; specialist?: OfficeSpecialist; call: Call; onClose: () => void; onCreated: (id: string) => void }) {
-  const t = target === 'ops_director' ? null : target;
-  const [f, setF] = useState({ what: '', client: '', url: '', refs: '' });
+function Composer({ office, team, target, text: start, call, onClose, onCreated }: { office: OfficeState; team: OfficeTeam | null; target: string | null; text?: string; call: Call; onClose: () => void; onCreated: (id: string) => void }) {
+  const w = target ? whoIs(office, target) : null, person = team?.specialists.find((s) => s.key === target);
+  const [f, setF] = useState({ what: start || '', client: '', url: '', refs: '' });
   const [mode, setMode] = useState<OfficeMode>('each_step');
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((v) => ({ ...v, [k]: e.target.value }));
   const send = async () => {
     setBusy(true);
     const text = [f.what.trim(), f.client.trim() && `Cliente ou negócio: ${f.client.trim()}`, f.url.trim() && `Site: ${/^https?:/i.test(f.url.trim()) ? f.url.trim() : `https://${f.url.trim()}`}`, f.refs.trim() && `Referências e concorrentes: ${f.refs.trim()}`].filter(Boolean).join('\n');
-    try { onCreated((await call<{ order: OfficeOrder; office: OfficeState }>('office_create', { text, mode, target: t, specialist: specialist?.key })).order.id); } catch (e) { fail(e); setBusy(false); }
+    try { onCreated((await call<{ order: OfficeOrder; office: OfficeState }>('office_create', { text, mode, target })).order.id); } catch (e) { fail(e); setBusy(false); }
   };
   return (
     <div className="absolute inset-0 z-40 flex items-end justify-center bg-black/60 p-0 sm:items-center sm:p-6" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <form aria-label="Novo pedido" onSubmit={(e) => { e.preventDefault(); void send(); }} className="max-h-full w-full max-w-xl space-y-4 overflow-y-auto rounded-t-3xl bg-[#0b1730] p-6 ring-1 ring-white/15 sm:rounded-3xl">
-        <div className="flex items-start justify-between"><Title title={specialist ? (names[specialist.key] ? `Pedido para ${names[specialist.key]}` : 'Pedido ao especialista') : t ? `Pedido para ${names[t] || ROOM_META[t].short}` : 'Novo pedido'} sub={specialist ? `${specialist.name}. ${specialist.delivers}` : t ? 'Vai direto para este agente, sem passar pelo Diretor.' : 'O Diretor monta o plano e chama os agentes certos.'} /><button type="button" aria-label="Fechar" onClick={onClose} className="rounded-lg p-2 text-slate-400 hover:bg-white/10"><X size={18} /></button></div>
-        <Field label="O que precisa?" tip="Diga o resultado que quer receber, para quem é e onde vai usar. Quanto mais concreto, melhor a entrega."><textarea autoFocus required minLength={3} maxLength={4000} rows={4} value={f.what} onChange={set('what')} className={input} placeholder={specialist ? specialist.input : ROOM_META[t || 'ops_director'].example} /></Field>
+        <div className="flex items-start justify-between"><Title title={w ? (w.agent ? `Pedido para ${w.called}` : `Pedido ao setor ${w.meta.name}`) : 'Novo pedido'} sub={person ? person.delivers : w ? 'Só os agentes deste setor trabalham no pedido. A revisão vem no fim.' : 'O Diretor monta o plano e chama os setores certos.'} /><button type="button" aria-label="Fechar" onClick={onClose} className="rounded-lg p-2 text-slate-400 hover:bg-white/10"><X size={18} /></button></div>
+        <Field label="O que precisa?" tip="Diga o resultado que quer receber, para quem é e onde vai usar. Quanto mais concreto, melhor a entrega."><textarea autoFocus required minLength={3} maxLength={4000} rows={4} value={f.what} onChange={set('what')} className={input} placeholder={person ? person.input : (w?.meta || SECTOR_META.s01).example} /></Field>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Cliente ou negócio (opcional)" tip="Nome, ramo e cidade do cliente. Deixe vazio se o pedido é para a própria UmbuLab."><input maxLength={300} value={f.client} onChange={set('client')} className={input} placeholder="Clínica Sorriso, São Paulo" /></Field>
-          <Field label="Site (opcional)" tip="Endereço do site do cliente. O agente de Mercado abre o site e usa os dados reais."><input maxLength={300} value={f.url} onChange={set('url')} className={input} placeholder="https://" /></Field>
+          <Field label="Site (opcional)" tip="Endereço do site do cliente. A equipe abre o site e usa os dados reais."><input maxLength={300} value={f.url} onChange={set('url')} className={input} placeholder="https://" /></Field>
         </div>
         <Field label="Referências e concorrentes (opcional)" tip="Concorrentes, estilos de que gosta ou o que não quer ver."><input maxLength={800} value={f.refs} onChange={set('refs')} className={input} /></Field>
         <ModePicker mode={mode} onChange={setMode} />
@@ -440,13 +410,13 @@ function OrderDrawer({ names, id, summary, call, onClose }: { names: Record<stri
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-5">
             <details className="rounded-2xl bg-white/[0.04] p-3 text-sm text-slate-300"><summary className="cursor-pointer font-bold text-white">O seu pedido</summary><p className="mt-2 whitespace-pre-wrap">{order.text}</p></details>
             {order.steps.map((s) => {
-              const m = ROOM_META[s.agent];
+              const m = SECTOR_META[s.sector];
               const isOpen = shown === s.n;
               return (
                 <section key={s.n} ref={s.status === 'review' ? reviewRef : undefined} className={`rounded-2xl ring-1 ${s.status === 'review' ? 'ring-amber-400/60' : 'ring-white/10'} bg-white/[0.04]`}>
                   <button type="button" aria-expanded={isOpen} disabled={!s.output && !s.error} onClick={() => setOpen(isOpen ? 0 : s.n)} className="flex w-full items-center gap-3 p-3 text-left">
                     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full ring-2" style={{ color: m.color, '--tw-ring-color': m.color } as React.CSSProperties}>{s.status === 'working' ? <Loader2 size={16} className="animate-spin" /> : <m.icon size={16} />}</span>
-                    <span className="min-w-0 flex-1"><span className="block text-sm font-bold text-white">{s.title}</span><span className="block text-xs text-slate-400">{[nick(names, s.agent, s.specialist_key), s.specialist || m.short].filter(Boolean).join(' · ')} · {STEP_TEXT[s.status]}{s.version > 1 ? ` · versão ${s.version}` : ''}</span></span>
+                    <span className="min-w-0 flex-1"><span className="block text-sm font-bold text-white">{s.title}</span><span className="block text-xs text-slate-400">{[nick(names, s), names[s.who] && s.role, m.short].filter(Boolean).join(' · ')} · {STEP_TEXT[s.status]}{s.version > 1 ? ` · versão ${s.version}` : ''}</span></span>
                   </button>
                   {isOpen && (s.output || s.error) && (
                     <div className="space-y-3 border-t border-white/10 p-4">
@@ -557,12 +527,13 @@ function NumbersPanel({ office }: { office: OfficeState }) {
   const done = office.orders.filter((o) => o.status === 'completed').length;
   const cur = office.orders[0]?.currency || 'EUR';
   const total = office.orders.reduce((n, o) => n + o.cents, 0);
-  const max = Math.max(1, ...office.agents.map((a) => a.delivered));
+  const bySector = SECTOR_KEYS.map((k) => ({ k, n: sectorTeam(office, k).reduce((x, a) => x + a.delivered, 0) }));
+  const max = Math.max(1, ...bySector.map((x) => x.n));
   return (
     <div className="space-y-5">
       <Title title="Números" sub="Com base nos pedidos recentes desta planta." />
       <div className="grid grid-cols-2 gap-2">{[['Concluídos', String(done)], ['Em andamento', String(office.orders.filter((o) => ['queued', 'running'].includes(o.status)).length)], ['Gasto em 24 h', `${money(office.spent_today_cents, cur)} de ${money(office.config.daily_cap_cents, cur)}`], ['Gasto nestes pedidos', money(total, cur)]].map(([l, v]) => <div key={l} className="rounded-2xl bg-white/[0.05] p-3 ring-1 ring-white/10"><p className="text-xs text-slate-400">{l}</p><p className="mt-1 text-lg font-extrabold text-white">{v}</p></div>)}</div>
-      <div className="space-y-2"><h4 className="text-xs font-bold uppercase tracking-wide !text-slate-400">Entregas por agente</h4>{office.agents.map((a) => <div key={a.key} className="grid grid-cols-[110px_1fr_24px] items-center gap-2 text-xs"><span className="truncate text-slate-300">{office.config.names[a.key] || ROOM_META[a.key].short}</span><span className="h-2 rounded-full bg-white/10"><span className="block h-full rounded-full bg-umbu-neon" style={{ width: `${(a.delivered / max) * 100}%` }} /></span><span className="text-right font-bold text-white">{a.delivered}</span></div>)}</div>
+      <div className="space-y-2"><h4 className="text-xs font-bold uppercase tracking-wide !text-slate-400">Entregas por setor</h4>{bySector.map((a) => <div key={a.k} className="grid grid-cols-[110px_1fr_24px] items-center gap-2 text-xs"><span className="truncate text-slate-300">{SECTOR_META[a.k].short}</span><span className="h-2 rounded-full bg-white/10"><span className="block h-full rounded-full bg-umbu-neon" style={{ width: `${(a.n / max) * 100}%` }} /></span><span className="text-right font-bold text-white">{a.n}</span></div>)}</div>
     </div>
   );
 }
@@ -603,7 +574,7 @@ function VpsPanel({ office, call, refresh }: { office: OfficeState; call: Call; 
         <li><p className="mb-2 font-bold text-white">2. Cole esta linha no terminal</p>
           {code ? <><CopyLine text={`curl -fsSL ${site}/agentes/instalar.sh | sudo bash -s -- ${code.code}`} /><p className="mt-2 text-xs text-amber-200">Vale até às {new Date(code.expires_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} e só funciona uma vez.</p></>
             : <button type="button" disabled={busy} onClick={() => void act('office_pair_code')} className={`${primary} w-full`}>{busy && <Loader2 size={16} className="animate-spin" />} {w.paired ? 'Criar linha para reinstalar' : 'Criar a minha linha de instalação'}</button>}</li>
-        <li><p className="font-bold text-white">3. Espere o "Pronto"</p><p className="mt-1">O instalador não faz perguntas. Demora entre 1 e 5 minutos e esta tela muda sozinha para "Ligada".</p>{code && !w.online && <p role="status" className="mt-2 flex items-center gap-2 text-xs font-bold text-sky-300"><Loader2 size={14} className="animate-spin" /> À espera da VPS…</p>}{w.online && <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs">{office.agents.map((a) => <li key={a.key} className="flex items-center gap-1.5"><span className={`h-2 w-2 rounded-full ${STATUS_DOT[a.status]}`} />{ROOM_META[a.key].short}</li>)}</ul>}</li>
+        <li><p className="font-bold text-white">3. Espere o "Pronto"</p><p className="mt-1">O instalador não faz perguntas. Demora entre 1 e 5 minutos e esta tela muda sozinha para "Ligada".</p>{code && !w.online && <p role="status" className="mt-2 flex items-center gap-2 text-xs font-bold text-sky-300"><Loader2 size={14} className="animate-spin" /> À espera da VPS…</p>}{w.online && <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs">{SECTOR_KEYS.map((k) => <li key={k} className="flex items-center gap-1.5"><span className={`h-2 w-2 rounded-full ${STATUS_DOT[whoIs(office, k).status]}`} />{SECTOR_META[k].short}</li>)}</ul>}</li>
         <li><p className="font-bold text-white">4. Opcional: falar pelo Telegram</p><p className="mt-1">No <a href="https://t.me/BotFather" target="_blank" rel="noreferrer" className="font-bold text-umbu-neon underline">@BotFather</a>, envie <code>/newbot</code> e guarde a chave. No terminal da VPS, escreva <code>umbulab telegram</code>, cole a chave e abra o link no celular.</p></li>
         <li><p className="font-bold text-white">5. Opcional: um tópico para cada agente</p><p className="mt-1">Crie um grupo no Telegram, ative os Tópicos, adicione o bot como administrador com "Gerenciar tópicos" e envie <code>/grupo</code>.</p></li>
       </ol>

@@ -17,7 +17,7 @@ code{background:#e7edf6;border-radius:5px;padding:2px 6px;font:15px/1.5 Consolas
 </style>
 </head>
 <body>
-<header><div><img src="/brand/umbulab-logo-dark.png" alt="UmbuLab"><h1>Ligar a equipe de agentes à sua VPS</h1><p>No fim, os dez agentes trabalham 24 horas, mesmo com o seu computador desligado, e falam com você no painel ou no Telegram.</p></div></header>
+<header><div><img src="/brand/umbulab-logo-dark.png" alt="UmbuLab"><h1>Ligar a equipe de agentes à sua VPS</h1><p>No fim, os 42 agentes trabalham 24 horas, mesmo com o seu computador desligado, e falam com você no painel ou no Telegram.</p></div></header>
 <main>
 <p>Você vai precisar de uma VPS com Ubuntu ou Debian, e de acesso ao painel da UmbuLab. O Telegram é opcional. O programa é leve: usa até 256 MB de memória e convive com o que já existe na VPS.</p>
 
@@ -27,7 +27,7 @@ code{background:#e7edf6;border-radius:5px;padding:2px 6px;font:15px/1.5 Consolas
 <h2><span>2</span>Cole no terminal da VPS</h2>
 <p>No site da sua hospedagem, abra a VPS e procure <strong>Terminal</strong>, <strong>Console</strong> ou <strong>Web console</strong>. Cole a linha e carregue em Enter. Ela tem este aspecto:</p>
 <pre><code>curl -fsSL https://www.umbulab.com/agentes/instalar.sh | sudo bash -s -- ABCDE-FGHJK</code></pre>
-<p>O instalador mostra cinco passos e não faz perguntas. Demora entre 1 e 5 minutos. No painel, a VPS passa a <strong>Ligada</strong> e os dez agentes aparecem. Se algo falhar, ele escreve <strong>Parou</strong> e o motivo. Pode correr a linha de novo sem perder nada.</p>
+<p>O instalador mostra cinco passos e não faz perguntas. Demora entre 1 e 5 minutos. No painel, a VPS passa a <strong>Ligada</strong> e os 42 agentes aparecem. Se algo falhar, ele escreve <strong>Parou</strong> e o motivo. Pode correr a linha de novo sem perder nada.</p>
 
 <h2><span>3</span>Conte quem é a sua empresa</h2>
 <p>Na planta dos agentes, abra <strong>Conversas</strong> e toque em <strong>Apresentar a minha empresa</strong>. O Diretor faz seis perguntas, uma de cada vez. Todos os agentes leem as respostas antes de trabalhar. Sem estes dados, o trabalho sai genérico.</p>
@@ -36,15 +36,15 @@ code{background:#e7edf6;border-radius:5px;padding:2px 6px;font:15px/1.5 Consolas
 <ol><li>No Telegram, abra <a href="https://t.me/BotFather">@BotFather</a> e toque em Iniciar.</li><li>Envie <code>/newbot</code>.</li><li>Escolha o nome que vai aparecer, por exemplo <code>Equipe UmbuLab</code>.</li><li>Escolha o nome de usuário. Tem de ser único e terminar em <code>bot</code>.</li><li>Guarde a chave que ele devolve. Parece-se com <code>123456789:AAE…</code>.</li><li>No terminal da VPS, escreva <code>umbulab telegram</code>, cole a chave e carregue em Enter. Ela não aparece na tela, e é mesmo assim.</li><li>Abra no celular o link <code>https://t.me/…</code> que aparece e toque em <strong>Iniciar</strong>. Você fica registrado como dono e mais ninguém consegue dar ordens ao bot.</li></ol>
 <p class="note"><strong>A chave é uma senha.</strong> Quem a tiver controla o bot. Cole-a só no terminal da VPS, nunca em conversas ou e-mails. Use um bot só para isto.</p>
 
-<h2><span>5</span>Um tópico para cada agente (opcional)</h2>
+<h2><span>5</span>Um tópico para cada setor (opcional)</h2>
 <ol><li>Crie um grupo no Telegram e adicione o seu bot.</li><li>Em Editar grupo, ative os <strong>Tópicos</strong>.</li><li>Em Administradores, adicione o bot e ligue a permissão <strong>Gerenciar tópicos</strong>.</li><li>No grupo, envie <code>/grupo</code>.</li></ol>
 
 <h2>No dia a dia</h2>
 <div class="wrap"><table><tr><th>No Telegram</th><th>O que faz</th></tr>
 <tr><td>Texto normal</td><td>Cria um pedido. O Diretor monta o plano e chama os agentes.</td></tr>
 <tr><td><code>/resumo</code></td><td>O que está feito, em andamento e à espera da sua decisão. Chega também todas as manhãs às 8:00.</td></tr>
-<tr><td><code>/equipe</code></td><td>O que cada agente está fazendo.</td></tr>
-<tr><td><code>@trafego</code> e o pedido</td><td>Vai direto a um agente. Também: mercado, comercial, marketing, criacao, afiliados, prospeccao e financeiro.</td></tr>
+<tr><td><code>/equipe</code></td><td>O que cada setor está fazendo.</td></tr>
+<tr><td><code>@back-end</code> e o pedido</td><td>Vai direto ao setor. Também: mercado, marketing, redacao, criacao, design, canais, financeiro, front-end, seguranca, aplicativos, video e servidores. Para um só agente, use o nome que lhe deu, ou por exemplo <code>@iris</code>.</td></tr>
 <tr><td>"Crie uma skill para…", "Lembre que…"</td><td>Ensina a equipe. Pode anexar um .md ou .txt. Só fica guardado depois do seu sim.</td></tr>
 <tr><td><code>/empresa</code></td><td>Seis perguntas sobre o seu negócio, uma de cada vez.</td></tr>
 <tr><td><code>/nova</code></td><td>Começa uma conversa nova. O que a equipe aprendeu continua guardado.</td></tr>

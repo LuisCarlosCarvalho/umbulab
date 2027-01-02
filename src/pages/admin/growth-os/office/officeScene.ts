@@ -20,9 +20,11 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 
 export type RoomStatus = 'free' | 'working' | 'review' | 'paused';
-export interface SceneRoom { key: string; label: string; color: string }
+export interface SceneRoom {
+  /** Quem trabalha na sala: uma mesa para cada um. */
+  people?: string[]; key: string; label: string; color: string }
 export interface OfficeSceneOptions {
-  rooms: SceneRoom[]; // 9 salas, pela ordem dos lugares
+  rooms: SceneRoom[]; // 13 salas, pela ordem dos lugares
   centerKey: string;
   serverKey: string;
   mascotUrl: string;
@@ -33,6 +35,8 @@ export interface OfficeSceneOptions {
 }
 export interface OfficeScene {
   setStatus: (key: string, status: RoomStatus) => void;
+  /** Estado de uma pessoa: só quem trabalha se mexe. */
+  setPerson: (key: string, status: RoomStatus) => void;
   focus: (key: string | null) => void;
   zoom: (dir: 1 | -1) => void;
   rotate: (dir: 1 | -1) => void;
@@ -41,10 +45,15 @@ export interface OfficeScene {
 
 const SIZE = 7;
 const H = 3.1;
-/** Lugares: 4 atrás, 2 ao lado do palco, 3 à frente + servidores. */
-const SLOTS: Array<[number, number]> = [[-12.6, -9.4], [-4.2, -9.4], [4.2, -9.4], [12.6, -9.4], [-12.6, 0], [12.6, 0], [-12.6, 9.4], [-4.2, 9.4], [4.2, 9.4], [12.6, 9.4]];
-const HOME_POS = new Vector3(21, 27, 31);
-const HOME_TARGET = new Vector3(0, 0, 0.6);
+/** Lugares: 5 atrás, 3 ao lado do palco, 5 à frente + servidores. */
+const SLOTS: Array<[number, number]> = [[-17.6, -9.6], [-8.8, -9.6], [0, -9.6], [8.8, -9.6], [17.6, -9.6], [-17.6, 0], [-8.8, 0], [8.8, 0], [-17.6, 9.6], [-8.8, 9.6], [0, 9.6], [8.8, 9.6], [17.6, 9.6], [17.6, 0]];
+/** Mesas por número de agentes: [x, z] e escala. */
+const SEATS: Record<number, { s: number; at: Array<[number, number]> }> = {
+  1: { s: 1, at: [[0, -0.6]] }, 2: { s: 1, at: [[-1.6, -0.6], [1.6, -0.6]] }, 3: { s: 0.92, at: [[-1.6, -1.1], [1.6, -1.1], [-1.6, 1.5]] },
+  4: { s: 0.92, at: [[-1.6, -1.1], [1.6, -1.1], [-1.6, 1.5], [1.6, 1.5]] }, 6: { s: 0.8, at: [[-2.15, -1.1], [0, -1.1], [2.15, -1.1], [-2.15, 1.4], [0, 1.4], [2.15, 1.4]] },
+};
+const HOME_POS = new Vector3(11, 35, 35);
+const HOME_TARGET = new Vector3(-1.2, 0, 1.6);
 
 function canvasTexture(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void): CanvasTexture {
   const el = document.createElement('canvas');
@@ -106,7 +115,7 @@ export function createOfficeScene(canvas: HTMLCanvasElement, host: HTMLElement, 
 
   const scene = new Scene();
   scene.background = new Color('#050a14');
-  scene.fog = new Fog('#050a14', 50, 92);
+  scene.fog = new Fog('#050a14', 58, 112);
   const pmrem = new PMREMGenerator(renderer);
   const env = pmrem.fromScene(new RoomEnvironment(), 0.04);
   scene.environment = env.texture;
@@ -127,7 +136,7 @@ export function createOfficeScene(canvas: HTMLCanvasElement, host: HTMLElement, 
   sun.position.set(-16, 30, 14);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  Object.assign(sun.shadow.camera, { left: -26, right: 26, top: 24, bottom: -24, near: 4, far: 70 });
+  Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 25, bottom: -25, near: 4, far: 80 });
   sun.shadow.bias = -0.0006;
   sun.shadow.normalBias = 0.03;
   scene.add(sun);
@@ -187,7 +196,7 @@ export function createOfficeScene(canvas: HTMLCanvasElement, host: HTMLElement, 
   ground.receiveShadow = true;
   scene.add(ground);
 
-  interface Room { key: string; anchor: Vector3; center: Vector3; color: Color; neon: MeshBasicMaterial; screens: MeshBasicMaterial[]; sign: MeshBasicMaterial; people: Object3D[]; status: RoomStatus; level: number; stream?: { curve: QuadraticBezierCurve3; points: Points; mat: PointsMaterial; offsets: number[] } }
+  interface Room { key: string; anchor: Vector3; center: Vector3; color: Color; neon: MeshBasicMaterial; screens: Array<{ m: MeshBasicMaterial; seat: number }>; sign: MeshBasicMaterial; people: Array<{ key: string; o: Object3D; anchor: Vector3; status: RoomStatus }>; status: RoomStatus; level: number; stream?: { curve: QuadraticBezierCurve3; points: Points; mat: PointsMaterial; offsets: number[] } }
   const rooms = new Map<string, Room>();
   const hits: Mesh[] = [];
   const slatCount = Math.floor(SIZE / 0.28);
@@ -237,7 +246,7 @@ export function createOfficeScene(canvas: HTMLCanvasElement, host: HTMLElement, 
     [[0, 0.72, 0, 1], [0.2, 0.95, 0.06, 0.8], [-0.18, 1, -0.08, 0.85], [0.02, 1.22, 0.04, 0.7]].forEach(([a, b, c, k]) => mesh(geo.leaf, mat.leaf, a, b, c, g).scale.setScalar(k));
   }
 
-  const all = [...opts.rooms, { key: opts.serverKey, label: 'Servidor 24 h', color: '#7DD3FC' }];
+  const all: SceneRoom[] = [...opts.rooms, { key: opts.serverKey, label: 'Servidor 24 h', color: '#7DD3FC' }];
   all.forEach((def, idx) => {
     const [x, z] = SLOTS[idx];
     const server = def.key === opts.serverKey;
@@ -284,9 +293,9 @@ export function createOfficeScene(canvas: HTMLCanvasElement, host: HTMLElement, 
       g.add(b);
     }
 
-    const screens: MeshBasicMaterial[] = [];
-    const newScreen = () => { const m = keep(new MeshBasicMaterial({ map: keep(screenTexture(def.color, idx * 3 + screens.length)) })); screens.push(m); return m; };
-    const people: Object3D[] = [];
+    const screens: Room['screens'] = [];
+    const newScreen = (seat = -1) => { const m = keep(new MeshBasicMaterial({ map: keep(screenTexture(def.color, idx * 3 + screens.length)) })); screens.push({ m, seat }); return m; };
+    const people: Room['people'] = [];
     if (server) {
       const rack = keep(new RoundedBoxGeometry(1.2, 2.3, 0.9, 2, 0.05));
       const led = keep(new PlaneGeometry(1, 0.1));
@@ -300,22 +309,28 @@ export function createOfficeScene(canvas: HTMLCanvasElement, host: HTMLElement, 
     } else {
       const shirt = keep(new MeshStandardMaterial({ color: color.clone().lerp(new Color('#101827'), 0.35), roughness: 0.75 }));
       const skins = [mat.skinA, mat.skinB, mat.skinC];
-      const spots: Array<[number, number]> = idx % 2 ? [[-1.7, -1], [1.7, -1]] : [[-1.7, -1.2], [1.6, 0.5]];
-      spots.forEach(([dx, dz], i) => {
-        desk(g, dx, dz, i ? [newScreen()] : [newScreen(), newScreen()]);
-        chair(g, dx, dz - 0.95);
-        if (i === 0 || idx % 3 === 0) people.push(person(g, dx, dz - 0.9, 0, shirt, skins[(idx + i) % 3]));
+      const staff = def.people || [], count = staff.length;
+      const plan = SEATS[count] || SEATS[count > 4 ? 6 : 4];
+      staff.slice(0, plan.at.length).forEach((who, i) => {
+        const [dx, dz] = plan.at[i];
+        const seat = new Group();
+        seat.position.set(dx, 0, dz);
+        seat.scale.setScalar(plan.s);
+        g.add(seat);
+        desk(seat, 0, 0, count > 2 ? [newScreen(i)] : [newScreen(i), newScreen(i)]);
+        chair(seat, 0, -0.95);
+        people.push({ key: who, o: person(seat, 0, -0.9, 0, shirt, skins[(idx + i) % 3]), anchor: new Vector3(x + dx, 2.2 * plan.s, z + dz - 0.9), status: 'free' });
       });
-      if (idx % 2) {
-        mesh(geo.sofa, mat.sofa, -1.5, 0.4, 2.5, g);
-        mesh(geo.sofaBack, mat.sofa, -1.5, 0.78, 2.85, g);
-        mesh(geo.table, mat.desk, 0.5, 0.5, 2.2, g);
-      } else {
-        mesh(geo.table, mat.desk, -1.7, 0.86, 2, g).scale.setScalar(1.3);
-        mesh(geo.post, mat.dark, -1.7, 0.5, 2, g).scale.set(1.4, 1.7, 1.4);
+      if (count <= 2) {
+        mesh(geo.sofa, mat.sofa, -1.5, 0.4, 2.3, g);
+        mesh(geo.sofaBack, mat.sofa, -1.5, 0.78, 2.65, g);
+        mesh(geo.table, mat.desk, 0.6, 0.5, 2, g);
+      } else if (count === 3) {
+        mesh(geo.table, mat.desk, 1.5, 0.86, 1.6, g).scale.setScalar(1.3);
+        mesh(geo.post, mat.dark, 1.5, 0.5, 1.6, g).scale.set(1.4, 1.7, 1.4);
       }
-      plant(g, 2.9, 2.7, 1.05);
-      plant(g, -2.95, -2.6, 0.9);
+      if (count < 6) plant(g, 2.95, 2.85, 0.95);
+      plant(g, -3, -2.85, 0.8);
     }
     const hit = new Mesh(geo.hit, keep(new MeshBasicMaterial({ visible: false })));
     hit.position.set(0, H / 2, 0);
@@ -396,7 +411,7 @@ export function createOfficeScene(canvas: HTMLCanvasElement, host: HTMLElement, 
     const from = room.center.clone().setY(0.22);
     const dir = from.clone().setY(0).normalize();
     // Sai pela face da sala virada ao palco.
-    from.x -= Math.sign(from.x) * (Math.abs(room.center.z) < 1 ? SIZE / 2 : 1.2);
+    from.x -= Math.sign(Math.round(from.x)) * (Math.abs(room.center.z) < 1 ? SIZE / 2 : 1.2);
     from.z -= Math.sign(Math.round(from.z)) * (SIZE / 2);
     const to = dir.multiplyScalar(5.05).setY(0.3);
     const mid = new Vector3((from.x + to.x) / 2 + (to.z - from.z) * 0.12, 0.24, from.z * 0.62 + to.z * 0.38);
@@ -427,6 +442,7 @@ export function createOfficeScene(canvas: HTMLCanvasElement, host: HTMLElement, 
   let fit = 1;
   let goal: { pos: Vector3; target: Vector3 } | null = null;
   let touched = false;
+  let focused: string | null = null;
   const home = () => ({ pos: HOME_TARGET.clone().add(HOME_POS.clone().sub(HOME_TARGET).multiplyScalar(fit)), target: HOME_TARGET.clone() });
   controls.addEventListener('start', () => { goal = null; touched = true; });
 
@@ -442,7 +458,7 @@ export function createOfficeScene(canvas: HTMLCanvasElement, host: HTMLElement, 
     bloom.resolution.set(width / 2, height / 2);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
-    fit = Math.min(1.75, Math.max(1.1, 1.85 / camera.aspect));
+    fit = Math.min(1.75, Math.max(1.16, 1.95 / camera.aspect));
     if (!touched && !goal) { const h = home(); camera.position.copy(h.pos); controls.target.copy(h.target); }
     dirty = 3;
   }
@@ -501,14 +517,16 @@ export function createOfficeScene(canvas: HTMLCanvasElement, host: HTMLElement, 
       const center = room.key === opts.centerKey;
       room.neon.color.copy(room.status === 'review' ? AMBER : room.color).multiplyScalar(room.level * 1.25);
       if (!center) room.sign.color.setScalar(Math.min(1.25, 0.25 + room.level * 0.75));
-      room.screens.forEach((s, i) => {
-        const flick = room.status === 'working' ? 0.16 * Math.sin(t * 7 + i * 2.1) : 0;
-        s.color.copy(c.setScalar(Math.max(0.04, Math.min(1.5, room.level * 0.9 + flick))));
+      room.screens.forEach(({ m: s, seat }, i) => {
+        const at = room.people[seat]?.status || room.status;
+        const flick = at === 'working' ? 0.16 * Math.sin(t * 7 + i * 2.1) : 0;
+        s.color.copy(c.setScalar(Math.max(0.04, Math.min(1.5, (at === 'working' ? 1.35 : Math.min(room.level, 0.8)) * 0.9 + flick))));
       });
       room.people.forEach((p, i) => {
-        p.visible = room.status !== 'paused';
-        p.position.y = room.status === 'working' ? Math.abs(Math.sin(t * 5 + i * 1.7)) * 0.035 : 0;
-        p.rotation.x = room.status === 'working' ? 0.1 + Math.sin(t * 5 + i) * 0.03 : 0.02;
+        const on = p.status === 'working';
+        p.o.visible = p.status !== 'paused';
+        p.o.position.y = on ? Math.abs(Math.sin(t * 5 + i * 1.7)) * 0.05 : 0;
+        p.o.rotation.x = on ? 0.1 + Math.sin(t * 5 + i) * 0.04 : 0.02;
       });
       const st = room.stream;
       if (st) {
@@ -529,19 +547,25 @@ export function createOfficeScene(canvas: HTMLCanvasElement, host: HTMLElement, 
     if (opts.reducedMotion && dirty <= 0) return;
     dirty--;
     composer.render();
+    const place = (key: string, anchor: Vector3, show: boolean) => {
+      v.copy(anchor).project(camera);
+      const dist = camera.position.distanceTo(anchor);
+      opts.onLayout(key, ((v.x + 1) / 2) * width, ((1 - v.y) / 2) * height, Math.min(1.15, Math.max(0.72, 46 / dist)), show && v.z < 1 && Math.abs(v.x) < 1.15 && Math.abs(v.y) < 1.15);
+    };
     for (const room of rooms.values()) {
-      v.copy(room.anchor).project(camera);
-      const dist = camera.position.distanceTo(room.anchor);
-      opts.onLayout(room.key, ((v.x + 1) / 2) * width, ((1 - v.y) / 2) * height, Math.min(1.15, Math.max(0.72, 46 / dist)), v.z < 1 && Math.abs(v.x) < 1.15 && Math.abs(v.y) < 1.15);
+      place(room.key, room.anchor, true);
+      for (const p of room.people) place(p.key, p.anchor, focused === room.key);
     }
   }
   raf = requestAnimationFrame(frame);
 
   return {
     setStatus: (key, status) => { const r = rooms.get(key); if (r && r.status !== status) { r.status = status; dirty = 30; } },
+    setPerson: (key, status) => { for (const r of rooms.values()) for (const p of r.people) if (p.key === key && p.status !== status) { p.status = status; dirty = 30; } },
     focus: (key) => {
       const r = key ? rooms.get(key) : null;
       touched = Boolean(r);
+      focused = r ? r.key : null;
       if (!r) { goal = home(); return; }
       const tgt = r.center.clone().setY(1.2);
       goal = { target: tgt, pos: tgt.clone().add(new Vector3(7, 9.5, 15).multiplyScalar(r.key === opts.centerKey ? 1.25 : 1)) };
